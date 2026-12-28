@@ -1,10 +1,13 @@
 pub mod catalogue;
 mod player;
 
-use std::time::SystemTime;
+use std::{
+    sync::{Mutex, PoisonError},
+    time::SystemTime,
+};
 
 use osmia_core::Token;
-use osmia_net::{Answer, Call, Net, NetError};
+use osmia_net::{Answer, BROWSER, Call, Net};
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
 use url::Url;
@@ -25,7 +28,7 @@ const WEB_REMIX: WebClient = WebClient {
     name: "WEB_REMIX",
     id: "67",
     version: "1.20261213.16.00",
-    user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+    user_agent: BROWSER,
 };
 
 const VISIONOS: WebClient = WebClient {
@@ -55,6 +58,7 @@ pub struct Tube {
     place: Place,
     session: Option<Session>,
     visitor: OnceCell<Token>,
+    listener: Mutex<Option<Token>>,
 }
 
 impl Tube {
@@ -64,6 +68,7 @@ impl Tube {
             place,
             session,
             visitor: OnceCell::new(),
+            listener: Mutex::default(),
         }
     }
 
@@ -75,18 +80,37 @@ impl Tube {
         self.session.as_ref().ok_or(TubeError::SignedOut)
     }
 
+    pub async fn change_listener(&self) -> Result<(), TubeError> {
+        let fresh = self.new_visitor().await?;
+        let mut listener = self.listener.lock().unwrap_or_else(PoisonError::into_inner);
+        *listener = Some(fresh);
+        Ok(())
+    }
+
+    async fn listener(&self) -> Result<Token, TubeError> {
+        let changed = self
+            .listener
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        match changed {
+            Some(listener) => Ok(listener),
+            None => Ok(self.visitor().await?.clone()),
+        }
+    }
+
     async fn visitor(&self) -> Result<&Token, TubeError> {
-        self.visitor
-            .get_or_try_init(|| async {
-                let url = endpoint(YOUTUBE, "visitor_id");
-                let body = json!({ "context": { "client": self.vision_client() } });
-                let call = Call::post_json(url, &body).header("user-agent", VISIONOS.user_agent)?;
-                self.net.send(call).await?.json()?["responseContext"]["visitorData"]
-                    .as_str()
-                    .map(Token::new)
-                    .ok_or(TubeError::Changed("the visitor id is missing"))
-            })
-            .await
+        self.visitor.get_or_try_init(|| self.new_visitor()).await
+    }
+
+    async fn new_visitor(&self) -> Result<Token, TubeError> {
+        let url = endpoint(YOUTUBE, "visitor_id");
+        let body = json!({ "context": { "client": self.vision_client() } });
+        let call = Call::post_json(url, &body).header("user-agent", VISIONOS.user_agent)?;
+        self.net.send(call).await?.json()?["responseContext"]["visitorData"]
+            .as_str()
+            .map(Token::new)
+            .ok_or(TubeError::Changed("the visitor id is missing"))
     }
 
     async fn ask(&self, name: &str, body: Value) -> Result<Value, TubeError> {
@@ -151,12 +175,4 @@ impl Tube {
 fn endpoint(origin: &str, name: &str) -> Url {
     Url::parse(&format!("{origin}/youtubei/v1/{name}?prettyPrint=false"))
         .expect("the endpoint names are fixed")
-}
-
-pub async fn piece(net: &Net, url: &Url, from: u64, length: u64) -> Result<Answer, NetError> {
-    let mut url = url.clone();
-    url.query_pairs_mut()
-        .append_pair("range", &format!("{from}-{}", from + length - 1));
-    net.send(Call::get(url).header("user-agent", WEB_REMIX.user_agent)?)
-        .await
 }

@@ -24,6 +24,7 @@ pub struct AudioFormat {
     pub mime: String,
     pub bitrate: u32,
     pub length: Option<u64>,
+    pub duration: Option<Duration>,
     pub loudness_db: Option<f32>,
     pub url: LockedUrl,
 }
@@ -95,6 +96,10 @@ impl AudioFormat {
             length: format["contentLength"]
                 .as_str()
                 .and_then(|length| length.parse().ok()),
+            duration: format["approxDurationMs"]
+                .as_str()
+                .and_then(|length| length.parse().ok())
+                .map(Duration::from_millis),
             loudness_db: format["loudnessDb"]
                 .as_f64()
                 .map(|loudness| loudness as f32),

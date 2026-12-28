@@ -14,6 +14,7 @@ use url::Url;
 use crate::{Call, Caller, NetError, Purpose, budget::SongBudget, hosts};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const LONGEST_SILENCE: Duration = Duration::from_secs(10);
 const MAX_REDIRECTS: usize = 5;
 const WAITS: [Duration; 2] = [Duration::from_millis(250), Duration::from_secs(1)];
 
@@ -45,6 +46,7 @@ impl Net {
     pub fn new() -> Result<Self, NetError> {
         let http = Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
+            .read_timeout(LONGEST_SILENCE)
             .redirect(Policy::custom(|attempt| {
                 if attempt.previous().len() > MAX_REDIRECTS || !hosts::allows(attempt.url()) {
                     attempt.stop()

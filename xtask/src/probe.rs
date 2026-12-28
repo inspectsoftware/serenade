@@ -7,10 +7,9 @@ use osmia_core::{SecretUrl, VideoId};
 use osmia_innertube::{
     CookieJar, Place, Session, Tube, TubeError, history, parse,
     parse::{AudioFormat, PlayerAnswer},
-    request,
     solver::{Challenges, PlayerScript, Solver},
 };
-use osmia_net::Net;
+use osmia_net::{Net, piece};
 use tokio::runtime::Runtime;
 
 use crate::{Failure, helper::Helper};
@@ -133,12 +132,12 @@ async fn load_all(net: &Net, url: &SecretUrl, total: u64) -> String {
     let mut loaded = 0;
     while loaded < total {
         let wanted = PIECE.min(total - loaded);
-        let problem = match request::piece(net, url.expose(), loaded, wanted).await {
-            Ok(answer) if answer.body.len() as u64 == wanted => {
+        let problem = match piece(net, url.expose(), loaded..loaded + wanted).await {
+            Ok(body) if body.len() as u64 == wanted => {
                 loaded += wanted;
                 continue;
             }
-            Ok(answer) => format!("{} instead of {wanted} bytes", answer.body.len()),
+            Ok(body) => format!("{} instead of {wanted} bytes", body.len()),
             Err(error) => error.to_string(),
         };
         return format!("STOPS at {loaded} of {total} bytes: {problem}");

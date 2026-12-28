@@ -8,6 +8,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+osmia-audio.workspace = true
 osmia-core.workspace = true
 osmia-innertube.workspace = true
 osmia-net.workspace = true

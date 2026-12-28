@@ -27,6 +27,8 @@ cargo xtask check
 
 `cargo xtask probe browse` opens every kind of page on the real YouTube Music and loads one song, without an account. `cargo xtask fixtures` records the answers for the tests again.
 
+`cargo xtask play <video id> [<video id>]` plays songs one after another without an account. `--hls` uses the segments that Osmia falls back to, and `--volume 40` sets the loudness.
+
 `cargo xtask probe solver` asks the real YouTube whether its player script still works with Osmia. The other questions of `probe` open a sign-in window. Use a test account for them, never your main one.
 
 ## Licence

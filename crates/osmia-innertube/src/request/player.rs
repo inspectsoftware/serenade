@@ -14,7 +14,8 @@ impl Tube {
         purpose: Purpose,
     ) -> Result<PlayerAnswer, TubeError> {
         self.net.count_song(Caller::Guest, purpose)?;
-        let visitor = self.visitor().await?.expose();
+        let listener = self.listener().await?;
+        let visitor = listener.expose();
         let mut client = self.vision_client();
         client["visitorData"] = visitor.into();
         let body = json!({

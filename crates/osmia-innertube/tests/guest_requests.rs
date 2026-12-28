@@ -119,6 +119,37 @@ async fn the_guest_player_never_sends_an_account() {
 }
 
 #[tokio::test]
+async fn a_refused_listener_is_replaced_only_for_streams() {
+    let server = MockServer::start().await;
+    for id in ["first", "second"] {
+        Mock::given(path("/www.youtube.com/youtubei/v1/visitor_id"))
+            .respond_with(answer(json!({"responseContext": {"visitorData": id}})))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        Mock::given(path("/www.youtube.com/youtubei/v1/player"))
+            .and(header("x-goog-visitor-id", id))
+            .respond_with(answer(json!({"playabilityStatus": {"status": id}})))
+            .mount(&server)
+            .await;
+    }
+    Mock::given(path("/music.youtube.com/youtubei/v1/browse"))
+        .and(header("x-goog-visitor-id", "first"))
+        .respond_with(answer(fixture("charts")))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let net = Net::with_stand_in(*server.address()).unwrap();
+    let tube = Tube::new(net, Place::default(), None);
+    let song = VideoId::parse("gAjR4_CbPpQ").unwrap();
+    let before = tube.guest_player(&song, Purpose::Play).await.unwrap();
+    tube.change_listener().await.unwrap();
+    let after = tube.guest_player(&song, Purpose::Play).await.unwrap();
+    assert_eq!((&*before.status, &*after.status), ("first", "second"));
+    tube.charts("US").await.unwrap();
+}
+
+#[tokio::test]
 async fn an_unknown_channel_name_is_not_found() {
     let (server, tube) = guest(Place::default()).await;
     let nowhere = json!({"endpoint": {"urlEndpoint": {"url": "https://www.youtube.com/@x"}}});

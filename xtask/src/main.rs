@@ -3,13 +3,14 @@
 mod check;
 mod fixtures;
 mod helper;
+mod play;
 mod probe;
 
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
-use crate::probe::Question;
+use crate::{play::Songs, probe::Question};
 
 #[derive(Parser)]
 #[command(about = "Tasks for working on Osmia")]
@@ -29,6 +30,8 @@ enum Task {
         #[arg(required = true)]
         questions: Vec<Question>,
     },
+    /// Plays songs signed out; keys: p, n, a second to seek to, v 40, d, q
+    Play(Songs),
 }
 
 type Failure = Box<dyn std::error::Error>;
@@ -38,6 +41,7 @@ fn main() -> ExitCode {
         Task::Check => check::run(),
         Task::Fixtures => fixtures::record(),
         Task::Probe { questions } => probe::run(&questions),
+        Task::Play(songs) => play::run(songs),
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,

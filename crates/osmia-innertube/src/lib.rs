@@ -7,6 +7,7 @@ pub mod history;
 pub mod parse;
 pub mod request;
 pub mod solver;
+mod streams;
 
 pub use account::{CookieJar, Session};
 pub use error::TubeError;
