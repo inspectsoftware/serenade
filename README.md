@@ -1,0 +1,32 @@
+# Osmia
+
+A native YouTube Music player for Windows. Free, open source and without telemetry.
+
+Osmia is **not made by, connected to or endorsed by Google or YouTube**. YouTube and YouTube Music are trademarks of Google LLC. Osmia uses parts of YouTube that Google does not offer to other apps, so it can stop working at any time, and using it may be against YouTube's terms.
+
+> Osmia is at the very beginning. There is nothing to install yet.
+
+## What it will do
+
+- Play YouTube Music with or without an account
+- Start fast and use little memory: a native window, no browser inside
+- Show synced lyrics, play without gaps, and work offline inside the app
+- Send no telemetry, see [PRIVACY.md](PRIVACY.md)
+
+## Build it
+
+You need Windows 10 1903 or newer (x64), [Rust](https://rustup.rs), Visual Studio Build Tools with the C++ workload, and the Windows SDK. Rustup installs the right Rust version by itself.
+
+```
+cargo install cargo-nextest --version 0.9.154 --locked
+cargo install cargo-deny --version 0.22.3 --locked
+cargo xtask check
+```
+
+`cargo xtask check` runs formatting, lints, tests and the licence check.
+
+`cargo xtask probe solver` asks the real YouTube whether its player script still works with Osmia. The other questions of `probe` open a sign-in window. Use a test account for them, never your main one.
+
+## Licence
+
+[GPL-3.0-only](LICENSE). Code from others is listed in [THIRD_PARTY.md](THIRD_PARTY.md).

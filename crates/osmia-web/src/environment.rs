@@ -1,0 +1,119 @@
+use std::{fmt, io, path::Path, sync::mpsc};
+
+use osmia_core::{Cookie, Token};
+use webview2_com::{
+    CoTaskMemPWSTR, CoreWebView2EnvironmentOptions, CreateCoreWebView2EnvironmentCompletedHandler,
+    GetCookiesCompletedHandler,
+    Microsoft::Web::WebView2::Win32::{
+        CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2_2, ICoreWebView2Cookie,
+        ICoreWebView2CookieList, ICoreWebView2Environment, ICoreWebView2EnvironmentOptions,
+    },
+    take_pwstr, wait_with_pump,
+};
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+use windows_core::{HRESULT, Interface, PCWSTR, PWSTR};
+use wry::{WebView, WebViewExtWindows};
+
+const FILE_NOT_FOUND: HRESULT = HRESULT(0x8007_0002_u32.cast_signed());
+
+pub type StoredCookies = Vec<Cookie>;
+
+#[derive(Debug)]
+pub enum OpenError {
+    MissingWebview,
+    Windows(windows_core::Error),
+    Webview(webview2_com::Error),
+    Wry(wry::Error),
+    Window(tao::error::OsError),
+    Profile(io::Error),
+}
+
+impl fmt::Display for OpenError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::MissingWebview => f.write_str("the WebView2 runtime is missing"),
+            Self::Windows(error) => error.fmt(f),
+            Self::Webview(error) => write!(f, "{error:?}"),
+            Self::Wry(error) => error.fmt(f),
+            Self::Window(error) => error.fmt(f),
+            Self::Profile(error) => write!(f, "the browser profile could not be created: {error}"),
+        }
+    }
+}
+
+impl From<windows_core::Error> for OpenError {
+    fn from(error: windows_core::Error) -> Self {
+        match error.code() {
+            FILE_NOT_FOUND => Self::MissingWebview,
+            _ => Self::Windows(error),
+        }
+    }
+}
+
+pub fn create(profile: &Path) -> Result<ICoreWebView2Environment, OpenError> {
+    let folder = CoTaskMemPWSTR::from(profile.to_string_lossy().as_ref());
+    let options = CoreWebView2EnvironmentOptions::default();
+    let (created, environment) = mpsc::channel();
+    let handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(
+        move |outcome, environment| {
+            let _ = created.send(outcome.map(|()| environment));
+            Ok(())
+        },
+    ));
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        options.set_is_custom_crash_reporting_enabled(true);
+        CreateCoreWebView2EnvironmentWithOptions(
+            PCWSTR::null(),
+            *folder.as_ref().as_pcwstr(),
+            &ICoreWebView2EnvironmentOptions::from(options),
+            &handler,
+        )?;
+    }
+    wait_with_pump(environment)
+        .map_err(OpenError::Webview)??
+        .ok_or(OpenError::MissingWebview)
+}
+
+pub fn read_cookies(
+    webview: &WebView,
+    url: &str,
+    done: impl FnOnce(StoredCookies) + 'static,
+) -> windows_core::Result<()> {
+    let url = CoTaskMemPWSTR::from(url);
+    let handler = GetCookiesCompletedHandler::create(Box::new(move |outcome, list| {
+        outcome?;
+        done(list.map(collect).transpose()?.unwrap_or_default());
+        Ok(())
+    }));
+    unsafe {
+        webview
+            .controller()
+            .CoreWebView2()?
+            .cast::<ICoreWebView2_2>()?
+            .CookieManager()?
+            .GetCookies(*url.as_ref().as_pcwstr(), &handler)
+    }
+}
+
+fn collect(list: ICoreWebView2CookieList) -> windows_core::Result<StoredCookies> {
+    let mut count = 0;
+    unsafe { list.Count(&mut count)? };
+    (0..count)
+        .map(|index| read(&unsafe { list.GetValueAtIndex(index)? }))
+        .collect()
+}
+
+fn read(cookie: &ICoreWebView2Cookie) -> windows_core::Result<Cookie> {
+    let text = |read: &dyn Fn(*mut PWSTR) -> windows_core::Result<()>| {
+        let mut text = PWSTR::null();
+        read(&mut text)?;
+        windows_core::Result::Ok(take_pwstr(text))
+    };
+    Ok(Cookie {
+        name: text(&|out| unsafe { cookie.Name(out) })?,
+        value: Token::new(text(&|out| unsafe { cookie.Value(out) })?),
+        domain: text(&|out| unsafe { cookie.Domain(out) })?,
+        path: text(&|out| unsafe { cookie.Path(out) })?,
+    })
+}

@@ -1,0 +1,29 @@
+# Privacy
+
+Osmia collects nothing. There is no telemetry, no analytics and no account with us. Nothing you do in the app is sent to its makers.
+
+## Who your PC talks to
+
+Osmia's network code refuses every host that is not on the list in [`hosts.rs`](crates/osmia-net/src/hosts.rs).
+
+| Host | When |
+|---|---|
+| `music.youtube.com`, `www.youtube.com`, `*.googlevideo.com`, `*.ytimg.com`, `*.ggpht.com`, `*.googleusercontent.com` | Always: this is where the music, the catalogue and the covers come from |
+| `s.youtube.com` | Signed in: adds a play to your YouTube history |
+| `accounts.youtube.com` | Signed in: keeps the session alive |
+| `lrclib.net` | Only if you turn on LRCLIB lyrics |
+| `sponsor.ajay.app` | Only if you turn on SponsorBlock |
+| `ws.audioscrobbler.com`, `api.listenbrainz.org` | Only if you connect Last.fm or ListenBrainz |
+| `raw.githubusercontent.com`, `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | Fixes and updates, each with its own switch |
+
+These services see your IP address, as they do when you open their websites. Google's own privacy policy applies to everything on YouTube.
+
+## The browser window
+
+Signing in, the backup player and music videos use Microsoft's WebView2, the browser part of Windows, in a separate program called `osmia-web.exe`. It opens the pages of Google and YouTube, and of your company if your account signs in there. Osmia tells WebView2 not to send crash dumps to Microsoft. WebView2's required diagnostic data can't be turned off by an app.
+
+The browser profile used for signing in is deleted when the window closes.
+
+## Your sign-in
+
+Osmia never sees your password: you type it into Google's own page. It keeps the session cookies that the page leaves behind and sends them only to `music.youtube.com`, `www.youtube.com`, `s.youtube.com` and `accounts.youtube.com`.

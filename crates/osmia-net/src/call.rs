@@ -1,0 +1,77 @@
+use std::time::Duration;
+
+use bytes::Bytes;
+use reqwest::{
+    Method,
+    header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue},
+};
+use url::Url;
+
+use crate::NetError;
+
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
+
+pub struct Call {
+    pub(crate) method: Method,
+    pub(crate) url: Url,
+    pub(crate) headers: HeaderMap,
+    pub(crate) body: Bytes,
+    pub(crate) timeout: Duration,
+    pub(crate) repeatable: bool,
+}
+
+impl Call {
+    pub fn get(url: Url) -> Self {
+        Self {
+            method: Method::GET,
+            url,
+            headers: HeaderMap::new(),
+            body: Bytes::new(),
+            timeout: DEFAULT_TIMEOUT,
+            repeatable: true,
+        }
+    }
+
+    pub fn post_json(url: Url, body: &serde_json::Value) -> Self {
+        let mut call = Self::get(url);
+        call.method = Method::POST;
+        call.body = Bytes::from(body.to_string());
+        call.headers
+            .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        call
+    }
+
+    pub fn url(&self) -> &Url {
+        &self.url
+    }
+
+    pub fn header(self, name: &'static str, value: &str) -> Result<Self, NetError> {
+        self.with_header(name, value, false)
+    }
+
+    pub fn secret_header(self, name: &'static str, value: &str) -> Result<Self, NetError> {
+        self.with_header(name, value, true)
+    }
+
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    pub fn only_once(mut self) -> Self {
+        self.repeatable = false;
+        self
+    }
+
+    fn with_header(
+        mut self,
+        name: &'static str,
+        value: &str,
+        secret: bool,
+    ) -> Result<Self, NetError> {
+        let mut value = HeaderValue::from_str(value).map_err(|_| NetError::Unreadable)?;
+        value.set_sensitive(secret);
+        self.headers.insert(HeaderName::from_static(name), value);
+        Ok(self)
+    }
+}
