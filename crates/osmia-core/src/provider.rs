@@ -6,8 +6,10 @@ use crate::{
     PlaylistId, VideoId,
     catalogue::{Continuation, Song, UpNext},
     rules::Rules,
-    stream::{Stream, WayId, Why},
+    stream::{Playable, WayId, Why},
 };
+
+const SLOW_DOWN: Duration = Duration::from_mins(15);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Purpose {
@@ -87,11 +89,41 @@ pub enum ResolveError {
     TooManySongs { retry_in: Duration },
 }
 
+impl ResolveError {
+    /// What YouTube means when it refuses a song, from an English `playabilityStatus`.
+    pub fn refusal(status: &str, reason: &str) -> Self {
+        let text = reason.to_lowercase();
+        let says = |words: &[&str]| words.iter().any(|word| text.contains(word));
+        if says(&["not a bot"]) {
+            Self::Refused
+        } else if says(&["try again later"]) {
+            Self::RateLimited {
+                retry_after: SLOW_DOWN,
+            }
+        } else if says(&["your age", "age-restricted", "age restricted"]) {
+            Self::NeedsAccount(Reason::Age)
+        } else if status == "LIVE_STREAM_OFFLINE" || says(&["live stream", "live event"]) {
+            Self::Unavailable(Reason::Live)
+        } else if says(&["not available", "in your country", "private"]) {
+            Self::Unavailable(Reason::NotOffered)
+        } else if says(&[
+            "unavailable",
+            "no longer available",
+            "removed",
+            "terminated",
+        ]) {
+            Self::Unavailable(Reason::Gone)
+        } else {
+            Self::Changed(format!("{status}: {reason}"))
+        }
+    }
+}
+
 pub type Tried = Vec<(WayId, ResolveError)>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Resolved {
-    pub stream: Stream,
+    pub playable: Playable,
     pub tried: Tried,
     pub ask_feed: bool,
 }
@@ -142,6 +174,54 @@ pub trait StreamProvider: Send + Sync + 'static {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_known_refusal_gets_its_meaning() {
+        use ResolveError::{Changed, NeedsAccount, RateLimited, Refused, Unavailable};
+        for (status, reason, meaning) in [
+            (
+                "LOGIN_REQUIRED",
+                "Sign in to confirm you’re not a bot",
+                Refused,
+            ),
+            (
+                "LOGIN_REQUIRED",
+                "Sign in to confirm your age",
+                NeedsAccount(Reason::Age),
+            ),
+            (
+                "ERROR",
+                "This video is unavailable",
+                Unavailable(Reason::Gone),
+            ),
+            ("ERROR", "Video unavailable", Unavailable(Reason::Gone)),
+            (
+                "UNPLAYABLE",
+                "This video is not available",
+                Unavailable(Reason::NotOffered),
+            ),
+            (
+                "UNPLAYABLE",
+                "This live stream recording is not available.",
+                Unavailable(Reason::Live),
+            ),
+            ("LIVE_STREAM_OFFLINE", "", Unavailable(Reason::Live)),
+            (
+                "UNPLAYABLE",
+                "This content isn't available, try again later.",
+                RateLimited {
+                    retry_after: SLOW_DOWN,
+                },
+            ),
+            (
+                "UNPLAYABLE",
+                "Dance first",
+                Changed("UNPLAYABLE: Dance first".into()),
+            ),
+        ] {
+            assert_eq!(ResolveError::refusal(status, reason), meaning, "{reason}");
+        }
+    }
 
     #[test]
     fn auto_saves_data_only_on_a_metered_network() {

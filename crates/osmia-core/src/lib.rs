@@ -7,6 +7,7 @@ mod ids;
 pub mod link;
 pub mod log;
 pub mod lyrics;
+pub mod names;
 pub mod provider;
 pub mod queue;
 pub mod rules;

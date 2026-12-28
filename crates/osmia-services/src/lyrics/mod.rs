@@ -1,6 +1,5 @@
 mod lrc;
 mod lrclib;
-mod names;
 mod word_file;
 
 use std::{sync::Arc, time::Duration};

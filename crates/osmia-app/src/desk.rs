@@ -1,7 +1,8 @@
 use std::{path::PathBuf, sync::Arc};
 
 use gpui_kit::{App, AppContext, Entity, FocusHandle, Global, Window};
-use osmia_player::Command;
+use osmia_core::catalogue::Song;
+use osmia_player::{Command, Message};
 use osmia_store::{SettingsFile, SongStore, Store};
 
 use crate::{
@@ -83,7 +84,12 @@ impl Desk {
         });
         cx.subscribe(&playing, {
             let notices = notices.clone();
-            move |_, message, cx| notices.update(cx, |notices, cx| notices.hear(message, cx))
+            move |_, message, cx| match message {
+                Message::OpenLink(link) if link.scheme() == "https" => {
+                    cx.open_url(link.as_str());
+                }
+                other => notices.update(cx, |notices, cx| notices.hear(other, cx)),
+            }
         })
         .detach();
         cx.observe(&preferences, {
@@ -148,6 +154,11 @@ impl Desk {
     pub fn play(cx: &mut App, command: Command) {
         let playing = Self::of(cx).playing.clone();
         playing.update(cx, |playing, cx| playing.send(command, cx));
+    }
+
+    pub fn watch(song: &Song, cx: &mut App) {
+        let playing = Self::of(cx).playing.clone();
+        playing.update(cx, |playing, cx| playing.watch(song, cx));
     }
 
     pub fn rest_focus(window: &mut Window, cx: &mut App) {

@@ -109,6 +109,19 @@ no-sound-device = No sound device
 sound-device-gone = Sound device unplugged
 sound-device-busy = Another app uses the sound device alone
 sound-device-failed = The sound device does not work
+watch-video = Watch the music video
+ad-plays = An ad plays before the song
+ad-left = { $seconds ->
+    [0] Ad
+    [one] Ad, { $seconds } second left
+   *[other] Ad, { $seconds } seconds left
+}
+backup-player = Backup player
+backup-player-why = { $why } So YouTube’s own player plays this song, on the sound device chosen in Windows. The next songs play directly again as soon as that works.
+official-after-refusal = YouTube refused to send this song directly.
+official-after-change = YouTube changed how it sends songs, and Osmia looks for a fix.
+official-after-waiting = YouTube took too long to send this song directly.
+consent-title = Answer YouTube’s question and the music goes on - { $name }
 
 ## Queue
 
@@ -180,6 +193,14 @@ nothing-left-to-play = No song in the queue can be played.
 offline-while-playing = No connection. Playback goes on when it is back.
 too-many-songs = Too many songs in a short time. Playback goes on in { $wait }.
 cannot-keep-songs = Songs cannot be saved on this PC. Check the free space on the disk.
+needs-webview = This needs WebView2 from Microsoft, which is not on this PC. Everything else works without it.
+get-webview = Get it from Microsoft
+asks-consent = YouTube asks about cookies. Answer in its window and the music goes on.
+no-consent = “{ $title }” was skipped because YouTube’s question was closed. It is not asked again until the next start.
+cannot-open-video = The video window could not open.
+cannot-find-video = The music video could not be looked up. { $why }
+has-no-video = “{ $title }” has no music video.
+open-live = Open YouTube’s player
 nothing-similar = No similar songs. { $why }
 list-is-empty = This list has no songs.
 cannot-open-list = The list could not be loaded. { $why }
@@ -198,7 +219,7 @@ why-unknown = Try again. If it keeps failing, open it in the browser.
 blocked-gone = It was removed or is private.
 blocked-not-offered = It is not offered in your country.
 blocked-age = It has an age limit and needs an account.
-blocked-live = Live streams cannot be played here.
+blocked-live = It is a live stream, which only YouTube’s player can play.
 
 ## Settings
 

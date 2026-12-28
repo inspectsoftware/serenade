@@ -10,7 +10,6 @@ use crate::parse::{AudioFormat, PlayerAnswer};
 const OPUS: u16 = 251;
 const AAC: u16 = 140;
 const HLS_AAC: u16 = 234;
-const SLOW_DOWN: Duration = Duration::from_mins(15);
 
 impl PlayerAnswer {
     pub fn stream(&self, client: &str, form: Form, itags: &[u16]) -> Option<Stream> {
@@ -30,33 +29,14 @@ impl PlayerAnswer {
 
     pub fn refusal(&self) -> Option<ResolveError> {
         if self.status == "OK" {
-            return None;
+            return self
+                .is_live
+                .then_some(ResolveError::Unavailable(Reason::Live));
         }
-        let reason = self.reason.as_deref().unwrap_or(&self.status);
-        let text = reason.to_lowercase();
-        let says = |words: &[&str]| words.iter().any(|word| text.contains(word));
-        Some(if says(&["not a bot"]) {
-            ResolveError::Refused
-        } else if says(&["try again later"]) {
-            ResolveError::RateLimited {
-                retry_after: SLOW_DOWN,
-            }
-        } else if says(&["your age", "age-restricted", "age restricted"]) {
-            ResolveError::NeedsAccount(Reason::Age)
-        } else if self.status == "LIVE_STREAM_OFFLINE" || says(&["live stream", "live event"]) {
-            ResolveError::Unavailable(Reason::Live)
-        } else if says(&["not available", "in your country", "private"]) {
-            ResolveError::Unavailable(Reason::NotOffered)
-        } else if says(&[
-            "unavailable",
-            "no longer available",
-            "removed",
-            "terminated",
-        ]) {
-            ResolveError::Unavailable(Reason::Gone)
-        } else {
-            ResolveError::Changed(format!("{}: {reason}", self.status))
-        })
+        Some(ResolveError::refusal(
+            &self.status,
+            self.reason.as_deref().unwrap_or_default(),
+        ))
     }
 
     fn hls(&self, way: WayId) -> Option<Stream> {
@@ -170,52 +150,12 @@ mod tests {
     }
 
     #[test]
-    fn every_known_refusal_gets_its_meaning() {
-        use ResolveError::{NeedsAccount, RateLimited, Refused, Unavailable};
-        let refusal = |status, reason| {
-            let answer = json!({ "playabilityStatus": { "status": status, "reason": reason } });
-            PlayerAnswer::read(&answer).unwrap().refusal().unwrap()
-        };
-        for (status, reason, meaning) in [
-            (
-                "LOGIN_REQUIRED",
-                "Sign in to confirm you’re not a bot",
-                Refused,
-            ),
-            (
-                "LOGIN_REQUIRED",
-                "Sign in to confirm your age",
-                NeedsAccount(Reason::Age),
-            ),
-            (
-                "ERROR",
-                "This video is unavailable",
-                Unavailable(Reason::Gone),
-            ),
-            (
-                "UNPLAYABLE",
-                "This video is not available",
-                Unavailable(Reason::NotOffered),
-            ),
-            (
-                "UNPLAYABLE",
-                "This live stream recording is not available.",
-                Unavailable(Reason::Live),
-            ),
-            (
-                "UNPLAYABLE",
-                "This content isn't available, try again later.",
-                RateLimited {
-                    retry_after: SLOW_DOWN,
-                },
-            ),
-        ] {
-            assert_eq!(refusal(status, reason), meaning, "{reason}");
-        }
-        let unknown = refusal("UNPLAYABLE", "Dance first");
+    fn a_refusal_is_no_stream() {
+        let refused =
+            json!({ "playabilityStatus": { "status": "ERROR", "reason": "Dance first" } });
         assert_eq!(
-            unknown,
-            ResolveError::Changed("UNPLAYABLE: Dance first".into())
+            PlayerAnswer::read(&refused).unwrap().refusal(),
+            Some(ResolveError::Changed("ERROR: Dance first".into()))
         );
         assert_eq!(answer(&[]).refusal(), None);
     }

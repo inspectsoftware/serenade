@@ -1,0 +1,102 @@
+use std::{io, path::PathBuf, process::Stdio, sync::Arc, time::Duration};
+
+use osmia_core::helper::{FromHelper, PROTOCOL, ToHelper, from_line, to_line};
+use osmia_win::Job;
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    process::{Child, ChildStdin, Command},
+    sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
+    time::{Instant, sleep, timeout},
+};
+
+const PROGRAM: &str = "osmia-web.exe";
+const NO_CONSOLE_WINDOW: u32 = 0x0800_0000;
+const TIME_TO_END: Duration = Duration::from_secs(3);
+const LOOK_EVERY: Duration = Duration::from_millis(50);
+
+pub struct Link {
+    pub orders: UnboundedSender<ToHelper>,
+    pub news: UnboundedReceiver<FromHelper>,
+}
+
+pub type StartHelper = Arc<dyn Fn() -> io::Result<Link> + Send + Sync>;
+
+pub fn helper_beside_this_app(data: PathBuf) -> StartHelper {
+    Arc::new(move || {
+        let program = std::env::current_exe()?.with_file_name(PROGRAM);
+        let mut process = Command::new(program)
+            .arg(&data)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .creation_flags(NO_CONSOLE_WINDOW)
+            .kill_on_drop(true)
+            .spawn()?;
+        let job = Job::new()?;
+        if let Some(handle) = process.raw_handle() {
+            job.add(handle)?;
+        }
+        let input = process.stdin.take().ok_or(io::ErrorKind::BrokenPipe)?;
+        let (orders, arriving) = unbounded_channel();
+        let (tell, news) = unbounded_channel();
+        orders.send(ToHelper::Hello(PROTOCOL)).ok();
+        tokio::spawn(async move {
+            if let Err(error) = talk(&mut process, input, arriving, tell).await {
+                tracing::warn!(%error, "the helper process stopped listening");
+            }
+            end(process, job).await;
+        });
+        Ok(Link { orders, news })
+    })
+}
+
+async fn talk(
+    process: &mut Child,
+    mut input: ChildStdin,
+    mut orders: UnboundedReceiver<ToHelper>,
+    news: UnboundedSender<FromHelper>,
+) -> io::Result<()> {
+    let output = process.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?;
+    let complaints = process.stderr.take().ok_or(io::ErrorKind::BrokenPipe)?;
+    let mut output = BufReader::new(output).lines();
+    let mut complaints = BufReader::new(complaints).lines();
+    let mut complains = true;
+    loop {
+        tokio::select! {
+            order = orders.recv() => {
+                let is_last = order.is_none();
+                let order = order.unwrap_or(ToHelper::Quit);
+                input.write_all(to_line(&order).as_bytes()).await?;
+                if is_last {
+                    return Ok(());
+                }
+            }
+            line = output.next_line() => {
+                let Some(line) = line? else {
+                    return Err(io::ErrorKind::UnexpectedEof.into());
+                };
+                match from_line(&line) {
+                    Ok(FromHelper::Hello(PROTOCOL)) => {}
+                    Ok(FromHelper::Hello(other)) => {
+                        let text = format!("it speaks version {other} of the messages");
+                        return Err(io::Error::other(text));
+                    }
+                    Ok(message) => drop(news.send(message)),
+                    Err(error) => tracing::warn!(%error, "a helper message was skipped"),
+                }
+            }
+            line = complaints.next_line(), if complains => match line {
+                Ok(Some(line)) => tracing::warn!(line, "the helper process says"),
+                _ => complains = false,
+            },
+        }
+    }
+}
+
+async fn end(mut process: Child, job: Job) {
+    let deadline = Instant::now() + TIME_TO_END;
+    let _ = timeout(TIME_TO_END, process.wait()).await;
+    while Instant::now() < deadline && job.running().is_ok_and(|running| running > 0) {
+        sleep(LOOK_EVERY).await;
+    }
+}

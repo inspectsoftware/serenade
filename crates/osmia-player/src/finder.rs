@@ -5,7 +5,7 @@ use osmia_core::{
     provider::{
         Failed, Network, NetworkId, Purpose, QualityChoice, Resolved, StreamProvider, Want,
     },
-    stream::{FileId, Stream, StreamSource, WayId},
+    stream::{FileId, Playable, Stream, StreamSource, WayId},
 };
 use osmia_store::SongStore;
 use tokio::task::spawn_blocking;
@@ -35,10 +35,11 @@ impl<P: StreamProvider> Finder<P> {
         let mut outcome = self.provider.resolve(song, &want, skip).await;
         let mut is_folder_full = false;
         if let Ok(resolved) = &mut outcome
-            && matches!(resolved.stream.source, StreamSource::File { .. })
+            && let Playable::Stream(stream) = &mut resolved.playable
+            && matches!(stream.source, StreamSource::File { .. })
         {
-            match self.keep(song, &resolved.stream).await {
-                Ok(file) => resolved.stream.keep_in = file,
+            match self.keep(song, stream).await {
+                Ok(file) => stream.keep_in = file,
                 Err(error) => {
                     tracing::warn!(%error, "a song is not kept");
                     is_folder_full = true;

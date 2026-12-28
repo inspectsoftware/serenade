@@ -5,25 +5,26 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use osmia_audio::{self as audio, DeviceChoice, DeviceId, Engine, Event, Join, PlayState};
+use osmia_audio::{self as audio, DeviceChoice, DeviceId, Event, Join, PlayState};
 use osmia_core::{
     VideoId, Volume,
     catalogue::{Continuation, Named, Song, UpNext},
     provider::{Failed, Next, Reason, ResolveError, Resolved, SimilarTo, StreamProvider, Tried},
     queue::{AddedBy, Batch, Cleared, EntryId, Queue, Repeat, Step},
     settings::Settings,
-    stream::{LoadId, Why},
+    stream::{LoadId, Playable, WayId, Why},
 };
 use osmia_services::{Cause, Feed, FeedError};
 use osmia_store::Store;
 use tokio::{
     sync::mpsc::{UnboundedReceiver, UnboundedSender},
-    task::spawn_blocking,
     time::{interval, sleep},
 };
 
 use crate::{
     Command, Message, Now, Parts, Position, View,
+    backup::{Backup, BackupNews, Patience},
+    decks::Decks,
     finder::{Finder, Found},
     player::{Input, Outputs},
     slot::{Slot, Stage, Task},
@@ -43,6 +44,7 @@ pub struct Pace {
     pub between_replacements: Duration,
     pub between_saves: Duration,
     pub between_feed_checks: Duration,
+    pub with_backup: Patience,
 }
 
 impl Default for Pace {
@@ -55,13 +57,15 @@ impl Default for Pace {
             between_replacements: Duration::from_secs(1),
             between_saves: Duration::from_secs(5),
             between_feed_checks: Duration::from_hours(1),
+            with_backup: Patience::default(),
         }
     }
 }
 
 pub struct Core<P> {
     finder: Arc<Finder<P>>,
-    engine: Engine,
+    decks: Decks,
+    has_no_consent: bool,
     store: Store,
     settings: Settings,
     feed: Option<Arc<Feed>>,
@@ -106,7 +110,7 @@ impl<P: StreamProvider> Core<P> {
         pace: Pace,
         inputs: UnboundedSender<Input>,
         outputs: Outputs,
-    ) -> (Self, UnboundedReceiver<Event>) {
+    ) -> Self {
         let finder = Finder {
             provider: parts.provider,
             songs: parts.songs,
@@ -114,9 +118,11 @@ impl<P: StreamProvider> Core<P> {
         };
         let View { queue, now } = outputs.view.borrow().clone();
         let position = outputs.position.borrow().at;
-        let core = Self {
+        let backup = Backup::new(parts.start_helper, parts.consent_title, pace.with_backup);
+        Self {
             finder: Arc::new(finder),
-            engine: parts.engine,
+            decks: Decks::new(parts.engine, parts.events, backup),
+            has_no_consent: false,
             store: parts.store,
             settings: parts.settings,
             feed: parts.feed,
@@ -139,15 +145,10 @@ impl<P: StreamProvider> Core<P> {
             asks: 0,
             has_told_full_folder: false,
             now,
-        };
-        (core, parts.events)
+        }
     }
 
-    pub async fn run(
-        mut self,
-        mut inputs: UnboundedReceiver<Input>,
-        mut events: UnboundedReceiver<Event>,
-    ) {
+    pub async fn run(mut self, mut inputs: UnboundedReceiver<Input>) {
         self.set_up();
         let mut saves = interval(self.pace.between_saves);
         let mut feed_checks = interval(self.pace.between_feed_checks);
@@ -157,9 +158,10 @@ impl<P: StreamProvider> Core<P> {
                     None | Some(Input::Quit) => break,
                     Some(input) => self.take(input),
                 },
-                event = events.recv() => match event {
+                news = self.decks.next() => match news {
                     None => break,
-                    Some(event) => self.hear(event),
+                    Some(BackupNews::Sound(event)) => self.hear(event),
+                    Some(news) => self.hear_backup(news),
                 },
                 _ = saves.tick() => self.save_position(),
                 _ = feed_checks.tick() => self.ask_feed(Cause::NewDay),
@@ -167,8 +169,7 @@ impl<P: StreamProvider> Core<P> {
             self.publish();
         }
         self.save_position();
-        let engine = self.engine;
-        let _ = spawn_blocking(move || drop(engine)).await;
+        self.decks.close().await;
     }
 
     fn set_up(&mut self) {
@@ -180,7 +181,7 @@ impl<P: StreamProvider> Core<P> {
         }
         self.apply_volume();
         self.apply_settings();
-        self.engine.send(audio::Command::ListDevices);
+        self.decks.engine().send(audio::Command::ListDevices);
         self.publish();
     }
 
@@ -243,8 +244,13 @@ impl<P: StreamProvider> Core<P> {
                 self.apply_settings();
                 self.look_ahead();
             }
-            Command::ListDevices => self.engine.send(audio::Command::ListDevices),
+            Command::ListDevices => self.decks.engine().send(audio::Command::ListDevices),
             Command::LookForFixes => self.ask_feed(Cause::Trouble),
+            Command::OpenVideo { video, from, title } => {
+                self.pause();
+                let load = self.new_load();
+                self.decks.backup.open_video(load, video, from, title);
+            }
         }
     }
 
@@ -284,6 +290,39 @@ impl<P: StreamProvider> Core<P> {
             Event::NeedStream { load, why } => self.replace_stream(load, why),
             Event::Device(state) => self.now.device = Some(state),
             Event::Devices(devices) => self.now.devices = devices,
+        }
+    }
+
+    fn hear_backup(&mut self, news: BackupNews) {
+        match news {
+            BackupNews::Sound(_) | BackupNews::Changed => {}
+            BackupNews::CannotPlay { load, why } => {
+                if let Some(slot) = self.current.as_mut().filter(|slot| slot.load == load) {
+                    let mut tried = mem::take(&mut slot.tried);
+                    tried.push((WayId::Official, why.clone()));
+                    self.current_failed(why, tried);
+                }
+            }
+            BackupNews::Broke(load) => self.replace_stream(load, Why::Refused),
+            BackupNews::MissingWebview(load) => {
+                if load.is_some_and(|load| self.is_current(load)) {
+                    self.fail(Message::NeedsWebview);
+                } else {
+                    self.tell(Message::NeedsWebview);
+                }
+            }
+            BackupNews::AsksConsent => self.tell(Message::AsksConsent),
+            BackupNews::NoConsent(load) => {
+                self.has_no_consent = true;
+                let slot = self.current.as_ref().filter(|slot| slot.load == load);
+                if let Some(song) = slot.map(|slot| slot.song.clone()) {
+                    self.fail(Message::NoConsent(song));
+                }
+            }
+            BackupNews::VideoPlays if self.wants_to_play => self.pause(),
+            BackupNews::VideoPlays => {}
+            BackupNews::CannotOpenVideo => self.tell(Message::CannotOpenVideo),
+            BackupNews::OpenLink(url) => self.tell(Message::OpenLink(url)),
         }
     }
 
@@ -349,6 +388,7 @@ impl<P: StreamProvider> Core<P> {
         };
         self.wants_to_play = true;
         self.failed_in_a_row = 0;
+        self.decks.backup.pause_video();
         if mem::take(&mut slot.is_over)
             && let Some(entry) = after
         {
@@ -361,8 +401,9 @@ impl<P: StreamProvider> Core<P> {
                 self.search(load, Duration::ZERO);
             }
             Stage::Searching => {}
+            Stage::Found => self.load_what_was_found(),
             Stage::Loaded | Stage::Replacing(_) => {
-                self.engine.send(audio::Command::Play);
+                self.decks.play();
                 self.look_ahead();
             }
         }
@@ -370,7 +411,7 @@ impl<P: StreamProvider> Core<P> {
 
     fn pause(&mut self) {
         self.wants_to_play = false;
-        self.engine.send(audio::Command::Pause);
+        self.decks.pause();
         self.save_position();
     }
 
@@ -378,10 +419,13 @@ impl<P: StreamProvider> Core<P> {
         let Some(slot) = &mut self.current else {
             return;
         };
+        if self.decks.backup.ad().is_some() {
+            return;
+        }
         slot.is_over = false;
         slot.start = to;
         if slot.is_in_engine() {
-            self.engine.send(audio::Command::Seek(to));
+            self.decks.seek(to);
         }
         self.set_position(to);
         self.save_position();
@@ -445,14 +489,15 @@ impl<P: StreamProvider> Core<P> {
             return self.begin(entry, Duration::ZERO, wait);
         };
         if next.is_in_engine() {
-            self.engine.send(audio::Command::Skip);
+            self.decks.skip();
             if self.wants_to_play {
-                self.engine.send(audio::Command::Play);
+                self.decks.play();
             }
         } else {
-            self.engine.send(audio::Command::Stop);
+            self.decks.stop();
         }
         self.put_first(next);
+        self.load_what_was_found();
     }
 
     fn begin(&mut self, entry: EntryId, start: Duration, wait: Duration) {
@@ -506,7 +551,7 @@ impl<P: StreamProvider> Core<P> {
             .take_if(|next| Some(next.entry) != wanted)
             .is_some_and(|next| next.is_in_engine())
         {
-            self.engine.send(audio::Command::Unprepare);
+            self.decks.unprepare();
         }
         self.find_similar();
         let (Some(current), Some(entry)) = (&self.current, wanted) else {
@@ -526,14 +571,17 @@ impl<P: StreamProvider> Core<P> {
 
     fn search(&mut self, load: LoadId, wait: Duration) {
         let (finder, inputs) = (self.finder.clone(), self.inputs.clone());
-        let quality = self.settings.quality;
+        let (quality, has_no_consent) = (self.settings.quality, self.has_no_consent);
         let Some(slot) = self.slot(load) else {
             return;
         };
         if !slot.is_in_engine() {
             slot.stage = Stage::Searching;
         }
-        let (song, skip) = (slot.song.clone(), slot.skip.clone());
+        let (song, mut skip) = (slot.song.clone(), slot.skip.clone());
+        if has_no_consent {
+            skip.push(WayId::Official);
+        }
         let task = tokio::spawn(async move {
             sleep(wait).await;
             let found = finder.find(&song, quality, &skip).await;
@@ -554,36 +602,63 @@ impl<P: StreamProvider> Core<P> {
             self.ask_feed(Cause::Trouble);
         }
         match found.outcome {
-            Ok(resolved) => self.use_stream(load, resolved),
+            Ok(resolved) => self.use_sound(load, resolved),
             Err(failed) if self.is_current(load) => self.current_failed(failed.error, failed.tried),
             Err(failed) => self.next_failed(load, &failed),
         }
     }
 
-    fn use_stream(&mut self, load: LoadId, resolved: Resolved) {
-        let (is_current, join) = (self.is_current(load), self.join());
-        let play = self.wants_to_play;
+    fn use_sound(&mut self, load: LoadId, resolved: Resolved) {
+        let (is_current, join, at) = (self.is_current(load), self.join(), self.position);
+        let can_prepare = self.decks.can_prepare();
         let Some(slot) = self.slot(load) else {
             return;
         };
-        let Resolved { stream, tried, .. } = resolved;
-        let before = mem::replace(&mut slot.stage, Stage::Loaded);
-        let start = slot.start;
+        let Resolved {
+            playable, tried, ..
+        } = resolved;
+        let before = slot.stage;
+        let was_stream = slot.playable.as_ref().and_then(Playable::stream).is_some();
         slot.task = None;
         slot.offline_since = None;
         slot.tried = tried;
-        slot.stream = Some(stream.clone());
-        self.engine.send(match before {
-            Stage::Replacing(_) => audio::Command::Replace { load, stream },
-            _ if is_current => audio::Command::Load {
-                load,
-                stream,
-                start,
-                play,
-            },
-            _ => audio::Command::Prepare { load, stream, join },
-        });
+        slot.playable = Some(playable.clone());
+        slot.stage = Stage::Loaded;
+        match (before, playable) {
+            (Stage::Replacing(_), Playable::Stream(stream)) if can_prepare && was_stream => {
+                self.decks.replace(load, stream);
+            }
+            (_, Playable::Stream(stream)) if can_prepare && !is_current => {
+                self.decks.prepare(load, stream, join);
+            }
+            _ => {
+                slot.stage = Stage::Found;
+                if matches!(before, Stage::Replacing(_)) {
+                    slot.start = if is_current { at } else { slot.start };
+                    if !is_current {
+                        self.decks.unprepare();
+                    }
+                }
+                self.load_what_was_found();
+            }
+        }
         self.look_ahead();
+    }
+
+    fn load_what_was_found(&mut self) {
+        let play = self.wants_to_play;
+        let slot = self.current.as_mut();
+        let Some(slot) = slot.filter(|slot| slot.stage == Stage::Found) else {
+            return;
+        };
+        let Some(playable) = slot.playable.clone() else {
+            return;
+        };
+        if play || playable != Playable::Official {
+            slot.stage = Stage::Loaded;
+            self.decks
+                .load(slot.load, &slot.song.id, playable, slot.start, play);
+        }
     }
 
     fn join(&self) -> Join {
@@ -604,7 +679,7 @@ impl<P: StreamProvider> Core<P> {
         else {
             return;
         };
-        let Some(way) = slot.stream.as_ref().map(|stream| stream.way.clone()) else {
+        let Some(way) = slot.playable.as_ref().map(|it| it.way().clone()) else {
             return;
         };
         let times = slot.replacements_within(REPLACEMENTS_WITHIN, Instant::now());
@@ -643,6 +718,7 @@ impl<P: StreamProvider> Core<P> {
                 self.fail(Message::SavedSongDamaged(song));
             }
             ResolveError::Offline => {
+                slot.skip.retain(|way| *way != WayId::Official);
                 let since = *slot.offline_since.get_or_insert(now);
                 if !self.wants_to_play || now - since >= self.pace.longest_offline {
                     self.give_up(Message::Offline);
@@ -666,7 +742,7 @@ impl<P: StreamProvider> Core<P> {
             return;
         };
         if next.is_in_engine() {
-            self.engine.send(audio::Command::Unprepare);
+            self.decks.unprepare();
         }
         let is_blocked = self.block(&next.song.id, &failed.error);
         if let Some(slot) = &mut self.current {
@@ -717,7 +793,7 @@ impl<P: StreamProvider> Core<P> {
     }
 
     fn silence(&mut self) {
-        self.engine.send(audio::Command::Stop);
+        self.decks.stop();
         self.next.take_if(|next| next.is_in_engine());
         if let Some(slot) = &mut self.current {
             slot.wait_at(self.position);
@@ -811,13 +887,13 @@ impl<P: StreamProvider> Core<P> {
         self.store.save_volume(volume, is_muted);
     }
 
-    fn apply_volume(&self) {
+    fn apply_volume(&mut self) {
         let volume = if self.now.is_muted {
             Volume::from(0)
         } else {
             self.now.volume
         };
-        self.engine.send(audio::Command::SetVolume(volume));
+        self.decks.set_volume(volume);
     }
 
     fn apply_settings(&self) {
@@ -826,9 +902,10 @@ impl<P: StreamProvider> Core<P> {
             Some(id) => DeviceChoice::Chosen(DeviceId(id.clone())),
             None => DeviceChoice::WindowsDefault,
         };
-        self.engine.send(audio::Command::SetDevice(choice));
+        let engine = self.decks.engine();
+        engine.send(audio::Command::SetDevice(choice));
         let pauses = settings.pause_on_unplug;
-        self.engine.send(audio::Command::PauseOnLoss(pauses));
+        engine.send(audio::Command::PauseOnLoss(pauses));
         self.finder.songs.set_limit(settings.song_cache_mb);
     }
 
@@ -852,6 +929,7 @@ impl<P: StreamProvider> Core<P> {
     fn expect_to_play(&mut self) {
         self.wants_to_play = true;
         self.failed_in_a_row = 0;
+        self.decks.backup.pause_video();
     }
 
     fn wait_before_a_jump(&mut self) -> Duration {
@@ -868,8 +946,12 @@ impl<P: StreamProvider> Core<P> {
 
     fn new_slot(&mut self, entry: EntryId, start: Duration) -> Option<Slot> {
         let song = self.queue.entry(entry)?.song.clone();
+        Some(Slot::new(self.new_load(), entry, song, start))
+    }
+
+    fn new_load(&mut self) -> LoadId {
         self.loads += 1;
-        Some(Slot::new(LoadId(self.loads), entry, song, start))
+        LoadId(self.loads)
     }
 
     fn slot(&mut self, load: LoadId) -> Option<&mut Slot> {
@@ -924,11 +1006,17 @@ impl<P: StreamProvider> Core<P> {
         self.now.state = self.state();
         self.now.can_undo_clear = self.cleared.is_some();
         self.now.is_finding_similar = self.similar.asking.is_some();
-        let stream = self.current.as_ref().and_then(|slot| slot.stream.as_ref());
+        let playable = self
+            .current
+            .as_ref()
+            .and_then(|slot| slot.playable.as_ref());
+        let stream = playable.and_then(Playable::stream);
         let song = self.current.as_ref().map(|slot| &slot.song);
-        self.now.way = stream.map(|stream| stream.way.clone());
+        self.now.way = playable.map(|playable| playable.way().clone());
+        self.now.ad = self.decks.backup.ad().map(whole_seconds);
         self.now.duration = stream
             .map(|stream| stream.duration)
+            .or_else(|| self.decks.backup.length())
             .or_else(|| song.and_then(|song| song.duration));
         let tried = self.current.as_ref().map(|slot| slot.tried.clone());
         self.now.tried = tried.unwrap_or_default();
@@ -964,6 +1052,10 @@ fn similar(songs: Vec<Song>) -> Batch {
         origin: None,
         added_by: AddedBy::Radio,
     }
+}
+
+fn whole_seconds(time: Duration) -> Duration {
+    Duration::from_secs(time.as_millis().div_ceil(1_000) as u64)
 }
 
 fn seed() -> u64 {

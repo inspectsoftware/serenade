@@ -5,7 +5,7 @@ use gpui_kit::{
     relative,
 };
 
-use super::{focus_ring, u};
+use super::{button::FADED, focus_ring, u};
 use crate::theme::Look;
 
 const WHEEL_LINE: f32 = 20.0;
@@ -25,6 +25,7 @@ pub struct Track {
     describe: Describe,
     value: f32,
     held: Option<f32>,
+    is_off: bool,
     bounds: Bounds<Pixels>,
     focus: FocusHandle,
 }
@@ -52,6 +53,7 @@ impl Track {
             describe: Box::new(describe),
             value: 0.0,
             held: None,
+            is_off: false,
             bounds: Bounds::default(),
             focus: cx.focus_handle().tab_index(0).tab_stop(true),
         }
@@ -61,6 +63,15 @@ impl Track {
         let value = value.clamp(0.0, 1.0);
         if self.value != value {
             self.value = value;
+            cx.notify();
+        }
+    }
+
+    pub fn switch_off(&mut self, is_off: bool, cx: &mut Context<Self>) {
+        if self.is_off != is_off {
+            self.is_off = is_off;
+            self.held = None;
+            self.focus = self.focus.clone().tab_stop(!is_off);
             cx.notify();
         }
     }
@@ -103,7 +114,7 @@ impl Track {
     }
 
     fn key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if event.keystroke.modifiers.modified() {
+        if self.is_off || event.keystroke.modifiers.modified() {
             return;
         }
         match event.keystroke.key.as_str() {
@@ -134,7 +145,7 @@ impl Render for Track {
         let (accent, text) = (look.accent, look.text);
         let value = self.shown();
         let track = cx.entity();
-        let is_held = self.held.is_some();
+        let (is_held, is_off) = (self.held.is_some(), self.is_off);
         let hold = canvas(
             {
                 let track = track.clone();
@@ -171,16 +182,18 @@ impl Render for Track {
             .w_full()
             .h(u(16.0))
             .rounded(u(4.0))
-            .cursor_pointer()
             .focus_visible(focus_ring(cx))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|track, event: &MouseDownEvent, window, cx| {
-                    window.prevent_default();
-                    cx.stop_propagation();
-                    track.hold(event.position.x, cx);
-                }),
-            )
+            .when(is_off, |track| track.opacity(FADED))
+            .when(!is_off, |track| {
+                track.cursor_pointer().on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|track, event: &MouseDownEvent, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                        track.hold(event.position.x, cx);
+                    }),
+                )
+            })
             .on_key_down(cx.listener(Self::key))
             .child(
                 div()
@@ -198,10 +211,9 @@ impl Render for Track {
                     .size(u(12.0))
                     .rounded_full()
                     .bg(accent)
-                    .when(!is_held, |thumb| {
-                        thumb
-                            .invisible()
-                            .group_hover(self.name, |thumb| thumb.visible())
+                    .when(!is_held, |thumb| thumb.invisible())
+                    .when(!is_held && !is_off, |thumb| {
+                        thumb.group_hover(self.name, |thumb| thumb.visible())
                     }),
             )
             .child(hold.absolute().size_full())

@@ -5,10 +5,10 @@ use gpui_kit::{
     size,
 };
 use osmia_audio::{Engine, WindowsDevices};
-use osmia_core::{log, settings::Settings};
+use osmia_core::{brand, log, settings::Settings};
 use osmia_innertube::{Place, Resolver, Tube};
 use osmia_net::Net;
-use osmia_player::{Message, Parts, Player, windows_network};
+use osmia_player::{Message, Parts, Player, helper_beside_this_app, windows_network};
 use osmia_services::{Feed, Keys, LyricsFinder};
 use osmia_store::{CoverStore, Folders, Secrets, SettingsFile, SongStore, Store};
 use tokio::{
@@ -286,6 +286,8 @@ async fn make_music(
     let key = Secrets::new(folders.secrets()).key("audio")?;
     let songs = SongStore::open(folders.audio(), &key, store.clone(), settings.song_cache_mb)?;
     let provider = Resolver::new(tube, store.clone(), songs.clone());
+    #[cfg(feature = "workbench")]
+    let provider = crate::workbench::Understudy(provider);
     let feed = Feed::new(net.clone(), folders.rules(), Keys::built_in());
     let devices = |notice| WindowsDevices::new(notice).expect("Windows lists its sound devices");
     let (engine, events) = Engine::start(net, songs.clone(), work, devices)?;
@@ -298,6 +300,8 @@ async fn make_music(
         settings,
         feed: Some(Arc::new(feed)),
         network: Arc::new(windows_network),
+        start_helper: helper_beside_this_app(folders.data().to_owned()),
+        consent_title: texts::consent_title(brand::NAME).to_string(),
     };
     let (player, messages) = Player::start(parts).await?;
     Ok(Music {

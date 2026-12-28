@@ -1,46 +1,53 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod environment;
+mod guest;
+mod links;
+mod player;
 mod profile;
 mod sign_in;
+mod video;
+mod windows;
 
 use std::{
     io::{BufRead, Write},
     path::PathBuf,
     process::ExitCode,
     thread,
-    time::{Duration, Instant},
 };
 
 use osmia_core::helper::{FromHelper, PROTOCOL, ToHelper, from_line, to_line};
 use tao::{
-    event::{Event, WindowEvent},
+    event::Event,
     event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy},
     platform::run_return::EventLoopExtRunReturn,
 };
+use url::Url;
 
-use crate::{
-    environment::{OpenError, StoredCookies},
-    sign_in::{Progress, SignInWindow},
-};
-
-const CHECK_EVERY: Duration = Duration::from_millis(500);
+use crate::{environment::StoredCookies, player::FromPage, video::FromVideo, windows::Windows};
 
 pub enum News {
     Message(ToHelper),
     ParentGone,
     Cookies(StoredCookies),
+    PlayerPageLeft,
+    PlayerPageAt(String),
+    FromPlayerPage(FromPage),
+    FromVideoPage(FromVideo),
+    VideoFillsScreen(bool),
+    OpenLink(Url),
 }
 
 fn main() -> ExitCode {
-    let Some(data) = std::env::args_os().nth(1).map(PathBuf::from) else {
+    let data = std::env::args_os().nth(1);
+    let Some(data) = data.and_then(|data| std::path::absolute(data).ok()) else {
         eprintln!("osmia-web needs its data folder as the first argument");
         return ExitCode::FAILURE;
     };
     let mut events = EventLoopBuilder::<News>::with_user_event().build();
     listen(events.create_proxy());
     say(&FromHelper::Hello(PROTOCOL));
-    run(&mut events, &data)
+    run(&mut events, data)
 }
 
 fn listen(news: EventLoopProxy<News>) {
@@ -55,7 +62,7 @@ fn listen(news: EventLoopProxy<News>) {
     });
 }
 
-fn say(message: &FromHelper) {
+pub fn say(message: &FromHelper) {
     let mut out = std::io::stdout().lock();
     if let Err(error) = out
         .write_all(to_line(message).as_bytes())
@@ -65,63 +72,34 @@ fn say(message: &FromHelper) {
     }
 }
 
-fn run(events: &mut EventLoop<News>, data: &std::path::Path) -> ExitCode {
-    let proxy = events.create_proxy();
-    let mut sign_in: Option<SignInWindow> = None;
+fn run(events: &mut EventLoop<News>, data: PathBuf) -> ExitCode {
+    let mut windows = Windows::new(data, events.create_proxy());
     let mut outcome = ExitCode::SUCCESS;
     events.run_return(|event, target, flow| {
-        *flow = match sign_in {
-            Some(_) => ControlFlow::WaitUntil(Instant::now() + CHECK_EVERY),
-            None => ControlFlow::Wait,
-        };
-        match event {
-            Event::UserEvent(News::Message(ToHelper::Hello(PROTOCOL))) => {}
-            Event::UserEvent(News::Message(ToHelper::Hello(other))) => {
-                eprintln!("the app speaks version {other} of the helper messages, not {PROTOCOL}");
-                outcome = ExitCode::FAILURE;
-                *flow = ControlFlow::Exit;
-            }
-            Event::UserEvent(News::Message(ToHelper::SignIn { title })) if sign_in.is_none() => {
-                match SignInWindow::open(target, data, title) {
-                    Ok(window) => {
-                        sign_in = Some(window);
-                        *flow = ControlFlow::Poll;
-                    }
-                    Err(OpenError::MissingWebview) => say(&FromHelper::MissingWebview),
-                    Err(error) => {
-                        eprintln!("the sign-in window did not open: {error}");
-                        outcome = ExitCode::FAILURE;
-                        *flow = ControlFlow::Exit;
-                    }
-                }
-            }
-            Event::UserEvent(News::Message(ToHelper::SignIn { .. })) => {}
-            Event::UserEvent(News::Message(ToHelper::Quit) | News::ParentGone) => {
-                *flow = ControlFlow::Exit;
-            }
-            Event::UserEvent(News::Cookies(cookies)) => {
-                if let Some(cookies) = sign_in.as_mut().and_then(|window| window.finish(cookies)) {
-                    say(&FromHelper::SignedIn { cookies });
-                    sign_in = None;
-                }
-            }
+        let step = match event {
+            Event::UserEvent(news) => windows.take(news, target),
             Event::WindowEvent {
-                event: WindowEvent::CloseRequested,
-                ..
+                window_id, event, ..
             } => {
-                sign_in = None;
-                say(&FromHelper::SignInClosed);
+                windows.window_event(window_id, &event);
+                Ok(ControlFlow::Wait)
             }
             Event::NewEvents(_) => {
-                if let Some(Progress::Refused) =
-                    sign_in.as_mut().and_then(|window| window.check(&proxy))
-                {
-                    say(&FromHelper::SignInRefused);
-                }
+                windows.look();
+                Ok(ControlFlow::Wait)
             }
-            _ => {}
-        }
+            _ => Ok(ControlFlow::Wait),
+        };
+        *flow = match step {
+            Ok(ControlFlow::Wait) => windows.next_look(),
+            Ok(flow) => flow,
+            Err(error) => {
+                eprintln!("{error}");
+                outcome = ExitCode::FAILURE;
+                ControlFlow::Exit
+            }
+        };
     });
-    drop(sign_in);
+    drop(windows);
     outcome
 }

@@ -1,7 +1,12 @@
+use std::time::Duration;
+
 use gpui_kit::{
     AnyElement, App, Context, Entity, FontWeight, MouseButton, MouseDownEvent, Render, Role,
     ScrollEvent, SharedString, TestSupportExt, Window,
-    component::input::{Input, InputEvent, InputState},
+    component::{
+        input::{Input, InputEvent, InputState},
+        tooltip::Tooltip,
+    },
     deferred, div,
     prelude::*,
 };
@@ -24,6 +29,7 @@ use crate::{
     desk::Desk,
     frame::{FOOTER, Frame, MARGIN},
     menus,
+    notices::Notice,
     playing::after,
     router::{self, Route},
     texts,
@@ -89,8 +95,10 @@ impl Footer {
         self.volume.update(cx, |track, cx| track.show(part, cx));
     }
 
-    fn song(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn song(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let playing = Desk::of(cx).playing.read(cx);
+        let backup = playing.why_official().filter(|_| frame.side_panel_covers);
+        let backup = backup.map(|why| backup_chip(why, true, cx));
         let is_finding = playing.is_finding();
         let song = playing.song().cloned();
         let look = Look::of(cx);
@@ -144,9 +152,17 @@ impl Footer {
                     .min_w_0()
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
                     .child(
-                        names("playing-artist", &song.artists)
-                            .text_size(u(13.0))
-                            .text_color(muted),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(u(5.0))
+                            .children(backup)
+                            .child(
+                                names("playing-artist", &song.artists)
+                                    .min_w_0()
+                                    .text_size(u(13.0))
+                                    .text_color(muted),
+                            ),
                     ),
             )
             .into_any_element()
@@ -225,8 +241,9 @@ impl Footer {
             )
     }
 
-    fn time(&self, cx: &App) -> impl IntoElement + use<> {
+    fn time(&self, frame: Frame, cx: &App) -> impl IntoElement + use<> {
         let playing = Desk::of(cx).playing.read(cx);
+        let ad = playing.now().ad.map(|left| ad_label(left, cx));
         let length = length_now(cx);
         let at = self.seek.read(cx).shown(cx);
         let left = match playing.now().state {
@@ -243,17 +260,23 @@ impl Footer {
                 .text_color(muted)
                 .child(text)
         };
+        let backup = playing.why_official().filter(|_| !frame.side_panel_covers);
+        let backup = backup.map(|why| backup_chip(why, false, cx));
         div()
             .flex()
             .items_center()
             .gap(u(10.0))
-            .child(end(left).flex().justify_end())
-            .child(div().flex_1().child(self.seek.clone()))
+            .child(match ad {
+                Some(ad) => ad,
+                None => end(left).flex().justify_end().into_any_element(),
+            })
+            .child(div().flex_1().min_w_0().child(self.seek.clone()))
             .child(end(if length.is_zero() {
                 SharedString::default()
             } else {
                 texts::clock(length)
             }))
+            .children(backup)
     }
 
     fn device(&self, cx: &App) -> Option<AnyElement> {
@@ -282,7 +305,8 @@ impl Footer {
     fn end(&mut self, frame: Frame, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let arrangement = Desk::of(cx).arrangement.read(cx);
         let (side, fills_window) = (arrangement.side(), arrangement.fills_window());
-        let now = Desk::of(cx).playing.read(cx).now().clone();
+        let playing = Desk::of(cx).playing.read(cx);
+        let (now, song) = (playing.now().clone(), playing.song().cloned());
         let picture = match now.volume.percent() {
             _ if now.is_muted => Icon::Muted,
             0 => Icon::Quiet,
@@ -314,6 +338,12 @@ impl Footer {
             .justify_end()
             .gap(u(4.0))
             .children(self.device(cx))
+            .when_some(song.filter(|_| frame.has_volume_track), |end, song| {
+                end.child(
+                    IconButton::new("video", Icon::Video, texts::watch_video())
+                        .press(move |_, _, cx| Desk::watch(&song, cx)),
+                )
+            })
             .child(
                 IconButton::new("lyrics-button", Icon::Lyrics, texts::lyrics())
                     .on(side == Some(Side::Lyrics))
@@ -451,16 +481,16 @@ impl Footer {
 impl Render for Footer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = Frame::of(window, cx);
-        let song = self.song(window, cx);
+        let song = self.song(frame, window, cx);
         let end = self.end(frame, cx);
         let look = Look::of(cx);
         let is_narrow = !frame.has_volume_track;
         let (left, right) = if is_narrow {
             (180.0, 112.0)
         } else if frame.has_wide_sidebar {
-            (276.0, 316.0)
+            (276.0, 352.0)
         } else {
-            (200.0, 316.0)
+            (180.0, 352.0)
         };
         div()
             .id("footer")
@@ -489,10 +519,56 @@ impl Render for Footer {
                     .flex_col()
                     .gap(u(3.0))
                     .child(self.buttons(cx))
-                    .child(self.time(cx)),
+                    .child(self.time(frame, cx)),
             )
             .child(div().w(u(right)).flex_none().child(end))
     }
+}
+
+pub fn ad_label(left: Duration, cx: &App) -> AnyElement {
+    div()
+        .id("ad")
+        .role(Role::Status)
+        .aria_label(texts::ad_plays())
+        .test_support()
+        .flex_none()
+        .text_size(u(12.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(Look::of(cx).accent)
+        .child(texts::ad_left(left.as_secs()))
+        .into_any_element()
+}
+
+fn backup_chip(why: SharedString, is_short: bool, cx: &App) -> AnyElement {
+    let look = Look::of(cx);
+    let (raised, muted, text) = (look.raised, look.muted, look.text);
+    let about = texts::backup_player_why(why.to_string());
+    let tip = about.clone();
+    div()
+        .id("backup-player")
+        .role(Role::Button)
+        .aria_label(texts::backup_player())
+        .aria_description(about.clone())
+        .test_support()
+        .tab_index(0)
+        .flex_none()
+        .h(u(22.0))
+        .px(u(if is_short { 4.5 } else { 8.0 }))
+        .flex()
+        .items_center()
+        .gap(u(5.0))
+        .rounded_full()
+        .bg(raised)
+        .text_size(u(11.5))
+        .text_color(muted)
+        .cursor_pointer()
+        .hover(move |chip| chip.text_color(text))
+        .focus_visible(focus_ring(cx))
+        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+        .on_click(move |_, _, cx| Notice::news(about.clone()).show(cx))
+        .child(icon(Icon::Info, 13.0).text_color(muted))
+        .when(!is_short, |chip| chip.child(texts::backup_player()))
+        .into_any_element()
 }
 
 fn percent(value: u8) -> SharedString {

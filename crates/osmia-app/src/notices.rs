@@ -1,13 +1,15 @@
 use std::{rc::Rc, time::Duration};
 
 use gpui_kit::{App, Context, SharedString, Task, Window};
-use osmia_core::provider::{Reason, ResolveError};
+use osmia_core::provider::{Reason, ResolveError, Tried};
 use osmia_player::{Command, Message};
 
 use crate::{desk::Desk, texts};
 
 const SHOWN_FOR: Duration = Duration::from_secs(6);
 const SHOWN_WITH_BUTTON_FOR: Duration = Duration::from_secs(12);
+
+const WEBVIEW_DOWNLOAD: &str = "https://developer.microsoft.com/microsoft-edge/webview2/consumer/";
 
 type Act = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -91,10 +93,16 @@ fn notice_for(message: &Message) -> Option<Notice> {
         Notice::problem(text).button(texts::try_again(), |_, cx| Desk::play(cx, Command::Play))
     };
     Some(match message {
-        Message::CannotPlay { song, why } => Notice::problem(texts::cannot_play(
-            song.title.clone(),
-            why_not(why).to_string(),
-        )),
+        Message::CannotPlay { song, why } => {
+            let text = texts::cannot_play(song.title.clone(), why_not(why).to_string());
+            let notice = Notice::problem(text);
+            if *why == ResolveError::Unavailable(Reason::Live) {
+                let song = song.clone();
+                notice.button(texts::open_live(), move |_, cx| Desk::watch(&song, cx))
+            } else {
+                notice
+            }
+        }
         Message::SavedSongDamaged(song) => {
             Notice::news(texts::saved_song_damaged(song.title.clone()))
         }
@@ -108,7 +116,12 @@ fn notice_for(message: &Message) -> Option<Notice> {
         Message::NothingSimilar(why) => {
             Notice::problem(texts::nothing_similar(why_not(why).to_string()))
         }
-        Message::NewRules(_) => return None,
+        Message::NeedsWebview => Notice::problem(texts::needs_webview())
+            .button(texts::get_webview(), |_, cx| cx.open_url(WEBVIEW_DOWNLOAD)),
+        Message::AsksConsent => Notice::news(texts::asks_consent()),
+        Message::NoConsent(song) => Notice::problem(texts::no_consent(song.title.clone())),
+        Message::CannotOpenVideo => Notice::problem(texts::cannot_open_video()),
+        Message::NewRules(_) | Message::OpenLink(_) => return None,
     })
 }
 
@@ -122,6 +135,14 @@ pub fn why_not(why: &ResolveError) -> SharedString {
         | ResolveError::TooManySongs { retry_in: wait } => {
             texts::why_slow_down(texts::clock(*wait).to_string())
         }
+    }
+}
+
+pub fn why_official(tried: &Tried) -> SharedString {
+    match tried.last() {
+        Some((_, ResolveError::Changed(_))) => texts::official_after_change(),
+        Some((_, ResolveError::TimedOut)) => texts::official_after_waiting(),
+        _ => texts::official_after_refusal(),
     }
 }
 

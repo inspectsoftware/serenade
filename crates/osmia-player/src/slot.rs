@@ -7,7 +7,7 @@ use osmia_core::{
     catalogue::Song,
     provider::Tried,
     queue::EntryId,
-    stream::{LoadId, Stream, WayId, Why},
+    stream::{LoadId, Playable, WayId, Why},
 };
 use tokio::task::{AbortHandle, JoinHandle};
 
@@ -15,6 +15,7 @@ use tokio::task::{AbortHandle, JoinHandle};
 pub enum Stage {
     Waiting,
     Searching,
+    Found,
     Loaded,
     Replacing(Why),
     Failed,
@@ -27,7 +28,7 @@ pub struct Slot {
     pub start: Duration,
     pub stage: Stage,
     pub task: Option<Task>,
-    pub stream: Option<Stream>,
+    pub playable: Option<Playable>,
     pub tried: Tried,
     pub skip: Vec<WayId>,
     pub offline_since: Option<Instant>,
@@ -46,7 +47,7 @@ impl Slot {
             start,
             stage: Stage::Waiting,
             task: None,
-            stream: None,
+            playable: None,
             tried: Tried::new(),
             skip: Vec::new(),
             offline_since: None,

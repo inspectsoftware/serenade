@@ -19,7 +19,7 @@ use osmia_core::{
         StreamProvider, Tried, Want,
     },
     rules::Rules,
-    stream::{Form, Stream, WayId, Why},
+    stream::{Form, Playable, Stream, WayId, Why},
 };
 use osmia_net::{Caller, NetError};
 use osmia_store::{SongFile, SongStore, Store};
@@ -92,7 +92,7 @@ impl Resolver {
         Some(best.stream())
     }
 
-    fn ways(&self, search: &Search, skip: &[WayId]) -> Vec<WayId> {
+    fn ways(&self, search: &mut Search, skip: &[WayId]) -> Vec<WayId> {
         let now = Instant::now();
         let memory = self.memory();
         let mut ways = search.rules.guest_order();
@@ -102,10 +102,19 @@ impl Resolver {
         } else if memory.prefers_hls(now) {
             ways.sort_by_key(|way| !is_hls(way));
         }
-        let (skipped, open): (Vec<_>, Vec<_>) = ways
-            .into_iter()
-            .partition(|way| memory.is_skipped(way, now));
-        if open.is_empty() { skipped } else { open }
+        let (mut skipped, mut open) = (Vec::new(), Vec::new());
+        for way in ways {
+            match memory.why_skipped(&way, now) {
+                Some(error) => skipped.push((way, error)),
+                None => open.push(way),
+            }
+        }
+        if open.is_empty() && !search.may_use_official(skip) {
+            open.extend(skipped.into_iter().map(|(way, _)| way));
+        } else {
+            search.tried = skipped;
+        }
+        open
     }
 
     async fn try_way(&self, search: &mut Search<'_>, way: &WayId) -> Result<Stream, ResolveError> {
@@ -148,13 +157,14 @@ impl Resolver {
                 .checked_sub(SAME_MINUTE)
                 .is_some_and(|since| self.tube.net().has_answers_since(since)),
             ResolveError::RateLimited { retry_after } => {
-                self.memory().skip_for(&way, *retry_after, now);
+                self.memory().slow_down(&way, *retry_after, now);
                 false
             }
             _ => false,
         };
         if counts {
-            search.ask_feed |= self.memory().failed(&way, search.song, now);
+            let mut memory = self.memory();
+            search.ask_feed |= memory.failed(&way, search.song, error.clone(), now);
         }
         tracing::warn!(%way, %error, "a way to a stream failed");
         search.tried.push((way, error));
@@ -164,17 +174,19 @@ impl Resolver {
         &self,
         search: &mut Search<'_>,
         skip: &[WayId],
-    ) -> Result<Stream, ResolveError> {
+    ) -> Result<Playable, ResolveError> {
         let started = Instant::now();
         let deadline = started + self.together;
-        for way in self.ways(search, skip) {
+        let ways = self.ways(search, skip);
+        let has_asked = !ways.is_empty();
+        for way in ways {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 break;
             }
             let outcome = timeout(left.min(self.per_way), self.try_way(search, &way)).await;
             match outcome.unwrap_or(Err(ResolveError::TimedOut)) {
-                Ok(stream) => return Ok(stream),
+                Ok(stream) => return Ok(Playable::Stream(stream)),
                 Err(error) => {
                     let ends = ends_the_search(&error);
                     self.remember(search, way, error);
@@ -184,11 +196,16 @@ impl Resolver {
                 }
             }
         }
-        match most_telling(&search.tried) {
-            ResolveError::TimedOut if !self.tube.net().has_answers_since(started) => {
-                Err(ResolveError::Offline)
-            }
-            error => Err(error),
+        let error = most_telling(&search.tried);
+        let is_offline = error == ResolveError::TimedOut
+            && has_asked
+            && !self.tube.net().has_answers_since(started);
+        if is_offline {
+            Err(ResolveError::Offline)
+        } else if official_may_know_better(&error) && search.may_use_official(skip) {
+            Ok(Playable::Official)
+        } else {
+            Err(error)
         }
     }
 }
@@ -208,24 +225,24 @@ impl StreamProvider for Resolver {
         let mut found = if skip.contains(&WayId::Store) {
             None
         } else {
-            self.stored(&song.id, is_enough)
+            self.stored(&song.id, is_enough).map(Playable::Stream)
         };
         let mut error = ResolveError::Offline;
         if found.is_none() {
             match self.search(&mut search, skip).await {
-                Ok(stream) => found = Some(stream),
+                Ok(playable) => found = Some(playable),
                 Err(reason) => error = reason,
             }
         }
         if found.is_none() && error == ResolveError::Offline {
-            found = self.stored(&song.id, |_| true);
+            found = self.stored(&song.id, |_| true).map(Playable::Stream);
         }
         let Search {
             tried, ask_feed, ..
         } = search;
         match found {
-            Some(stream) => Ok(Resolved {
-                stream,
+            Some(playable) => Ok(Resolved {
+                playable,
                 tried,
                 ask_feed,
             }),
@@ -279,7 +296,8 @@ impl StreamProvider for Resolver {
         }
         Advice {
             next: Next::NextWay,
-            ask_feed: memory.failed(way, song, now),
+            ask_feed: *way != WayId::Official
+                && memory.failed(way, song, ResolveError::Refused, now),
         }
     }
 
@@ -295,6 +313,12 @@ impl StreamProvider for Resolver {
     fn use_rules(&self, rules: Rules) {
         self.tube.use_rules(rules);
         self.memory().forget_failures();
+    }
+}
+
+impl Search<'_> {
+    fn may_use_official(&self, skip: &[WayId]) -> bool {
+        self.want.purpose == Purpose::Play && !skip.contains(&WayId::Official)
     }
 }
 
@@ -324,6 +348,17 @@ fn ends_the_search(error: &ResolveError) -> bool {
         ResolveError::Offline
             | ResolveError::TooManySongs { .. }
             | ResolveError::Unavailable(Reason::Gone | Reason::Live)
+    )
+}
+
+fn official_may_know_better(error: &ResolveError) -> bool {
+    matches!(
+        error,
+        ResolveError::Refused
+            | ResolveError::Changed(_)
+            | ResolveError::TimedOut
+            | ResolveError::RateLimited { .. }
+            | ResolveError::Unavailable(Reason::NotOffered)
     )
 }
 

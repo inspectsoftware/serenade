@@ -12,11 +12,15 @@ use gpui_kit::{
 use osmia_audio::PlayState;
 use osmia_core::{
     PageId, PlaylistId, VideoId, Volume,
-    catalogue::{Continuation, Cover, Found, Item, Page, PageLink, Song, Suggestions, UpNext},
+    catalogue::{
+        Continuation, Cover, Found, Item, Named, Page, PageLink, Song, SongKind, Suggestions,
+        UpNext,
+    },
     lyrics::{Lyrics, LyricsSource, LyricsText, Shift, TimedLine},
-    provider::Tried,
+    provider::{Reason, ResolveError, Tried},
     queue::{AddedBy, Batch, EntryId, Queue},
     settings::{Settings, ThemeChoice},
+    stream::WayId,
 };
 use osmia_innertube::{
     parse,
@@ -112,6 +116,7 @@ impl Catalogue for Recorded {
     fn search(&self, text: &str, filter: Option<SearchFilter>) -> Answer<Found> {
         let name = match (text, filter) {
             ("nothing", _) => "search_nothing",
+            (_, Some(SearchFilter::Videos)) => "search_videos",
             (_, Some(_)) => "search_songs",
             _ => "search",
         };
@@ -343,6 +348,17 @@ impl Stand {
         cx.run_until_parked();
     }
 
+    fn play_officially(&self, cx: &mut TestAppContext) {
+        self.view.send_modify(|view| {
+            let way = "visionos.file".parse().unwrap();
+            view.now.state = PlayState::Playing;
+            view.now.duration = Some(Duration::from_secs(200));
+            view.now.way = Some(WayId::Official);
+            view.now.tried = vec![(way, ResolveError::Refused)];
+        });
+        cx.run_until_parked();
+    }
+
     fn line_after(&self, time: Duration, cx: &mut TestAppContext) -> Option<String> {
         cx.executor().advance_clock(time);
         cx.run_until_parked();
@@ -408,6 +424,7 @@ fn playing_nothing() -> View {
             duration: None,
             way: None,
             tried: Tried::new(),
+            ad: None,
             volume: Volume::from(50),
             is_muted: false,
             can_undo_clear: false,
@@ -612,7 +629,15 @@ async fn playback_controls_fit_in_every_window(cx: &mut TestAppContext) {
         });
         stand.queue(&["aaaaaaaaaaa"], cx);
         stand.press(&["q"], cx);
-        for id in ["previous", "toggle-play", "next", "seek", "queue"] {
+        stand.play_officially(cx);
+        for id in [
+            "previous",
+            "toggle-play",
+            "next",
+            "seek",
+            "backup-player",
+            "queue",
+        ] {
             let bounds = stand.act(cx, |window, _| window.find(id).bounds());
             let is_inside = bounds.left() >= px(0.0)
                 && bounds.right() <= px(width)
@@ -627,6 +652,114 @@ async fn playback_controls_fit_in_every_window(cx: &mut TestAppContext) {
             .unwrap();
         cx.run_until_parked();
     }
+}
+
+#[gpui_kit::test]
+async fn the_backup_player_says_why_it_is_in_use(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    stand.queue(&["aaaaaaaaaaa"], cx);
+    let chip = stand.act(cx, |window, _| window.try_find("backup-player"));
+    assert!(chip.is_none());
+    stand.play_officially(cx);
+    stand.act(cx, |window, cx| window.click("backup-player", cx));
+    let notice = stand.act(cx, |window, _| window.find("notice"));
+    assert!(notice.label().unwrap().contains("refused"));
+}
+
+#[gpui_kit::test]
+async fn nothing_moves_an_ad(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    stand.queue(&["aaaaaaaaaaa"], cx);
+    stand.play_officially(cx);
+    let press_track = |cx: &mut TestAppContext| {
+        stand.act(cx, |window, cx| window.click("seek", cx));
+        let sent = stand.sent();
+        sent.iter().any(|it| matches!(it, Command::Seek(_)))
+    };
+    assert!(press_track(cx));
+    stand.view.send_modify(|view| {
+        view.now.ad = Some(Duration::from_secs(12));
+    });
+    cx.run_until_parked();
+    assert!(!press_track(cx));
+    stand.act(cx, |window, _| window.find("ad"));
+    stand.view.send_modify(|view| view.now.ad = None);
+    cx.run_until_parked();
+    assert!(press_track(cx));
+}
+
+#[gpui_kit::test]
+async fn the_music_video_of_a_song_opens(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    let video = VideoId::parse("vvvvvvvvvvv").unwrap();
+    let opened = |song: Song, cx: &mut TestAppContext| {
+        stand.sent();
+        cx.update(|cx| Desk::watch(&song, cx));
+        cx.run_until_parked();
+        stand.sent().into_iter().find_map(|command| match command {
+            Command::OpenVideo { video, from, .. } => Some((video, from)),
+            _ => None,
+        })
+    };
+    let with_video = Song {
+        counterpart: Some(video.clone()),
+        ..song("aaaaaaaaaaa")
+    };
+    let start = Duration::ZERO;
+    assert_eq!(opened(with_video, cx), Some((video.clone(), start)));
+    let by_daft_punk = |title: &str| Song {
+        title: title.to_owned(),
+        artists: vec![Named {
+            name: "Daft Punk".to_owned(),
+            page: None,
+        }],
+        ..song("bbbbbbbbbbb")
+    };
+    let found = opened(by_daft_punk("One More Time (Official Audio)"), cx);
+    assert_eq!(found, Some((VideoId::parse("FGBhQbmPwH8").unwrap(), start)));
+    let unknown = by_daft_punk("Get Lucky");
+    assert_eq!(opened(unknown, cx), None);
+    stand.see("notice", cx).await;
+
+    stand.queue(&["vvvvvvvvvvv"], cx);
+    let at = Duration::from_secs(70);
+    stand.play_at(at, cx);
+    let is_video = Song {
+        kind: SongKind::Video,
+        ..song("vvvvvvvvvvv")
+    };
+    assert_eq!(opened(is_video, cx), Some((video, at)));
+    stand.act(cx, |window, cx| window.click("video", cx));
+}
+
+#[gpui_kit::test]
+async fn problems_with_the_helper_offer_a_way_on(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    let live = Arc::new(Song {
+        kind: SongKind::Video,
+        ..song("aaaaaaaaaaa")
+    });
+    for (message, has_button) in [
+        (Message::NeedsWebview, true),
+        (Message::AsksConsent, false),
+        (Message::NoConsent(live.clone()), false),
+        (Message::CannotOpenVideo, false),
+        (
+            Message::CannotPlay {
+                song: live,
+                why: ResolveError::Unavailable(Reason::Live),
+            },
+            true,
+        ),
+    ] {
+        stand.messages.send(message.clone()).unwrap();
+        cx.run_until_parked();
+        let button = stand.act(cx, |window, _| window.try_find("notice-button"));
+        assert_eq!(button.is_some(), has_button, "{message:?}");
+    }
+    stand.act(cx, |window, cx| window.click("notice-button", cx));
+    let sent = stand.sent();
+    assert!(matches!(sent[..], [Command::OpenVideo { .. }]), "{sent:?}");
 }
 
 #[gpui_kit::test]

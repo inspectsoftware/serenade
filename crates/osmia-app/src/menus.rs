@@ -89,6 +89,7 @@ pub fn choice(
 
 pub fn for_song(menu: PopupMenu, song: &Song, in_queue: Option<EntryId>) -> PopupMenu {
     let (next, last, radio) = (song.clone(), song.clone(), song.id.radio());
+    let watched = song.clone();
     let mut menu = menu;
     if let Some(entry_id) = in_queue {
         menu = menu.item(entry(
@@ -108,6 +109,9 @@ pub fn for_song(menu: PopupMenu, song: &Song, in_queue: Option<EntryId>) -> Popu
         }))
         .item(entry(Icon::Radio, texts::start_radio(), move |_, cx| {
             start_radio(radio.clone(), cx);
+        }))
+        .item(entry(Icon::Video, texts::watch_video(), move |_, cx| {
+            Desk::watch(&watched, cx);
         }));
     let pages = song.artists.iter().map(|artist| (Icon::Artist, artist));
     let album = song.album.iter().map(|album| (Icon::Album, album));

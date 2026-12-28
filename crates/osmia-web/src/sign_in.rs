@@ -4,7 +4,7 @@ use osmia_core::Cookie;
 use tao::{
     dpi::LogicalSize,
     event_loop::{EventLoopProxy, EventLoopWindowTarget},
-    window::{Window, WindowBuilder},
+    window::{Window, WindowBuilder, WindowId},
 };
 use url::Url;
 use wry::{NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtWindows};
@@ -12,6 +12,7 @@ use wry::{NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 use crate::{
     News,
     environment::{self, OpenError, StoredCookies},
+    links::is_secure,
     profile::SessionProfile,
 };
 
@@ -40,7 +41,7 @@ impl SignInWindow {
         title: String,
     ) -> Result<Self, OpenError> {
         let profile = SessionProfile::create(data).map_err(OpenError::Profile)?;
-        let environment = environment::create(profile.folder())?;
+        let environment = environment::create(profile.folder(), "")?;
         let window = WindowBuilder::new()
             .with_title(&title)
             .with_inner_size(LogicalSize::new(480.0, 720.0))
@@ -68,6 +69,10 @@ impl SignInWindow {
             refused: false,
             _profile: profile,
         })
+    }
+
+    pub fn window(&self) -> WindowId {
+        self.window.id()
     }
 
     pub fn check(&mut self, news: &EventLoopProxy<News>) -> Option<Progress> {
@@ -98,10 +103,6 @@ impl SignInWindow {
     }
 }
 
-fn is_secure(url: &str) -> bool {
-    url.starts_with("https://") || url == "about:blank"
-}
-
 fn was_refused(url: &Url) -> bool {
     url.host_str() == Some(GOOGLE_HOST) && url.path().ends_with("/signin/rejected")
 }
@@ -109,20 +110,6 @@ fn was_refused(url: &Url) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_secure_pages_open() {
-        assert!(is_secure("https://login.company.example/sso"));
-        assert!(is_secure("about:blank"));
-        for url in [
-            "http://accounts.google.com/",
-            "file:///C:/",
-            "ms-settings:privacy",
-            "javascript:alert(1)",
-        ] {
-            assert!(!is_secure(url), "{url}");
-        }
-    }
 
     #[test]
     fn the_refusal_page_is_recognised() {

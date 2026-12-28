@@ -3,7 +3,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use osmia_core::{VideoId, provider::NetworkId, stream::WayId};
+use osmia_core::{
+    VideoId,
+    provider::{NetworkId, ResolveError},
+    stream::WayId,
+};
 
 const FAILURES: usize = 3;
 const WITHIN: Duration = Duration::from_mins(10);
@@ -22,6 +26,7 @@ pub struct Memory {
 #[derive(Default)]
 struct Record {
     failures: Vec<(Instant, VideoId)>,
+    last_error: Option<ResolveError>,
     skipped_until: Option<Instant>,
     last_break: Option<Duration>,
 }
@@ -47,8 +52,15 @@ impl Memory {
         self.ways.clear();
     }
 
-    pub fn failed(&mut self, way: &WayId, song: &VideoId, now: Instant) -> bool {
+    pub fn failed(
+        &mut self,
+        way: &WayId,
+        song: &VideoId,
+        error: ResolveError,
+        now: Instant,
+    ) -> bool {
         let record = self.ways.entry(way.clone()).or_default();
+        record.last_error = Some(error);
         record
             .failures
             .retain(|(at, other)| now - *at < WITHIN && other != song);
@@ -65,15 +77,15 @@ impl Memory {
         is_first
     }
 
-    pub fn skip_for(&mut self, way: &WayId, wait: Duration, now: Instant) {
+    pub fn slow_down(&mut self, way: &WayId, wait: Duration, now: Instant) {
         let record = self.ways.entry(way.clone()).or_default();
+        record.last_error = Some(ResolveError::RateLimited { retry_after: wait });
         record.skipped_until = record.skipped_until.max(Some(now + wait));
     }
 
-    pub fn is_skipped(&self, way: &WayId, now: Instant) -> bool {
-        self.ways
-            .get(way)
-            .is_some_and(|record| record.is_skipped(now))
+    pub fn why_skipped(&self, way: &WayId, now: Instant) -> Option<ResolveError> {
+        let record = self.ways.get(way)?;
+        record.last_error.clone().filter(|_| record.is_skipped(now))
     }
 
     pub fn may_change_listener(&mut self, now: Instant) -> bool {
@@ -118,19 +130,28 @@ mod tests {
         "visionos.file".parse().unwrap()
     }
 
+    fn fails(memory: &mut Memory, number: usize, now: Instant) -> bool {
+        memory.failed(&way(), &song(number), ResolveError::Refused, now)
+    }
+
+    fn is_skipped(memory: &Memory, now: Instant) -> bool {
+        memory.why_skipped(&way(), now).is_some()
+    }
+
     #[test]
     fn three_songs_within_ten_minutes_switch_a_way_off() {
         let (mut memory, now) = (Memory::default(), Instant::now());
-        assert!(!memory.failed(&way(), &song(1), now));
-        assert!(!memory.failed(&way(), &song(1), now));
-        assert!(!memory.failed(&way(), &song(2), now + 2 * MINUTE));
-        assert!(!memory.failed(&way(), &song(3), now + 11 * MINUTE));
-        assert!(!memory.is_skipped(&way(), now + 11 * MINUTE));
-        assert!(memory.failed(&way(), &song(4), now + 11 * MINUTE + MINUTE / 2));
+        assert!(!fails(&mut memory, 1, now));
+        assert!(!fails(&mut memory, 1, now));
+        assert!(!fails(&mut memory, 2, now + 2 * MINUTE));
+        assert!(!fails(&mut memory, 3, now + 11 * MINUTE));
+        assert!(!is_skipped(&memory, now + 11 * MINUTE));
+        assert!(fails(&mut memory, 4, now + 11 * MINUTE + MINUTE / 2));
         let off = now + 11 * MINUTE + MINUTE / 2;
-        assert!(memory.is_skipped(&way(), off + 14 * MINUTE));
-        assert!(!memory.is_skipped(&way(), off + 15 * MINUTE));
-        assert!(!memory.is_skipped(&"visionos.hls".parse().unwrap(), off));
+        assert!(is_skipped(&memory, off + 14 * MINUTE));
+        assert!(!is_skipped(&memory, off + 15 * MINUTE));
+        let other = "visionos.hls".parse().unwrap();
+        assert_eq!(memory.why_skipped(&other, off), None);
     }
 
     #[test]
@@ -138,12 +159,10 @@ mod tests {
         let (mut memory, mut now) = (Memory::default(), Instant::now());
         let mut breaks = Vec::new();
         for round in 0..7 {
-            let asks: Vec<_> = (1..=3)
-                .map(|it| memory.failed(&way(), &song(it), now))
-                .collect();
+            let asks: Vec<_> = (1..=3).map(|it| fails(&mut memory, it, now)).collect();
             assert_eq!(asks, [false, false, round == 0]);
             let mut minutes = 0;
-            while memory.is_skipped(&way(), now + minutes * MINUTE) {
+            while is_skipped(&memory, now + minutes * MINUTE) {
                 minutes += 1;
             }
             breaks.push(minutes);
@@ -157,11 +176,11 @@ mod tests {
         let (mut memory, now) = (Memory::default(), Instant::now());
         let (home, cafe) = (NetworkId("home".into()), NetworkId("cafe".into()));
         memory.enter(home.clone(), Some(now + MINUTE));
-        memory.skip_for(&way(), 20 * MINUTE, now);
+        memory.slow_down(&way(), 20 * MINUTE, now);
         assert!(!memory.is_new_network(&home) && memory.is_new_network(&cafe));
-        assert!(memory.is_skipped(&way(), now) && memory.prefers_hls(now));
+        assert!(is_skipped(&memory, now) && memory.prefers_hls(now));
         memory.enter(cafe, None);
-        assert!(!memory.is_skipped(&way(), now) && !memory.prefers_hls(now));
+        assert!(!is_skipped(&memory, now) && !memory.prefers_hls(now));
     }
 
     #[test]

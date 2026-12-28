@@ -1,20 +1,23 @@
 use std::{sync::Arc, time::Duration};
 
-use gpui_kit::{AppContext, Context, Entity, EventEmitter, Task, WeakEntity};
+use gpui_kit::{AppContext, Context, Entity, EventEmitter, SharedString, Task, WeakEntity};
 use osmia_audio::PlayState;
 use osmia_core::{
-    PlaylistId, VideoId, Volume,
-    catalogue::{Continuation, Cover, Item, Named, Song},
+    PlaylistId, VideoId, Volume, brand,
+    catalogue::{Continuation, Cover, Found, Item, Named, Song, SongKind},
+    names,
     provider::{SimilarTo, Tried},
     queue::{Queue, Repeat},
+    stream::WayId,
 };
+use osmia_innertube::request::catalogue::SearchFilter;
 use osmia_player::{Command, Message, Now, Player, Position, View};
 use tokio::sync::{mpsc::UnboundedReceiver, watch};
 
 use crate::{
     catalogue::{Answer, Catalogue, Trouble},
     covers::Covers,
-    notices::Notice,
+    notices::{Notice, why_official},
     texts,
     theme::{Hues, Look, hues_of},
 };
@@ -33,6 +36,7 @@ pub struct Playing {
     colours_of: Option<Cover>,
     colouring: Option<Task<()>>,
     finding: Option<Task<()>>,
+    looking_for_video: Option<Task<()>>,
     listening: Vec<Task<()>>,
 }
 
@@ -85,6 +89,7 @@ impl Playing {
             colours_of: None,
             colouring: None,
             finding: None,
+            looking_for_video: None,
             listening: Vec::new(),
         }
     }
@@ -152,6 +157,11 @@ impl Playing {
 
     pub fn song(&self) -> Option<&Arc<Song>> {
         self.view.queue.current().map(|entry| &entry.song)
+    }
+
+    pub fn why_official(&self) -> Option<SharedString> {
+        let now = self.now();
+        (now.way == Some(WayId::Official)).then(|| why_official(&now.tried))
     }
 
     pub fn is_playing(&self) -> bool {
@@ -290,6 +300,49 @@ impl Playing {
         cx.notify();
     }
 
+    pub fn watch(&mut self, song: &Song, cx: &mut Context<Self>) {
+        let title = song.title.clone();
+        if song.kind != SongKind::Song {
+            let is_playing = self.song().is_some_and(|playing| playing.id == song.id);
+            let at = self.position.read(cx).at;
+            let from = if is_playing { at } else { Duration::ZERO };
+            return self.open_video(song.id.clone(), from, title);
+        }
+        if let Some(video) = song.counterpart.clone() {
+            return self.open_video(video, Duration::ZERO, title);
+        }
+        let song = song.clone();
+        let artist = song.artists.first().map_or("", |artist| &artist.name);
+        let text = format!("{title} {artist}");
+        let answer = self.catalogue.search(&text, Some(SearchFilter::Videos));
+        self.looking_for_video = Some(cx.spawn(async move |playing, cx| {
+            let answer = answer.await;
+            let _ = playing.update(cx, |playing, cx| {
+                playing.looking_for_video = None;
+                let found = match answer {
+                    Ok(found) => found,
+                    Err(trouble) => {
+                        let why = describe(&trouble).to_string();
+                        Notice::problem(texts::cannot_find_video(why)).show(cx);
+                        return;
+                    }
+                };
+                match music_video_of(&song, &found) {
+                    Some(video) => playing.open_video(video, Duration::ZERO, title),
+                    None => Notice::news(texts::has_no_video(title)).show(cx),
+                }
+            });
+        }));
+    }
+
+    fn open_video(&mut self, video: VideoId, from: Duration, title: String) {
+        self.pass_on(Command::OpenVideo {
+            video,
+            from,
+            title: format!("{title} - {}", brand::NAME),
+        });
+    }
+
     pub fn add_list(
         &mut self,
         list: &PlaylistId,
@@ -416,6 +469,7 @@ fn nothing_yet() -> View {
             duration: None,
             way: None,
             tried: Tried::new(),
+            ad: None,
             volume: Volume::default(),
             is_muted: false,
             can_undo_clear: false,
@@ -473,13 +527,39 @@ async fn all_songs(
     Ok(songs)
 }
 
+fn music_video_of(song: &Song, found: &Found) -> Option<VideoId> {
+    let artist = &song.artists.first()?.name;
+    let title = names::title(&song.title, artist);
+    let items = found.shelves.iter().flat_map(|shelf| &shelf.items);
+    let videos = found
+        .best
+        .iter()
+        .chain(items)
+        .filter_map(|item| match item {
+            Item::Song(video) if video.kind == SongKind::Video => Some(video),
+            _ => None,
+        });
+    let of_artist = videos.filter(|video| {
+        let mut artists = video.artists.iter();
+        artists.any(|by| names::are_same(&by.name, artist))
+    });
+    let fitting: Vec<_> = of_artist
+        .map(|video| (names::title(&video.title, artist), video))
+        .filter(|(name, _)| names::are_alike(name, &title))
+        .collect();
+    let exact = fitting
+        .iter()
+        .find(|(name, _)| names::are_same(name, &title));
+    exact.or(fitting.first()).map(|(_, video)| video.id.clone())
+}
+
 fn any_below(count: usize) -> usize {
     use std::hash::{BuildHasher, Hasher, RandomState};
     let number = RandomState::new().build_hasher().finish();
     usize::try_from(number % count.max(1) as u64).unwrap_or(0)
 }
 
-pub fn describe(trouble: &Trouble) -> gpui_kit::SharedString {
+pub fn describe(trouble: &Trouble) -> SharedString {
     match trouble {
         Trouble::Offline => texts::why_offline(),
         Trouble::SlowDown {

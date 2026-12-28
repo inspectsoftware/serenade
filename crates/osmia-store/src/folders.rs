@@ -32,6 +32,10 @@ impl Folders {
         }
     }
 
+    pub fn data(&self) -> &Path {
+        &self.data
+    }
+
     pub fn database(&self) -> PathBuf {
         self.data.join("osmia.db")
     }

@@ -11,7 +11,7 @@ use osmia_core::{
         Advice, Failed, Next, ResolveError, Resolved, SimilarTo, StreamProvider, Tried, Want,
     },
     rules::Rules,
-    stream::{Stream, WayId, Why},
+    stream::{Playable, Stream, WayId, Why},
 };
 
 #[derive(Default)]
@@ -19,7 +19,7 @@ pub struct FakeProvider(Mutex<State>);
 
 #[derive(Default)]
 struct State {
-    streams: HashMap<VideoId, Stream>,
+    playable: HashMap<VideoId, Playable>,
     errors: HashMap<VideoId, VecDeque<ResolveError>>,
     always: HashMap<VideoId, ResolveError>,
     asked: Vec<String>,
@@ -31,7 +31,15 @@ struct State {
 
 impl FakeProvider {
     pub fn plays(&self, song: &Song, stream: Stream) {
-        self.lock().streams.insert(song.id.clone(), stream);
+        self.set(song, Playable::Stream(stream));
+    }
+
+    pub fn plays_officially(&self, song: &Song) {
+        self.set(song, Playable::Official);
+    }
+
+    fn set(&self, song: &Song, playable: Playable) {
+        self.lock().playable.insert(song.id.clone(), playable);
     }
 
     pub fn fails_once(&self, song: &Song, error: ResolveError) {
@@ -73,7 +81,7 @@ impl FakeProvider {
 }
 
 impl StreamProvider for FakeProvider {
-    async fn resolve(&self, song: &Song, _: &Want, _: &[WayId]) -> Result<Resolved, Failed> {
+    async fn resolve(&self, song: &Song, _: &Want, skip: &[WayId]) -> Result<Resolved, Failed> {
         let takes = {
             let mut state = self.lock();
             state.asked.push(song.id.as_str().to_owned());
@@ -86,9 +94,13 @@ impl StreamProvider for FakeProvider {
             .get_mut(&song.id)
             .and_then(VecDeque::pop_front)
             .or_else(|| state.always.get(&song.id).cloned());
-        match (error, state.streams.get(&song.id)) {
-            (None, Some(stream)) => Ok(Resolved {
-                stream: stream.clone(),
+        let playable = state.playable.get(&song.id);
+        let is_skipped = |playable: &&Playable| {
+            **playable == Playable::Official && skip.contains(&WayId::Official)
+        };
+        match (error, playable.filter(|playable| !is_skipped(playable))) {
+            (None, Some(playable)) => Ok(Resolved {
+                playable: playable.clone(),
                 tried: Tried::new(),
                 ask_feed: false,
             }),
@@ -114,10 +126,13 @@ impl StreamProvider for FakeProvider {
         })
     }
 
-    fn report(&self, _: &VideoId, _: &WayId, why: Why) -> Advice {
+    fn report(&self, _: &VideoId, way: &WayId, why: Why) -> Advice {
         self.lock().reports.push(why);
         Advice {
-            next: Next::SameWay,
+            next: match way {
+                WayId::Official => Next::NextWay,
+                _ => Next::SameWay,
+            },
             ask_feed: false,
         }
     }

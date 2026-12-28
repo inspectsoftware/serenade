@@ -75,7 +75,8 @@ pub fn run(wishes: &Wishes) -> Result<(), Failure> {
 
 fn build() -> Result<(), Failure> {
     let built = Command::new("cargo")
-        .args(["build", "--release", "--package", "osmia-app"])
+        .args(["build", "--release"])
+        .args(["--package", "osmia-app", "--package", "osmia-web"])
         .args(["--features", "workbench"])
         .status()?;
     if built.success() {

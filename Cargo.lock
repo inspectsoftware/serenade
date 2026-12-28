@@ -6242,6 +6242,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "url",
 ]
 
 [[package]]
@@ -6306,6 +6307,8 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.4.4",
  "osmia-core",
+ "serde",
+ "serde_json",
  "tao",
  "url",
  "webview2-com",

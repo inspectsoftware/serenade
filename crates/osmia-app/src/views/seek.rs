@@ -57,9 +57,11 @@ impl SeekBar {
         let playing = Desk::of(cx).playing.read(cx);
         let at = playing.position.read(cx).at.as_secs_f32();
         let length = length_now(cx).as_secs_f32();
+        let has_ad = playing.now().ad.is_some();
         let part = if length > 0.0 { at / length } else { 0.0 };
         self.track.update(cx, |track, cx| {
             track.use_steps(length / SEEK_STEP);
+            track.switch_off(has_ad, cx);
             track.show(part, cx);
         });
         cx.notify();

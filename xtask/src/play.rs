@@ -18,7 +18,9 @@ use osmia_core::{
 };
 use osmia_innertube::{Place, Resolver, Tube};
 use osmia_net::Net;
-use osmia_player::{Command, Message, Parts, Player, View, windows_network};
+use osmia_player::{
+    Command, Message, Parts, Player, View, helper_beside_this_app, windows_network,
+};
 use osmia_services::{Feed, Keys};
 use osmia_store::{Folders, Secrets, SettingsFile, SongStore, Store};
 use tokio::{
@@ -26,9 +28,9 @@ use tokio::{
     sync::mpsc::{UnboundedReceiver, unbounded_channel},
 };
 
-use crate::Failure;
+use crate::{Failure, helper};
 
-const KEYS: &str = "keys: p, n, b, a second to seek to, v 40, m, s, r, q";
+const KEYS: &str = "keys: p, n, b, a second to seek to, v 40, m, s, r, w, q";
 const HLS: &str = "visionos.hls";
 
 #[derive(Args)]
@@ -38,6 +40,9 @@ pub struct Songs {
     /// Uses only the live-style segments, never the file
     #[arg(long)]
     hls: bool,
+    /// Uses only YouTube's own player, in the helper process
+    #[arg(long, conflicts_with = "hls")]
+    official: bool,
     /// Loudness in percent
     #[arg(long)]
     volume: Option<u8>,
@@ -46,9 +51,17 @@ pub struct Songs {
     folder: PathBuf,
 }
 
+#[derive(PartialEq)]
+struct Shown {
+    entry: Option<EntryId>,
+    state: PlayState,
+    way: Option<String>,
+    has_ad: bool,
+}
+
 struct Screen {
     started: Instant,
-    shown: Option<(Option<EntryId>, PlayState, Option<String>)>,
+    shown: Option<Shown>,
     has_played: bool,
 }
 
@@ -97,15 +110,23 @@ async fn start(
     }
     let settings = SettingsFile::open(folders.settings())?.settings();
     let key = Secrets::new(folders.secrets()).key("audio")?;
-    let kept = folders.audio().join(if wanted.hls { "hls" } else { "" });
+    let one_way = match (wanted.hls, wanted.official) {
+        (true, _) => Some(("hls", vec![HLS.to_owned()])),
+        (_, true) => Some(("official", Vec::new())),
+        _ => None,
+    };
+    let kept = one_way.as_ref().map_or("", |(folder, _)| folder);
+    let kept = folders.audio().join(kept);
     let songs = SongStore::open(kept, &key, store.clone(), settings.song_cache_mb)?;
     let provider = Resolver::new(tube.clone(), store.clone(), songs.clone());
     let feed = Feed::new(net.clone(), folders.rules(), Keys::built_in());
-    if wanted.hls {
+    let has_every_way = one_way.is_none();
+    if let Some((_, order)) = one_way {
         let mut rules = feed.best_known();
-        rules.order.guest = vec![HLS.to_owned()];
+        rules.order.guest = order;
         provider.use_rules(rules);
     }
+    helper::build_beside_this_tool()?;
     let devices = |notice| WindowsDevices::new(notice).expect("Windows lists its sound devices");
     let (engine, events) = Engine::start(net, songs.clone(), Handle::current(), devices)?;
     let parts = Parts {
@@ -115,8 +136,10 @@ async fn start(
         store,
         songs,
         settings,
-        feed: (!wanted.hls).then(|| Arc::new(feed)),
+        feed: has_every_way.then(|| Arc::new(feed)),
         network: Arc::new(windows_network),
+        start_helper: helper_beside_this_app(folders.data().to_owned()),
+        consent_title: "YouTube asks for your consent".to_owned(),
     };
     Ok(Player::start(parts).await?)
 }
@@ -214,7 +237,12 @@ impl Screen {
     fn show(&mut self, view: &View) {
         let entry = view.queue.current();
         let way = view.now.way.as_ref().map(ToString::to_string);
-        let shown = (entry.map(|entry| entry.id), view.now.state, way.clone());
+        let shown = Shown {
+            entry: entry.map(|entry| entry.id),
+            state: view.now.state,
+            way: way.clone(),
+            has_ad: view.now.ad.is_some(),
+        };
         self.has_played |= view.now.state == PlayState::Playing;
         if self.shown.as_ref() == Some(&shown) {
             return;
@@ -222,7 +250,9 @@ impl Screen {
         self.shown = Some(shown);
         let title = entry.map_or("nothing", |entry| &entry.song.title);
         let way = way.unwrap_or_default();
-        self.say(&format!("{:?} {way} {title}", view.now.state));
+        let ad = view.now.ad.map(|left| format!(" (ad, {left:?} left)"));
+        let ad = ad.unwrap_or_default();
+        self.say(&format!("{:?} {way} {title}{ad}", view.now.state));
     }
 
     fn obey(&self, line: &str, player: &Player, view: &View) {
@@ -230,6 +260,14 @@ impl Screen {
             "p" => Command::Toggle,
             "n" => Command::Next,
             "b" => Command::Previous,
+            "w" => match view.queue.current() {
+                Some(entry) => Command::OpenVideo {
+                    video: entry.song.id.clone(),
+                    from: player.position().borrow().at,
+                    title: entry.song.title.clone(),
+                },
+                None => return,
+            },
             "m" => Command::Mute(!view.now.is_muted),
             "s" => Command::Shuffle(!view.queue.is_shuffled()),
             "r" => Command::Repeat(match view.queue.repeat() {

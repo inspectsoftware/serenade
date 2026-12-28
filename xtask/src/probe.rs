@@ -1,6 +1,10 @@
+mod backup;
 mod browse;
 
-use std::time::{Duration, Instant};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use clap::ValueEnum;
 use osmia_core::{SecretUrl, VideoId};
@@ -27,6 +31,8 @@ pub enum Question {
     Browse,
     /// Does YouTube's script still solve? Needs no account
     Solver,
+    /// Does YouTube's own player play in the helper process? Needs no account
+    Backup,
     /// Does Google accept the sign-in window? (U1)
     Signin,
     /// Do the 256 kbit/s streams play? (U2)
@@ -43,26 +49,34 @@ struct Signed {
 }
 
 pub fn run(questions: &[Question]) -> Result<(), Failure> {
+    let asks = |wanted: &[Question]| questions.iter().any(|it| wanted.contains(it));
     let net = Net::new()?;
     let runtime = Runtime::new()?;
-    if questions.contains(&Question::Browse) {
+    let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/probe");
+    if asks(&[Question::Browse]) {
         runtime.block_on(browse::ask(net.clone()))?;
     }
-    if questions == [Question::Browse] {
+    if asks(&[Question::Backup]) {
+        backup::ask(&data)?;
+    }
+    let needs_account = asks(&[
+        Question::Signin,
+        Question::Premium,
+        Question::FreeAccount,
+        Question::History,
+    ]);
+    if !needs_account && !asks(&[Question::Solver]) {
         return Ok(());
     }
     let solver = runtime.block_on(prepare(&net))?;
-    if questions.contains(&Question::Solver) {
+    if asks(&[Question::Solver]) {
         runtime.block_on(ask_solver(&solver))?;
     }
-    if questions
-        .iter()
-        .all(|question| matches!(question, Question::Browse | Question::Solver))
-    {
+    if !needs_account {
         return Ok(());
     }
     println!("sign in with the account to test; the window closes by itself");
-    let jar = CookieJar::new(Helper::start()?.sign_in()?);
+    let jar = CookieJar::new(Helper::start(&data)?.sign_in()?);
     println!(
         "cookies: signed in {}, LOGIN_INFO {}",
         jar.is_signed_in(),

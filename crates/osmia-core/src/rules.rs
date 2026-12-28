@@ -125,7 +125,7 @@ impl Rules {
     pub fn guest_client(&self) -> &Client {
         let first = self.guest_order().into_iter().find_map(|way| match way {
             WayId::Client { name, .. } => self.clients.get(name.as_ref()),
-            WayId::Store => None,
+            WayId::Store | WayId::Official => None,
         });
         first.unwrap_or_else(|| self.catalogue_client())
     }
@@ -171,7 +171,7 @@ impl Rules {
                     && !client.needs_account
                     && !client.needs_solver
             }
-            WayId::Store => false,
+            WayId::Store | WayId::Official => false,
         };
         let guest = self.guest_order();
         if guest.is_empty() || !guest.iter().all(is_for_guests) {

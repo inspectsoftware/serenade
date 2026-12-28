@@ -1,3 +1,5 @@
+mod backup;
+
 use std::{
     fs, iter,
     sync::{Arc, Mutex},
@@ -25,7 +27,8 @@ use osmia_testkit::{
 use serde_json::json;
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::{Command, Message, Parts, Player, Position, View, core::Pace};
+use self::backup::FakeHelper;
+use crate::{Command, Message, Parts, Player, Position, View, backup::Patience, core::Pace};
 
 const LONGEST: Duration = Duration::from_secs(20);
 const CHANNELS: usize = 2;
@@ -37,6 +40,7 @@ struct Rig<P: StreamProvider> {
     devices: FakeDevices,
     settings: Settings,
     feed: Option<Arc<Feed>>,
+    helper: FakeHelper,
     server: SoundServer,
 }
 
@@ -50,6 +54,11 @@ fn quick() -> Pace {
         between_replacements: short,
         between_saves: short,
         between_feed_checks: Duration::from_hours(1),
+        with_backup: Patience {
+            without_progress: Duration::from_millis(300),
+            while_paused: Duration::from_millis(150),
+            while_unused: Duration::from_millis(150),
+        },
     }
 }
 
@@ -110,6 +119,7 @@ impl<P: StreamProvider> Rig<P> {
             devices,
             settings,
             feed: None,
+            helper: FakeHelper::default(),
             server,
         };
         rig.restart();
@@ -133,6 +143,8 @@ impl<P: StreamProvider> Rig<P> {
             settings: self.settings.clone(),
             feed: self.feed.clone(),
             network: Arc::new(Network::default),
+            start_helper: self.helper.starter(),
+            consent_title: "YouTube asks".to_owned(),
         };
         let started = runtime.block_on(Player::start_at_pace(parts, quick()));
         let (player, messages) = started.unwrap();

@@ -69,7 +69,16 @@ impl Rig {
     }
 
     fn way(&self) -> String {
-        self.resolve(&[]).unwrap().stream.way.to_string()
+        self.resolve(&[]).unwrap().playable.way().to_string()
+    }
+
+    fn stream(&self, quality: Quality, skip: &[WayId]) -> Stream {
+        let resolved = self.resolve_on("home", quality, skip).unwrap();
+        resolved.playable.stream().unwrap().clone()
+    }
+
+    fn directly(&self) -> ResolveError {
+        self.resolve(&[WayId::Official]).unwrap_err().error
     }
 
     fn report(&self, way: &str, why: Why) -> Next {
@@ -77,10 +86,10 @@ impl Rig {
     }
 
     fn report_for(&self, song: &str, way: &str, why: Why) -> Advice {
-        let way = if way == "store" {
-            WayId::Store
-        } else {
-            way.parse().unwrap()
+        let way = match way {
+            "store" => WayId::Store,
+            "official" => WayId::Official,
+            other => other.parse().unwrap(),
         };
         self.resolver
             .report(&VideoId::parse(song).unwrap(), &way, why)
@@ -92,7 +101,7 @@ impl Rig {
     }
 
     fn keep(&self, itag: u16) -> SongFile {
-        let mut stream = self.resolve(&[]).unwrap().stream;
+        let mut stream = self.stream(Quality::High, &[]);
         stream.itag = itag;
         let songs = self.server.songs();
         let id = songs.keep(&song(SONG), &stream).unwrap().unwrap();
@@ -135,9 +144,9 @@ fn refusal(status: &str, reason: &str) -> Value {
 #[test]
 fn quality_decides_the_format() {
     let rig = Rig::new();
-    let high = rig.resolve(&[]).unwrap().stream;
+    let high = rig.stream(Quality::High, &[]);
     assert_eq!((high.itag, high.codec), (251, Codec::Opus));
-    let low = rig.resolve_on("home", Quality::Low, &[]).unwrap().stream;
+    let low = rig.stream(Quality::Low, &[]);
     assert_eq!(low.itag, 249);
 }
 
@@ -148,7 +157,7 @@ fn a_kept_song_is_used_when_it_is_good_enough() {
     let before = rig.asked("player");
     assert_eq!(rig.way(), "store");
     assert_eq!(rig.asked("player"), before);
-    let skipped = rig.resolve(&[WayId::Store]).unwrap().stream;
+    let skipped = rig.stream(Quality::High, &[WayId::Store]);
     assert_eq!(skipped.way.to_string(), "visionos.file");
     file.lose_everything();
     assert_eq!(rig.way(), "visionos.file");
@@ -159,7 +168,7 @@ fn a_low_quality_copy_plays_only_without_internet() {
     let rig = Rig::new();
     let file = rig.keep(249);
     assert_eq!(rig.way(), "visionos.file");
-    let low = rig.resolve_on("home", Quality::Low, &[]).unwrap().stream;
+    let low = rig.stream(Quality::Low, &[]);
     assert_eq!(low.source, StreamSource::Stored(file.id()));
 
     let nobody = "127.0.0.1:9".parse().unwrap();
@@ -186,7 +195,7 @@ fn the_second_cut_switches_to_hls_for_a_day_on_this_network() {
     assert_eq!(rig.report("visionos.file", Why::Cut), Next::NextWay);
     assert_eq!(rig.way(), "visionos.hls");
     let elsewhere = rig.resolve_on("cafe", Quality::High, &[]).unwrap();
-    assert_eq!(elsewhere.stream.way.to_string(), "visionos.file");
+    assert_eq!(elsewhere.playable.way().to_string(), "visionos.file");
     assert_eq!(rig.way(), "visionos.hls");
     let left = rig.store.prefers_hls_for("home");
     let left = rig.server.runtime().block_on(left).unwrap();
@@ -213,7 +222,12 @@ fn a_way_that_fails_for_three_songs_is_skipped_and_the_feed_is_asked() {
     for song in ["00000000001", "00000000002", "00000000003"] {
         rig.report_for(song, "visionos.hls", Why::Refused);
     }
-    assert_eq!(rig.way(), "visionos.file");
+    let resolved = rig.resolve(&[]).unwrap();
+    assert_eq!(resolved.playable, Playable::Official);
+    let ways = resolved.tried.iter().map(|(way, _)| way.to_string());
+    assert_eq!(ways.collect::<Vec<_>>(), ["visionos.file", "visionos.hls"]);
+    let without = rig.stream(Quality::High, &[WayId::Official]);
+    assert_eq!(without.way.to_string(), "visionos.file");
     rig.resolver.use_rules(Rules::built_in());
     rig.report_for(SONG, "visionos.hls", Why::Refused);
     assert_eq!(rig.way(), "visionos.file");
@@ -238,7 +252,7 @@ fn a_refusal_keeps_its_reason_and_costs_one_request() {
     ] {
         rig.answers(&answer);
         let before = rig.asked("player");
-        assert_eq!(rig.resolve(&[]).unwrap_err().error, error);
+        assert_eq!(rig.directly(), error);
         assert_eq!(rig.asked("player"), before + 1);
     }
 }
@@ -249,27 +263,23 @@ fn a_server_that_hangs_or_wants_a_pause_is_left_alone() {
     let slow = Trouble::Slow(Duration::from_secs(30));
     rig.server.trouble("player", slow);
     let started = Instant::now();
-    let failed = rig.resolve(&[]).unwrap_err();
-    assert_eq!(failed.error, ResolveError::TimedOut);
+    assert_eq!(rig.directly(), ResolveError::TimedOut);
     assert!(started.elapsed() < Duration::from_secs(5));
     let nothing_answers = rig.resolve(&[]).unwrap_err();
     assert_eq!(nothing_answers.error, ResolveError::Offline);
 
     rig.server.trouble("player", Trouble::Status(429));
-    let failed = rig.resolve(&[]).unwrap_err();
     assert_eq!(
-        failed.error,
+        rig.directly(),
         ResolveError::RateLimited {
             retry_after: LEAST_SLOWDOWN
         }
     );
     let now = Instant::now();
     let way = "visionos.file".parse().unwrap();
-    assert!(
-        rig.resolver
-            .memory()
-            .is_skipped(&way, now + LEAST_SLOWDOWN / 2)
-    );
+    let memory = rig.resolver.memory();
+    let halfway = now + LEAST_SLOWDOWN / 2;
+    assert!(memory.why_skipped(&way, halfway).is_some());
 }
 
 #[test]
@@ -294,4 +304,66 @@ fn many_songs_in_an_hour_slow_the_skipping_down() {
     while rig.resolve(&[]).is_ok() {}
     let error = rig.resolve(&[]).unwrap_err().error;
     assert!(matches!(error, ResolveError::TooManySongs { retry_in } if retry_in > SAME_MINUTE));
+}
+
+#[test]
+fn the_official_player_is_the_way_after_every_other() {
+    let rig = Rig::new();
+    let is_official = |status, reason| {
+        rig.answers(&refusal(status, reason));
+        let resolved = rig.resolve(&[]);
+        resolved.is_ok_and(|it| it.playable == Playable::Official && !it.tried.is_empty())
+    };
+    let bot = "Sign in to confirm you\u{2019}re not a bot";
+    assert!(is_official("LOGIN_REQUIRED", bot));
+    assert!(!is_official("ERROR", "This video is unavailable"));
+    assert!(!is_official(
+        "LOGIN_REQUIRED",
+        "Sign in to confirm your age"
+    ));
+}
+
+#[test]
+fn a_running_live_stream_is_left_to_the_official_player() {
+    let rig = Rig::new();
+    let mut live = good_answer();
+    live["videoDetails"]["isLive"] = true.into();
+    rig.answers(&live);
+    let failed = rig.resolve(&[]).unwrap_err();
+    assert_eq!(failed.error, ResolveError::Unavailable(Reason::Live));
+}
+
+#[test]
+fn a_song_to_keep_never_comes_from_the_official_player() {
+    let rig = Rig::new();
+    rig.answers(&json!({}));
+    let want = Want {
+        quality: Quality::High,
+        purpose: Purpose::Save,
+        network: NetworkId("home".into()),
+    };
+    let song = song(SONG);
+    let found = rig.resolver.resolve(&song, &want, &[]);
+    assert!(rig.server.runtime().block_on(found).is_err());
+    assert_eq!(rig.way(), "official");
+}
+
+#[test]
+fn the_official_player_does_not_start_without_internet() {
+    let nobody = "127.0.0.1:9".parse().unwrap();
+    let offline = Net::with_stand_in(nobody).unwrap();
+    let mut rig = Rig::with_net(SoundServer::start(), offline);
+    rig.resolver.per_way = Duration::from_secs(10);
+    rig.resolver.together = Duration::from_secs(10);
+    assert_eq!(rig.resolve(&[]).unwrap_err().error, ResolveError::Offline);
+}
+
+#[test]
+fn a_song_the_official_player_cannot_play_has_no_way_left() {
+    let rig = Rig::new();
+    assert_eq!(rig.report("official", Why::Refused), Next::NextWay);
+    let all = ["visionos.file", "visionos.hls"].map(|way| way.parse().unwrap());
+    let skip = [all.to_vec(), vec![WayId::Official]].concat();
+    assert!(rig.resolve(&skip).is_err());
+    assert_eq!(rig.way(), "visionos.file");
 }

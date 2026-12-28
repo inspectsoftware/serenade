@@ -1,4 +1,12 @@
-use std::{env, path::Path, sync::Arc, time::Duration};
+use std::{
+    env,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
+    time::Duration,
+};
 
 use bytes::Bytes;
 use gpui_kit::{
@@ -13,8 +21,11 @@ use osmia_core::{
         Suggestions, UpNext,
     },
     lyrics::{Lyrics, LyricsSource, LyricsText, Shift, Sung, TimedLine, TimedWord},
+    provider::{Advice, Failed, ResolveError, Resolved, SimilarTo, StreamProvider, Want},
+    rules::Rules,
+    stream::{WayId, Why},
 };
-use osmia_innertube::request::catalogue::SearchFilter;
+use osmia_innertube::{Resolver, request::catalogue::SearchFilter};
 use osmia_services::{LyricsMatch, SongLyrics};
 use osmia_store::Folders;
 use serde_json::json;
@@ -31,6 +42,7 @@ use crate::{
 const DATA_VARIABLE: &str = "OSMIA_DATA";
 const LONG_TEXTS_VARIABLE: &str = "OSMIA_LONG_TEXTS";
 const TEST_LYRICS_VARIABLE: &str = "OSMIA_TEST_LYRICS";
+const OFFICIAL_ONLY_VARIABLE: &str = "OSMIA_OFFICIAL_ONLY";
 const TEST_LINES: u32 = 100;
 const WORD_MS: u32 = 300;
 const WORDS: [&str; 8] = [
@@ -41,11 +53,18 @@ const SONGS_IN_LONG_LIST: usize = 5_000;
 const FRAMES_IN_ROLL: usize = 600;
 const PIXELS_IN_FRAME: f32 = 90.0;
 
-actions!(workbench, [OpenLongList, RollPage, TellFrames]);
+static USES_ONLY_OFFICIAL: AtomicBool = AtomicBool::new(false);
+
+actions!(
+    workbench,
+    [OpenLongList, RollPage, TellFrames, ToggleDirectWays]
+);
 
 pub struct Stage(pub Arc<dyn Catalogue>);
 
 pub struct Prompter(pub OnlineSongbook);
+
+pub struct Understudy(pub Resolver);
 
 pub fn folders() -> Option<Folders> {
     let folder = env::var_os(DATA_VARIABLE)?;
@@ -60,6 +79,7 @@ pub fn start(cx: &mut App) {
         KeyBinding::new("ctrl-alt-f5", OpenLongList, None),
         KeyBinding::new("ctrl-alt-f6", RollPage, None),
         KeyBinding::new("ctrl-alt-f7", TellFrames, None),
+        KeyBinding::new("ctrl-alt-f8", ToggleDirectWays, None),
     ]);
     cx.on_action(|_: &OpenLongList, cx| {
         let link = PageLink {
@@ -72,6 +92,11 @@ pub fn start(cx: &mut App) {
         in_window(cx, |window, _| roll(window, FRAMES_IN_ROLL));
     });
     cx.on_action(|_: &TellFrames, cx| in_window(cx, |window, _| tell_frames(window)));
+    USES_ONLY_OFFICIAL.store(env::var_os(OFFICIAL_ONLY_VARIABLE).is_some(), Relaxed);
+    cx.on_action(|_: &ToggleDirectWays, _| {
+        let was_on = USES_ONLY_OFFICIAL.fetch_not(Relaxed);
+        println!("{}", json!({ "event": "direct_ways", "are_on": was_on }));
+    });
     let playing = Desk::of(cx).playing.clone();
     let mut heard = None;
     cx.observe(&playing, move |playing, cx| {
@@ -150,6 +175,36 @@ fn test_lyrics() -> Lyrics {
         source: LyricsSource::YouTube,
         credit: None,
         text: LyricsText::Timed(lines.collect()),
+    }
+}
+
+impl StreamProvider for Understudy {
+    async fn resolve(&self, song: &Song, want: &Want, skip: &[WayId]) -> Result<Resolved, Failed> {
+        if !USES_ONLY_OFFICIAL.load(Relaxed) {
+            return self.0.resolve(song, want, skip).await;
+        }
+        let direct = Rules::built_in().guest_order();
+        let skip = [skip, &direct, &[WayId::Store]].concat();
+        let mut resolved = self.0.resolve(song, want, &skip).await?;
+        let refused = direct.into_iter().map(|way| (way, ResolveError::Refused));
+        resolved.tried = refused.collect();
+        Ok(resolved)
+    }
+
+    async fn similar(&self, to: &SimilarTo) -> Result<UpNext, ResolveError> {
+        self.0.similar(to).await
+    }
+
+    fn report(&self, song: &VideoId, way: &WayId, why: Why) -> Advice {
+        self.0.report(song, way, why)
+    }
+
+    fn pause_before_next(&self) -> Duration {
+        self.0.pause_before_next()
+    }
+
+    fn use_rules(&self, rules: Rules) {
+        self.0.use_rules(rules);
     }
 }
 

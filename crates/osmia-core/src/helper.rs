@@ -2,7 +2,9 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-use crate::Cookie;
+use url::Url;
+
+use crate::{Cookie, VideoId, stream::LoadId};
 
 pub const PROTOCOL: u32 = 1;
 
@@ -10,7 +12,31 @@ pub const PROTOCOL: u32 = 1;
 #[serde(rename_all = "snake_case")]
 pub enum ToHelper {
     Hello(u32),
-    SignIn { title: String },
+    SignIn {
+        title: String,
+    },
+    Load {
+        load: LoadId,
+        song: VideoId,
+        start_ms: u64,
+        plays: bool,
+        volume: u8,
+        consent_title: String,
+    },
+    Play,
+    Pause,
+    Seek {
+        to_ms: u64,
+    },
+    Volume(u8),
+    Stop,
+    OpenVideo {
+        load: LoadId,
+        video: VideoId,
+        start_ms: u64,
+        title: String,
+    },
+    PauseVideo,
     Quit,
 }
 
@@ -19,9 +45,62 @@ pub enum ToHelper {
 pub enum FromHelper {
     Hello(u32),
     MissingWebview,
+    Player(PlayerNews),
+    Consent(Consent),
+    Video { load: LoadId, news: VideoNews },
+    OpenLink(Url),
     SignedIn { cookies: Vec<Cookie> },
     SignInRefused,
     SignInClosed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlayerNews {
+    pub load: LoadId,
+    pub report: PlayerReport,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayerReport {
+    Sound {
+        doing: Doing,
+        at_ms: u64,
+        length_ms: u64,
+    },
+    Ad {
+        left_ms: u64,
+    },
+    PausedItself,
+    Ended,
+    Refused {
+        status: String,
+        reason: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Doing {
+    Loading,
+    Playing,
+    Paused,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Consent {
+    Asked,
+    Answered,
+    Closed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VideoNews {
+    Playing,
+    Paused,
+    Closed,
 }
 
 #[derive(Debug, PartialEq, Eq)]

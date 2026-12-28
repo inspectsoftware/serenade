@@ -2,16 +2,17 @@ use std::{fmt, io, path::Path, sync::mpsc};
 
 use osmia_core::{Cookie, Token};
 use webview2_com::{
-    CoTaskMemPWSTR, CoreWebView2EnvironmentOptions, CreateCoreWebView2EnvironmentCompletedHandler,
-    GetCookiesCompletedHandler,
+    CoTaskMemPWSTR, ContainsFullScreenElementChangedEventHandler, CoreWebView2EnvironmentOptions,
+    CreateCoreWebView2EnvironmentCompletedHandler, GetCookiesCompletedHandler,
     Microsoft::Web::WebView2::Win32::{
-        CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2_2, ICoreWebView2Cookie,
-        ICoreWebView2CookieList, ICoreWebView2Environment, ICoreWebView2EnvironmentOptions,
+        CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2_2, ICoreWebView2_8,
+        ICoreWebView2Cookie, ICoreWebView2CookieList, ICoreWebView2Environment,
+        ICoreWebView2EnvironmentOptions,
     },
     take_pwstr, wait_with_pump,
 };
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
-use windows_core::{HRESULT, Interface, PCWSTR, PWSTR};
+use windows_core::{BOOL, HRESULT, Interface, PCWSTR, PWSTR};
 use wry::{WebView, WebViewExtWindows};
 
 const FILE_NOT_FOUND: HRESULT = HRESULT(0x8007_0002_u32.cast_signed());
@@ -50,7 +51,10 @@ impl From<windows_core::Error> for OpenError {
     }
 }
 
-pub fn create(profile: &Path) -> Result<ICoreWebView2Environment, OpenError> {
+pub fn create(
+    profile: &Path,
+    browser_arguments: &str,
+) -> Result<ICoreWebView2Environment, OpenError> {
     let folder = CoTaskMemPWSTR::from(profile.to_string_lossy().as_ref());
     let options = CoreWebView2EnvironmentOptions::default();
     let (created, environment) = mpsc::channel();
@@ -63,6 +67,7 @@ pub fn create(profile: &Path) -> Result<ICoreWebView2Environment, OpenError> {
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
         options.set_is_custom_crash_reporting_enabled(true);
+        options.set_additional_browser_arguments(browser_arguments.to_owned());
         CreateCoreWebView2EnvironmentWithOptions(
             PCWSTR::null(),
             *folder.as_ref().as_pcwstr(),
@@ -73,6 +78,38 @@ pub fn create(profile: &Path) -> Result<ICoreWebView2Environment, OpenError> {
     wait_with_pump(environment)
         .map_err(OpenError::Webview)??
         .ok_or(OpenError::MissingWebview)
+}
+
+pub fn set_muted(webview: &WebView, is_muted: bool) -> windows_core::Result<()> {
+    unsafe {
+        webview
+            .controller()
+            .CoreWebView2()?
+            .cast::<ICoreWebView2_8>()?
+            .SetIsMuted(is_muted)
+    }
+}
+
+pub fn on_full_screen(
+    webview: &WebView,
+    changed: impl Fn(bool) + 'static,
+) -> windows_core::Result<()> {
+    let handler = ContainsFullScreenElementChangedEventHandler::create(Box::new(move |page, _| {
+        let Some(page) = page else {
+            return Ok(());
+        };
+        let mut is_full = BOOL::default();
+        unsafe { page.ContainsFullScreenElement(&mut is_full)? };
+        changed(is_full.as_bool());
+        Ok(())
+    }));
+    let mut registration = 0;
+    unsafe {
+        webview
+            .controller()
+            .CoreWebView2()?
+            .add_ContainsFullScreenElementChanged(&handler, &mut registration)
+    }
 }
 
 pub fn read_cookies(

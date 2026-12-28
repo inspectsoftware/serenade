@@ -16,6 +16,7 @@ pub struct PlayerAnswer {
     pub hls_url: Option<SecretUrl>,
     pub expires_in: Option<Duration>,
     pub duration: Option<Duration>,
+    pub is_live: bool,
 }
 
 #[derive(Debug)]
@@ -65,6 +66,7 @@ impl PlayerAnswer {
             hls_url: secret_url(&streams["hlsManifestUrl"]),
             expires_in: seconds(&streams["expiresInSeconds"]),
             duration: seconds(&answer["videoDetails"]["lengthSeconds"]),
+            is_live: answer["videoDetails"]["isLive"] == true,
         })
     }
 

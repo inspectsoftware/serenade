@@ -34,6 +34,7 @@ icon_assets!(
         ExternalLink,
         FaceSlightlySmiling,
         House,
+        Info,
         Link,
         ListEnd,
         ListMusic,
@@ -41,6 +42,7 @@ icon_assets!(
         Maximize2,
         MicVocal,
         Minus,
+        MonitorPlay,
         Music,
         Pause,
         PictureInPicture2,
@@ -82,6 +84,7 @@ pub enum Icon {
     Fill,
     Forward,
     Home,
+    Info,
     Later,
     Left,
     Link,
@@ -117,6 +120,7 @@ pub enum Icon {
     Undo,
     Unpin,
     Up,
+    Video,
 }
 
 impl Icon {
@@ -139,6 +143,7 @@ impl Icon {
             Self::Fill => "icons/maximize-2.svg",
             Self::Forward => "icons/arrow-right.svg",
             Self::Home => "icons/house.svg",
+            Self::Info => "icons/info.svg",
             Self::Later => "icons/list-end.svg",
             Self::Left => "icons/chevron-left.svg",
             Self::Link => "icons/link.svg",
@@ -174,6 +179,7 @@ impl Icon {
             Self::Undo => "icons/undo-2.svg",
             Self::Unpin => "icons/pin-off.svg",
             Self::Up => "icons/arrow-up.svg",
+            Self::Video => "icons/monitor-play.svg",
         }
     }
 }
@@ -215,7 +221,7 @@ impl AssetSource for Assets {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 48] = [
+    const ALL: [Icon; 50] = [
         Icon::Album,
         Icon::Artist,
         Icon::Back,
@@ -229,6 +235,7 @@ mod tests {
         Icon::Fill,
         Icon::Forward,
         Icon::Home,
+        Icon::Info,
         Icon::Later,
         Icon::Left,
         Icon::Link,
@@ -264,6 +271,7 @@ mod tests {
         Icon::Undo,
         Icon::Unpin,
         Icon::Up,
+        Icon::Video,
     ];
 
     #[test]

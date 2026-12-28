@@ -9,7 +9,7 @@ Osmia is **not made by, connected to or endorsed by Google or YouTube**. YouTube
 ## What it will do
 
 - Play YouTube Music with or without an account
-- Start fast and use little memory: a native window, no browser inside
+- Start fast and use little memory: a native window, and a browser part only when YouTube's own player is needed
 - Show synced lyrics, play without gaps, and work offline inside the app
 - Send no telemetry, see [PRIVACY.md](PRIVACY.md)
 
@@ -23,7 +23,12 @@ cargo install cargo-deny --version 0.22.3 --locked
 cargo xtask check
 ```
 
-`cargo run --release -p osmia-app` starts Osmia. The first build takes several minutes.
+```
+cargo build --release -p osmia-app -p osmia-web
+target\release\osmia.exe
+```
+
+The first build takes several minutes. `osmia-web.exe` has to be in the same folder as `osmia.exe`: it holds YouTube's own player, which Osmia uses when it can't get a song directly, and the window for music videos.
 
 `cargo xtask check` runs formatting, lints, tests and the licence check.
 
@@ -31,9 +36,9 @@ cargo xtask check
 
 `cargo xtask probe browse` opens every kind of page on the real YouTube Music and loads one song, without an account. `cargo xtask fixtures` records the answers for the tests again.
 
-`cargo xtask play` plays video ids, playlist ids and links without an account. Without any of them it goes on with the last queue. `--hls` uses the segments that Osmia falls back to, and `--volume 40` sets the loudness. Its queue, kept songs and log are in `target/play`.
+`cargo xtask play` plays video ids, playlist ids and links without an account. Without any of them it goes on with the last queue. `--hls` uses the segments that Osmia falls back to, `--official` uses YouTube's own player in the helper process, and `--volume 40` sets the loudness. Its queue, kept songs and log are in `target/play`.
 
-`cargo xtask probe solver` asks the real YouTube whether its player script still works with Osmia. The other questions of `probe` open a sign-in window. Use a test account for them, never your main one.
+`cargo xtask probe solver` asks the real YouTube whether its player script still works with Osmia, and `cargo xtask probe backup` whether two songs play in YouTube's own player, without sound. The other questions of `probe` open a sign-in window. Use a test account for them, never your main one.
 
 ## Fixes without an update
 

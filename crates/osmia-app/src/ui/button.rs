@@ -10,7 +10,7 @@ use crate::theme::Look;
 
 type Press = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-const FADED: f32 = 0.45;
+pub const FADED: f32 = 0.45;
 
 #[derive(IntoElement)]
 pub struct IconButton {

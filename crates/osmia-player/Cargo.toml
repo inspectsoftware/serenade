@@ -13,8 +13,9 @@ osmia-core.workspace = true
 osmia-services.workspace = true
 osmia-store.workspace = true
 osmia-win.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["io-util", "process"] }
 tracing.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 osmia-innertube.workspace = true

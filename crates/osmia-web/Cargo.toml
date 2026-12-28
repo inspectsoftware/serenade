@@ -10,6 +10,8 @@ publish.workspace = true
 [dependencies]
 osmia-core.workspace = true
 getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 tao.workspace = true
 url.workspace = true
 webview2-com.workspace = true

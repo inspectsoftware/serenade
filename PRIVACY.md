@@ -36,6 +36,10 @@ Delete both folders to remove everything.
 
 Signing in, the backup player and music videos use Microsoft's WebView2, the browser part of Windows, in a separate program called `osmia-web.exe`. It opens the pages of Google and YouTube, and of your company if your account signs in there. Osmia tells WebView2 not to send crash dumps to Microsoft. WebView2's required diagnostic data can't be turned off by an app.
 
+The backup player starts only when Osmia can't get a song directly, and the video window only when you open a video. Then YouTube's own page runs as it would in a browser: it shows ads and does its own measuring, and Osmia's host list does not apply to it. YouTube may ask about cookies first. Osmia shows you that question and does not answer it for you.
+
+The page's cookies and your answer stay in `%LOCALAPPDATA%\Osmia\web\guest`. That profile knows nothing about your account. Delete the folder to be asked again.
+
 The browser profile used for signing in is deleted when the window closes.
 
 ## Your sign-in

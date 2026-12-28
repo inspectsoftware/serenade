@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::SecretUrl;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct LoadId(pub u64);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -18,6 +18,7 @@ pub struct FileId(pub [u8; 16]);
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum WayId {
     Store,
+    Official,
     Client { name: Arc<str>, form: Form },
 }
 
@@ -53,6 +54,12 @@ pub struct Stream {
     pub loudness_db: Option<f32>,
     pub expires_at: Option<Instant>,
     pub keep_in: Option<FileId>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Playable {
+    Stream(Stream),
+    Official,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,10 +100,27 @@ impl FromStr for WayId {
     }
 }
 
+impl Playable {
+    pub fn way(&self) -> &WayId {
+        match self {
+            Self::Stream(stream) => &stream.way,
+            Self::Official => &WayId::Official,
+        }
+    }
+
+    pub fn stream(&self) -> Option<&Stream> {
+        match self {
+            Self::Stream(stream) => Some(stream),
+            Self::Official => None,
+        }
+    }
+}
+
 impl fmt::Display for WayId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Store => f.write_str("store"),
+            Self::Official => f.write_str("official"),
             Self::Client { name, form } => {
                 let word = FORMS.iter().find(|(known, _)| known == form);
                 write!(f, "{name}.{}", word.map_or("", |(_, word)| word))

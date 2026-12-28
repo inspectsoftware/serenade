@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use osmia_audio::{Device, DeviceState, Engine, Event, PlayState};
 use osmia_core::{
-    Volume,
+    VideoId, Volume,
     catalogue::{Named, Song, UpNext},
     provider::{ResolveError, SimilarTo, StreamProvider, Tried},
     queue::{EntryId, Queue, Repeat},
@@ -19,10 +19,12 @@ use tokio::{
     },
     task::JoinHandle,
 };
+use url::Url;
 
 use crate::{
     core::{Core, Pace},
     finder::{AskNetwork, Found},
+    helper::StartHelper,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -63,6 +65,11 @@ pub enum Command {
     UseSettings(Settings),
     ListDevices,
     LookForFixes,
+    OpenVideo {
+        video: VideoId,
+        from: Duration,
+        title: String,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -77,6 +84,7 @@ pub struct Now {
     pub duration: Option<Duration>,
     pub way: Option<WayId>,
     pub tried: Tried,
+    pub ad: Option<Duration>,
     pub volume: Volume,
     pub is_muted: bool,
     pub can_undo_clear: bool,
@@ -102,6 +110,11 @@ pub enum Message {
     CannotKeepSongs,
     NothingSimilar(ResolveError),
     NewRules(u64),
+    NeedsWebview,
+    AsksConsent,
+    NoConsent(Arc<Song>),
+    CannotOpenVideo,
+    OpenLink(Url),
 }
 
 pub struct Parts<P> {
@@ -113,6 +126,8 @@ pub struct Parts<P> {
     pub settings: Settings,
     pub feed: Option<Arc<Feed>>,
     pub network: AskNetwork,
+    pub start_helper: StartHelper,
+    pub consent_title: String,
 }
 
 pub struct Player {
@@ -170,6 +185,7 @@ impl Player {
             duration: None,
             way: None,
             tried: Tried::new(),
+            ad: None,
             volume: record.volume,
             is_muted: record.is_muted,
             can_undo_clear: false,
@@ -184,12 +200,12 @@ impl Player {
             position,
             messages,
         };
-        let (core, events) = Core::new(parts, pace, inputs.clone(), outputs);
+        let core = Core::new(parts, pace, inputs.clone(), outputs);
         let player = Self {
             inputs,
             view: seen_view,
             position: seen_position,
-            task: tokio::spawn(core.run(arriving, events)),
+            task: tokio::spawn(core.run(arriving)),
         };
         Ok((player, told))
     }

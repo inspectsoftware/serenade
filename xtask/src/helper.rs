@@ -1,6 +1,6 @@
 use std::{
     io::{BufRead, BufReader, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
 };
 
@@ -17,17 +17,24 @@ pub struct Helper {
     output: BufReader<ChildStdout>,
 }
 
+pub fn build_beside_this_tool() -> Result<PathBuf, Failure> {
+    let program = std::env::current_exe()?.with_file_name("osmia-web.exe");
+    let mut build = Command::new("cargo");
+    build.args(["build", "--quiet", "--package", "osmia-web"]);
+    if program.parent().is_some_and(|it| it.ends_with("release")) {
+        build.arg("--release");
+    }
+    if build.status()?.success() {
+        Ok(program)
+    } else {
+        Err("osmia-web did not build".into())
+    }
+}
+
 impl Helper {
-    pub fn start() -> Result<Self, Failure> {
-        let built = Command::new("cargo")
-            .args(["build", "--quiet", "--release", "--package", "osmia-web"])
-            .status()?;
-        if !built.success() {
-            return Err("osmia-web did not build".into());
-        }
-        let target = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target");
-        let mut process = Command::new(target.join("release/osmia-web.exe"))
-            .arg(target.join("probe"))
+    pub fn start(data: &Path) -> Result<Self, Failure> {
+        let mut process = Command::new(build_beside_this_tool()?)
+            .arg(data)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
@@ -57,20 +64,25 @@ impl Helper {
                 }
                 FromHelper::SignInClosed => break Err("the window was closed".into()),
                 FromHelper::MissingWebview => break Err("the WebView2 runtime is missing".into()),
-                FromHelper::Hello(_) => {}
+                _ => {}
             }
         };
-        self.tell(&ToHelper::Quit)?;
-        self.process.wait()?;
+        self.quit()?;
         cookies
     }
 
-    fn tell(&mut self, message: &ToHelper) -> Result<(), Failure> {
+    pub fn quit(mut self) -> Result<(), Failure> {
+        self.tell(&ToHelper::Quit)?;
+        self.process.wait()?;
+        Ok(())
+    }
+
+    pub fn tell(&mut self, message: &ToHelper) -> Result<(), Failure> {
         self.input.write_all(to_line(message).as_bytes())?;
         Ok(self.input.flush()?)
     }
 
-    fn hear(&mut self) -> Result<FromHelper, Failure> {
+    pub fn hear(&mut self) -> Result<FromHelper, Failure> {
         let mut line = String::new();
         match self.output.read_line(&mut line)? {
             0 => Err("the helper ended early".into()),

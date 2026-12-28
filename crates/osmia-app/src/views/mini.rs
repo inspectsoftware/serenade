@@ -6,7 +6,7 @@ use gpui_kit::{
 use osmia_core::brand;
 use osmia_win::WindowId;
 
-use super::{seek::SeekBar, shell::backdrop, transport};
+use super::{footer::ad_label, seek::SeekBar, shell::backdrop, transport};
 use crate::{
     arrangement::Mini,
     desk::Desk,
@@ -178,7 +178,10 @@ impl Render for MiniPlayer {
         covers.update(cx, |covers, cx| covers.begin_draw(window, cx));
         let desk = Desk::of(cx);
         let song = desk.playing.read(cx).song().cloned();
-        let line = desk.singing.read(cx).line_now().map(str::to_owned);
+        let ad = desk.playing.read(cx).now().ad;
+        let line = desk.singing.read(cx).line_now().filter(|_| ad.is_none());
+        let line = line.map(str::to_owned);
+        let ad = ad.map(|left| div().mt(u(5.0)).child(ad_label(left, cx)));
         let is_on_top = desk.preferences.read(cx).settings().mini_on_top;
         let look = Look::of(cx);
         let (text, muted, accent) = (look.text, look.muted, look.accent);
@@ -233,6 +236,7 @@ impl Render for MiniPlayer {
                     .text_color(muted)
                     .child(artists),
             )
+            .children(ad)
             .children(line.map(|line| {
                 div()
                     .id("mini-line")

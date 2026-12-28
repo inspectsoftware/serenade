@@ -7,13 +7,14 @@ use osmia_core::{
     brand,
     catalogue::Song,
     lyrics::{Lyrics, LyricsSource, LyricsText},
+    names,
 };
 use osmia_net::{Call, Net, NetError};
 use serde::{Deserialize, de::DeserializeOwned};
 use tokio::sync::Mutex;
 use url::Url;
 
-use super::{lrc, names, word_file};
+use super::{lrc, word_file};
 
 const SERVICE: &str = "https://lrclib.net/api";
 const BETWEEN_REQUESTS: Duration = Duration::from_millis(300);
