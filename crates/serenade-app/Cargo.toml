@@ -1,0 +1,45 @@
+[package]
+name = "serenade-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "serenade"
+path = "src/main.rs"
+
+[features]
+workbench = ["gpui-kit/driver-in-release", "gpui-kit/profiler"]
+
+[dependencies]
+serenade-audio.workspace = true
+serenade-core.workspace = true
+serenade-innertube.workspace = true
+serenade-net.workspace = true
+serenade-player.workspace = true
+serenade-services.workspace = true
+serenade-store.workspace = true
+serenade-win.workspace = true
+bytes.workspace = true
+fluent-bundle.workspace = true
+gpui-kit.workspace = true
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+unic-langid.workspace = true
+url.workspace = true
+
+[build-dependencies]
+fluent-syntax.workspace = true
+
+[dev-dependencies]
+serenade-testkit.workspace = true
+gpui-kit = { workspace = true, features = ["test-support"] }
+proptest.workspace = true
+tempfile.workspace = true

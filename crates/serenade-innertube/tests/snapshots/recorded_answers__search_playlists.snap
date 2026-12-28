@@ -1,0 +1,10 @@
+---
+source: crates/serenade-innertube/tests/recorded_answers.rs
+expression: outlined(&name)
+---
+# Community playlists
+  Playlist "Best Of Daft Punk" [VLPLdXJrX9OsbOVq2TKvUc3xGUp2Rm8nTUVh] (5.9M views • misterepicpants) plays PLdXJrX9OsbOVq2TKvUc3xGUp2Rm8nTUVh
+  Playlist "Daft Punk Essentials" [VLPLqmMe-kkl4c3OAYDkBdoPPctCyRAsNe1f] (9.9K views • Ilan Maury) plays PLqmMe-kkl4c3OAYDkBdoPPctCyRAsNe1f
+  Playlist "Daft Punk Greatest Hits" [VLPL5A-FXHBxgj3Gfluaje-MuhXC5iBsZF5w] (85K views • Brandon G) plays PL5A-FXHBxgj3Gfluaje-MuhXC5iBsZF5w
+  Playlist "Daft Punk" [VLPLZ0oqv-_vPEM] (1.1K views • Christian Isbej) plays PLZ0oqv-_vPEM
+  ... more

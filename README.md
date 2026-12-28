@@ -1,10 +1,10 @@
-# Osmia
+# Serenade
 
 A native YouTube Music player for Windows. Free, open source and without telemetry.
 
-Osmia is **not made by, connected to or endorsed by Google or YouTube**. YouTube and YouTube Music are trademarks of Google LLC. Osmia uses parts of YouTube that Google does not offer to other apps, so it can stop working at any time, and using it may be against YouTube's terms.
+Serenade is **not made by, connected to or endorsed by Google or YouTube**. YouTube and YouTube Music are trademarks of Google LLC. Serenade uses parts of YouTube that Google does not offer to other apps, so it can stop working at any time, and using it may be against YouTube's terms.
 
-> Osmia is being built. There is no download yet, but the window already plays music without an account when you [build it](#build-it).
+> Serenade is being built. There is no download yet, but the window already plays music without an account when you [build it](#build-it).
 
 ## What it will do
 
@@ -24,11 +24,11 @@ cargo xtask check
 ```
 
 ```
-cargo build --release -p osmia-app -p osmia-web
-target\release\osmia.exe
+cargo build --release -p serenade-app -p serenade-web
+target\release\serenade.exe
 ```
 
-The first build takes several minutes. `osmia-web.exe` has to be in the same folder as `osmia.exe`: it holds YouTube's own player, which Osmia uses when it can't get a song directly, and the window for music videos.
+The first build takes several minutes. `serenade-web.exe` has to be in the same folder as `serenade.exe`: it holds YouTube's own player, which Serenade uses when it can't get a song directly, and the window for music videos.
 
 `cargo xtask check` runs formatting, lints, tests and the licence check.
 
@@ -36,13 +36,13 @@ The first build takes several minutes. `osmia-web.exe` has to be in the same fol
 
 `cargo xtask probe browse` opens every kind of page on the real YouTube Music and loads one song, without an account. `cargo xtask fixtures` records the answers for the tests again.
 
-`cargo xtask play` plays video ids, playlist ids and links without an account. Without any of them it goes on with the last queue. `--hls` uses the segments that Osmia falls back to, `--official` uses YouTube's own player in the helper process, and `--volume 40` sets the loudness. Its queue, kept songs and log are in `target/play`.
+`cargo xtask play` plays video ids, playlist ids and links without an account. Without any of them it goes on with the last queue. `--hls` uses the segments that Serenade falls back to, `--official` uses YouTube's own player in the helper process, and `--volume 40` sets the loudness. Its queue, kept songs and log are in `target/play`.
 
-`cargo xtask probe solver` asks the real YouTube whether its player script still works with Osmia, and `cargo xtask probe backup` whether two songs play in YouTube's own player, without sound. The other questions of `probe` open a sign-in window. Use a test account for them, never your main one.
+`cargo xtask probe solver` asks the real YouTube whether its player script still works with Serenade, and `cargo xtask probe backup` whether two songs play in YouTube's own player, without sound. The other questions of `probe` open a sign-in window. Use a test account for them, never your main one.
 
 ## Fixes without an update
 
-YouTube changes often. [`rules/rules.json`](rules/rules.json) says how Osmia introduces itself to YouTube and in which order it tries things. The app has a copy built in and reads a newer one from the `rules` branch, at most once a day and after failures. It accepts only a file that is signed, newer, at most 1 MB, and names no host outside the built-in list. A switch turns this off.
+YouTube changes often. [`rules/rules.json`](rules/rules.json) says how Serenade introduces itself to YouTube and in which order it tries things. The app has a copy built in and reads a newer one from the `rules` branch, at most once a day and after failures. It accepts only a file that is signed, newer, at most 1 MB, and names no host outside the built-in list. A switch turns this off.
 
 The maintainer makes the keys once with `cargo xtask keys --to <folder outside the repository>`, and signs a changed file with `cargo xtask sign-rules --key <private key>`.
 

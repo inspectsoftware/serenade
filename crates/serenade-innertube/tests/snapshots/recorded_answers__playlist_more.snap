@@ -1,0 +1,9 @@
+---
+source: crates/serenade-innertube/tests/recorded_answers.rs
+expression: outlined(&name)
+---
+# Related playlists
+  Playlist "Hit" [VLPLliHQfoCJKiodY6ZPeXhZUwhr5PBVpzRj] (Playlist • Angel • 4.1K views) plays PLliHQfoCJKiodY6ZPeXhZUwhr5PBVpzRj
+  Playlist "todays hits" [VLPLwF9Bqcv7ezzPU3c6fasRU1vH7NpBJFro] (Playlist • 6odferatu • 3.2K views) plays PLwF9Bqcv7ezzPU3c6fasRU1vH7NpBJFro
+  Playlist "True top 40" [VLPLEG0ya-wKzuM] (Playlist • John Herrera • 1.3K views) plays PLEG0ya-wKzuM
+  Playlist "Billboard" [VLPL3zIFY0jczOwggsLyR8-b2UC_tZgxEmb7] (Playlist • Gwanny Gim • 3.6K views) plays PL3zIFY0jczOwggsLyR8-b2UC_tZgxEmb7

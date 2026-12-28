@@ -1,0 +1,14 @@
+---
+source: crates/serenade-innertube/tests/recorded_answers.rs
+expression: outlined(&name)
+---
+title: Charts
+countries: ZZ AR AU AT BE BO BR CA CL CO CR CZ DK DO EC EG SV EE FI FR DE GT HN HK HU IS IN ID IE IL IT JP KE LU MY MX NL NZ NI NG NO PA PY PE PH PL PT RO RU SA RS SG ZA KR ES SE CH TW TZ TH TR UG UA AE GB US UY VN ZW
+# Video charts
+  Playlist "Daily Top Music Videos - Global" [VLPL4fGSI1pDJn6t3TXLGiiJdD-sZbrG3tG0] (Chart • YouTube Charts) plays PL4fGSI1pDJn6t3TXLGiiJdD-sZbrG3tG0
+  Playlist "Top 100 Music Videos Global" [VLPL4fGSI1pDJn5kI81J1fYWK5eZRl1zJ5kM] (Chart • YouTube Charts) plays PL4fGSI1pDJn5kI81J1fYWK5eZRl1zJ5kM
+# Top artists
+  Artist "Alka Yagnik" [UCptBkLZ6XRxoyn8SkUMc_Iw] (2.38M subscribers)
+  Artist "Arijit Singh" [UCDxKh1gFWeYsqePvgVzmPoQ] (6.67M subscribers)
+  Artist "Udit Narayan" [UC13ToEQgfmTe8_GW19LYtCg] (4.02M subscribers)
+  Artist "Shreya Ghoshal" [UCrC-7fsdTCYeaRBpwA6j-Eg] (2.88M subscribers)

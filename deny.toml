@@ -29,7 +29,7 @@ unused-allowed-license = "allow"
 multiple-versions = "allow"
 wildcards = "deny"
 allow-wildcard-paths = true
-deny = [{ crate = "reqwest", wrappers = ["osmia-net"] }]
+deny = [{ crate = "reqwest", wrappers = ["serenade-net"] }]
 
 [sources]
 unknown-registry = "deny"

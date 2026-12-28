@@ -6,8 +6,8 @@ use std::{
 
 use clap::Args;
 use minisign::{KeyAlgorithm, KeyPair, PublicKey, PublicKeyBox, SecretKeyBox};
-use osmia_core::rules::Rules;
-use osmia_services::feed::{check, signed_as};
+use serenade_core::rules::Rules;
+use serenade_services::feed::{check, signed_as};
 
 use crate::Failure;
 
@@ -31,7 +31,7 @@ pub struct NewKeys {
 
 #[derive(Args)]
 pub struct Signing {
-    /// The private key, `osmia-fixes.key` or `osmia-spare.key`
+    /// The private key, `serenade-fixes.key` or `serenade-spare.key`
     #[arg(long)]
     key: PathBuf,
 }
@@ -44,7 +44,7 @@ pub fn make_keys(wanted: &NewKeys) -> Result<(), Failure> {
     }
     for (name, purpose) in KEYS {
         let public = public_key(name);
-        let private = folder.join(format!("osmia-{name}.key"));
+        let private = folder.join(format!("serenade-{name}.key"));
         if !fs::read_to_string(&public)?.trim().is_empty() {
             println!("{name}: exists already, nothing changed");
             continue;
@@ -77,7 +77,7 @@ pub fn sign_rules(signing: &Signing) -> Result<(), Failure> {
 
 fn new_pair(name: &str, password: Option<String>) -> Result<(String, String), Failure> {
     let pair = KeyPair::generate_encrypted_keypair(KeyAlgorithm::Ed25519, password)?;
-    let comment = format!("Osmia {name} key, private");
+    let comment = format!("Serenade {name} key, private");
     let secret = pair.sk.to_box(Some(&comment))?.into_string();
     let without_password = SecretKeyBox::from_string(&secret)?.into_secret_key(Some(String::new()));
     if without_password.is_ok() {
@@ -157,7 +157,7 @@ mod tests {
         rules.serial = 7;
         let text = serde_json::to_string_pretty(&rules).unwrap();
         let signature = |serial| {
-            format!("untrusted comment: x\nabc\ntrusted comment: Osmia rules {serial}\ndef\n")
+            format!("untrusted comment: x\nabc\ntrusted comment: Serenade rules {serial}\ndef\n")
         };
         assert_eq!(signable(&text, None).unwrap().serial, 7);
         assert!(signable(&text, Some(&signature(6))).is_ok());

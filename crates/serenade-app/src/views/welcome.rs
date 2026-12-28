@@ -1,0 +1,133 @@
+use gpui_kit::{
+    AnyElement, App, Context, FontWeight, Render, Role, SharedString, TestSupportExt, Window,
+    component::switch::Switch, div, prelude::*,
+};
+use serenade_core::{brand, settings::Settings};
+
+use crate::{
+    desk::Desk,
+    router::{self, Route},
+    texts,
+    theme::Look,
+    ui::{Button, u},
+};
+
+pub struct Welcome;
+
+impl Welcome {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let preferences = Desk::of(cx).preferences.clone();
+        cx.observe(&preferences, |_, _, cx| cx.notify()).detach();
+        Self
+    }
+
+    fn choice(
+        id: &'static str,
+        label: SharedString,
+        hint: SharedString,
+        is_on: bool,
+        set: fn(&mut Settings, bool),
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let muted = Look::of(cx).muted;
+        div()
+            .px(u(16.0))
+            .py(u(12.0))
+            .flex()
+            .items_center()
+            .gap(u(20.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().font_weight(FontWeight::MEDIUM).child(label.clone()))
+                    .child(div().text_size(u(13.0)).text_color(muted).child(hint)),
+            )
+            .child(
+                Switch::new(id)
+                    .checked(is_on)
+                    .accessibility_label(label)
+                    .on_click(move |is_on, _, cx| change(cx, |settings| set(settings, *is_on))),
+            )
+            .into_any_element()
+    }
+}
+
+impl Render for Welcome {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let settings = Desk::of(cx).preferences.read(cx).settings().clone();
+        let choices = [
+            Self::choice(
+                "welcome-lrclib",
+                texts::lrclib_lyrics(),
+                texts::lrclib_lyrics_hint(),
+                settings.lrclib_lyrics,
+                |settings, is_on| settings.lrclib_lyrics = is_on,
+                cx,
+            ),
+            Self::choice(
+                "welcome-fixes",
+                texts::fetch_fixes(),
+                texts::fetch_fixes_hint(),
+                settings.fetch_fixes,
+                |settings, is_on| settings.fetch_fixes = is_on,
+                cx,
+            ),
+        ];
+        let look = Look::of(cx);
+        let (raised, muted, corners) = (look.raised, look.muted, look.corners(10.0));
+        div()
+            .id("welcome")
+            .role(Role::Main)
+            .aria_label(texts::welcome(brand::NAME))
+            .test_support()
+            .size_full()
+            .overflow_y_scroll()
+            .px(u(24.0))
+            .child(
+                div()
+                    .mx_auto()
+                    .max_w(u(560.0))
+                    .min_h_full()
+                    .py(u(24.0))
+                    .flex()
+                    .flex_col()
+                    .justify_center()
+                    .gap(u(18.0))
+                    .child(
+                        div()
+                            .text_size(u(30.0))
+                            .font_weight(FontWeight::BOLD)
+                            .child(texts::welcome(brand::NAME)),
+                    )
+                    .child(div().child(texts::welcome_what()))
+                    .child(
+                        div()
+                            .rounded(u(corners))
+                            .bg(raised.opacity(0.5))
+                            .children(choices),
+                    )
+                    .child(
+                        div()
+                            .text_size(u(13.0))
+                            .text_color(muted)
+                            .child(texts::welcome_terms()),
+                    )
+                    .child(
+                        div().flex().child(
+                            Button::new("welcome-done", texts::start_listening())
+                                .main()
+                                .press(|_, _, cx| {
+                                    change(cx, |settings| settings.is_set_up = true);
+                                    router::open(Route::Home, cx);
+                                }),
+                        ),
+                    ),
+            )
+    }
+}
+
+fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
+    let preferences = Desk::of(cx).preferences.clone();
+    preferences.update(cx, |preferences, cx| preferences.change(cx, change));
+}

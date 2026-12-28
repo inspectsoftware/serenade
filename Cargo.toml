@@ -7,19 +7,19 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-only"
-repository = "https://github.com/inspectsoftware/osmia"
+repository = "https://github.com/inspectsoftware/serenade"
 publish = false
 
 [workspace.dependencies]
-osmia-core = { path = "crates/osmia-core" }
-osmia-net = { path = "crates/osmia-net" }
-osmia-innertube = { path = "crates/osmia-innertube" }
-osmia-audio = { path = "crates/osmia-audio" }
-osmia-player = { path = "crates/osmia-player" }
-osmia-services = { path = "crates/osmia-services" }
-osmia-store = { path = "crates/osmia-store" }
-osmia-win = { path = "crates/osmia-win" }
-osmia-testkit = { path = "crates/osmia-testkit" }
+serenade-core = { path = "crates/serenade-core" }
+serenade-net = { path = "crates/serenade-net" }
+serenade-innertube = { path = "crates/serenade-innertube" }
+serenade-audio = { path = "crates/serenade-audio" }
+serenade-player = { path = "crates/serenade-player" }
+serenade-services = { path = "crates/serenade-services" }
+serenade-store = { path = "crates/serenade-store" }
+serenade-win = { path = "crates/serenade-win" }
+serenade-testkit = { path = "crates/serenade-testkit" }
 
 aes-gcm = "0.11.1"
 audioadapter-buffers = "5"

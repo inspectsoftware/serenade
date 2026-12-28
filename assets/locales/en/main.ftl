@@ -119,7 +119,7 @@ ad-left = { $seconds ->
 backup-player = Backup player
 backup-player-why = { $why } So YouTube’s own player plays this song, on the sound device chosen in Windows. The next songs play directly again as soon as that works.
 official-after-refusal = YouTube refused to send this song directly.
-official-after-change = YouTube changed how it sends songs, and Osmia looks for a fix.
+official-after-change = YouTube changed how it sends songs, and Serenade looks for a fix.
 official-after-waiting = YouTube took too long to send this song directly.
 consent-title = Answer YouTube’s question and the music goes on - { $name }
 
@@ -210,7 +210,7 @@ database-was-damaged = The saved data was damaged. What could be read was brough
 
 why-offline = Check the internet connection.
 why-refused = YouTube refused to send it. Try again later.
-why-changed = YouTube changed something. Osmia looks for a fix.
+why-changed = YouTube changed something. Serenade looks for a fix.
 why-slow-down = Try again in { $wait }.
 why-slow-down-a-while = Try again in a few minutes.
 why-not-found = It was removed or the address is wrong.

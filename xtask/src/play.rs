@@ -7,8 +7,8 @@ use std::{
 };
 
 use clap::Args;
-use osmia_audio::{Engine, PlayState, WindowsDevices};
-use osmia_core::{
+use serenade_audio::{Engine, PlayState, WindowsDevices};
+use serenade_core::{
     PlaylistId, VideoId, Volume,
     catalogue::{Song, SongKind},
     link::{self, Pasted},
@@ -16,13 +16,13 @@ use osmia_core::{
     provider::StreamProvider,
     queue::{EntryId, Repeat},
 };
-use osmia_innertube::{Place, Resolver, Tube};
-use osmia_net::Net;
-use osmia_player::{
+use serenade_innertube::{Place, Resolver, Tube};
+use serenade_net::Net;
+use serenade_player::{
     Command, Message, Parts, Player, View, helper_beside_this_app, windows_network,
 };
-use osmia_services::{Feed, Keys};
-use osmia_store::{Folders, Secrets, SettingsFile, SongStore, Store};
+use serenade_services::{Feed, Keys};
+use serenade_store::{Folders, Secrets, SettingsFile, SongStore, Store};
 use tokio::{
     runtime::{Handle, Runtime},
     sync::mpsc::{UnboundedReceiver, unbounded_channel},

@@ -1,0 +1,220 @@
+use std::{sync::Arc, time::Duration};
+
+use serde_json::{Value, json};
+use serenade_core::{
+    PageId, VideoId,
+    catalogue::{Continuation, Cover, Item, PageLink, SongKind},
+    provider::Purpose,
+    rules::Rules,
+};
+use serenade_innertube::{Place, Tube, TubeError, covers};
+use serenade_net::{Net, NetError};
+use serenade_store::CoverStore;
+use serenade_testkit::fixture;
+use wiremock::{
+    Mock, MockServer, Request, ResponseTemplate,
+    matchers::{body_partial_json, header, method, path},
+};
+
+const VISITOR: &str = "planted-visitor";
+
+fn answer(body: Value) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(body)
+}
+
+async fn guest(place: Place) -> (MockServer, Tube) {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/www.youtube.com/youtubei/v1/visitor_id"))
+        .respond_with(answer(json!({"responseContext": {"visitorData": VISITOR}})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let net = Net::with_stand_in(*server.address()).unwrap();
+    (server, Tube::new(net, place, None))
+}
+
+fn link(id: &str) -> PageLink {
+    PageLink {
+        id: PageId::parse(id).unwrap(),
+        params: None,
+    }
+}
+
+async fn serve_page(server: &MockServer, id: &str, body: Value) {
+    Mock::given(path("/music.youtube.com/youtubei/v1/browse"))
+        .and(header("x-goog-visitor-id", VISITOR))
+        .and(body_partial_json(json!({"browseId": id})))
+        .respond_with(answer(body))
+        .expect(1)
+        .mount(server)
+        .await;
+}
+
+fn has_no_cookies(request: &Request) -> bool {
+    !request.headers.contains_key("cookie") && !request.headers.contains_key("authorization")
+}
+
+#[tokio::test]
+async fn an_album_is_paired_with_its_playlist() {
+    let (server, tube) = guest(Place::default()).await;
+    let album = "MPREb_7ltM34kr0mH";
+    let playlist = "VLOLAK5uy_mz6eafmqdRHSaR4IwG0ll6J6rgv0_ZpGw";
+    serve_page(&server, album, fixture("album")).await;
+    serve_page(&server, playlist, fixture("album_playlist")).await;
+    let page = tube.page(&link(album)).await.unwrap();
+    for item in &page.shelves[0].items {
+        let Item::Song(song) = item else {
+            panic!("{item:?} is no song");
+        };
+        assert_eq!(song.kind, SongKind::Song);
+        assert!(song.counterpart.is_some());
+    }
+    let requests = server.received_requests().await.unwrap();
+    assert!(requests.iter().all(has_no_cookies));
+}
+
+#[tokio::test]
+async fn an_album_opens_even_without_its_playlist() {
+    let (server, tube) = guest(Place::default()).await;
+    let album = "MPREb_7ltM34kr0mH";
+    serve_page(&server, album, fixture("album")).await;
+    let page = tube.page(&link(album)).await.unwrap();
+    assert_eq!(page.header.unwrap().title, "Discovery");
+}
+
+#[tokio::test]
+async fn language_and_country_are_asked_for() {
+    let place = Place {
+        language: "de".to_owned(),
+        country: "AT".to_owned(),
+    };
+    let (server, tube) = guest(place).await;
+    let client = json!({"context": {"client": {"hl": "de", "gl": "AT"}}, "continuation": "more"});
+    Mock::given(path("/music.youtube.com/youtubei/v1/browse"))
+        .and(body_partial_json(client))
+        .respond_with(answer(fixture("home_more")))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let page = tube
+        .more_of_page(Continuation("more".to_owned()))
+        .await
+        .unwrap();
+    assert!(!page.shelves.is_empty());
+}
+
+#[tokio::test]
+async fn the_guest_player_never_sends_an_account() {
+    let (server, tube) = guest(Place::default()).await;
+    let client = json!({"clientName": "VISIONOS", "visitorData": VISITOR});
+    Mock::given(path("/www.youtube.com/youtubei/v1/player"))
+        .and(body_partial_json(
+            json!({"videoId": "gAjR4_CbPpQ", "context": {"client": client}}),
+        ))
+        .respond_with(answer(json!({"playabilityStatus": {"status": "OK"}})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let song = VideoId::parse("gAjR4_CbPpQ").unwrap();
+    let player = tube
+        .guest_player(Rules::built_in().guest_client(), &song, Purpose::Play)
+        .await
+        .unwrap();
+    assert_eq!(player.status, "OK");
+    let requests = server.received_requests().await.unwrap();
+    assert!(requests.iter().all(has_no_cookies));
+}
+
+#[tokio::test]
+async fn a_refused_listener_is_replaced_only_for_streams() {
+    let server = MockServer::start().await;
+    for id in ["first", "second"] {
+        Mock::given(path("/www.youtube.com/youtubei/v1/visitor_id"))
+            .respond_with(answer(json!({"responseContext": {"visitorData": id}})))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        Mock::given(path("/www.youtube.com/youtubei/v1/player"))
+            .and(header("x-goog-visitor-id", id))
+            .respond_with(answer(json!({"playabilityStatus": {"status": id}})))
+            .mount(&server)
+            .await;
+    }
+    Mock::given(path("/music.youtube.com/youtubei/v1/browse"))
+        .and(header("x-goog-visitor-id", "first"))
+        .respond_with(answer(fixture("charts")))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let net = Net::with_stand_in(*server.address()).unwrap();
+    let tube = Tube::new(net, Place::default(), None);
+    let song = VideoId::parse("gAjR4_CbPpQ").unwrap();
+    let before = tube
+        .guest_player(Rules::built_in().guest_client(), &song, Purpose::Play)
+        .await
+        .unwrap();
+    tube.change_listener().await.unwrap();
+    let after = tube
+        .guest_player(Rules::built_in().guest_client(), &song, Purpose::Play)
+        .await
+        .unwrap();
+    assert_eq!((&*before.status, &*after.status), ("first", "second"));
+    tube.charts("US").await.unwrap();
+}
+
+#[tokio::test]
+async fn an_unknown_channel_name_is_not_found() {
+    let (server, tube) = guest(Place::default()).await;
+    let nowhere = json!({"endpoint": {"urlEndpoint": {"url": "https://www.youtube.com/@x"}}});
+    Mock::given(path(
+        "/music.youtube.com/youtubei/v1/navigation/resolve_url",
+    ))
+    .respond_with(answer(nowhere))
+    .mount(&server)
+    .await;
+    let address = "https://music.youtube.com/@x".parse().unwrap();
+    assert!(matches!(
+        tube.channel(&address).await,
+        Err(TubeError::NotFound)
+    ));
+}
+
+#[tokio::test]
+async fn only_pictures_count_as_covers() {
+    let server = MockServer::start().await;
+    let net = Net::with_stand_in(*server.address()).unwrap();
+    for (name, kind) in [("picture", "image/jpeg"), ("page", "text/html")] {
+        Mock::given(path(format!(
+            "/lh3.googleusercontent.com/{name}=w544-h544-l90-rj"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(b"bytes".to_vec(), kind))
+        .mount(&server)
+        .await;
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let covers = Arc::new(CoverStore::new(folder.path().to_owned()));
+    let cover = |url: &str| Cover::new(url.parse().unwrap());
+    let picture = cover("https://lh3.googleusercontent.com/picture=w60-h60-l90-rj");
+    assert_eq!(
+        covers::load(&net, &covers, &picture, 544).await.unwrap(),
+        "bytes"
+    );
+    let page = cover("https://lh3.googleusercontent.com/page=w60-h60-l90-rj");
+    assert!(matches!(
+        covers::load(&net, &covers, &page, 544).await,
+        Err(NetError::Unreadable)
+    ));
+    let elsewhere = cover("https://tracker.example/x=w60");
+    assert!(matches!(
+        covers::load(&net, &covers, &elsewhere, 544).await,
+        Err(NetError::HostRefused(_))
+    ));
+    while covers.get(&picture.sized(544)).is_none() {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let asked = server.received_requests().await.unwrap().len();
+    let again = covers::load(&net, &covers, &picture, 544).await;
+    assert_eq!(again.unwrap(), "bytes");
+    assert_eq!(server.received_requests().await.unwrap().len(), asked);
+}

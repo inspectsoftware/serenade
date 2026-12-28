@@ -9,9 +9,9 @@ use std::{
 };
 
 use clap::Args;
-use osmia_core::{Volume, settings::Settings};
-use osmia_store::{Folders, SettingsFile, Store};
 use serde_json::Value;
+use serenade_core::{Volume, settings::Settings};
+use serenade_store::{Folders, SettingsFile, Store};
 
 use crate::Failure;
 
@@ -57,7 +57,7 @@ pub fn run(wishes: &Wishes) -> Result<(), Failure> {
         build()?;
     }
     let data = target.join("measure");
-    let program = target.join("release/osmia.exe");
+    let program = target.join("release/serenade.exe");
     if wishes.lyrics {
         return lyrics(&program, &data);
     }
@@ -76,7 +76,7 @@ pub fn run(wishes: &Wishes) -> Result<(), Failure> {
 fn build() -> Result<(), Failure> {
     let built = Command::new("cargo")
         .args(["build", "--release"])
-        .args(["--package", "osmia-app", "--package", "osmia-web"])
+        .args(["--package", "serenade-app", "--package", "serenade-web"])
         .args(["--features", "workbench"])
         .status()?;
     if built.success() {
@@ -207,8 +207,8 @@ impl App {
     fn open(program: &Path, data: &Path) -> Result<Self, Failure> {
         let started = Instant::now();
         let mut process = Command::new(program)
-            .env("OSMIA_DATA", data)
-            .env("OSMIA_TEST_LYRICS", "1")
+            .env("SERENADE_DATA", data)
+            .env("SERENADE_TEST_LYRICS", "1")
             .env("GPUI_KIT_DRIVER", "stdin")
             .env("GPUI_KIT_DRIVER_SIZE", "1200x800")
             .stdin(Stdio::piped())

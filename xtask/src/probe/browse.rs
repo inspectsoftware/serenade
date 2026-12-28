@@ -1,17 +1,17 @@
 use std::{sync::Arc, time::Instant};
 
-use osmia_core::{
+use serenade_core::{
     PageId, VideoId,
     catalogue::{Item, Page, PageLink, Shelf, Song},
     link::{self, Pasted},
     provider::Purpose,
 };
-use osmia_innertube::{
+use serenade_innertube::{
     Place, Tube, TubeError, covers,
     request::catalogue::{CHARTS, EXPLORE, HOME, MOODS, NEW_RELEASES, SearchFilter},
 };
-use osmia_net::Net;
-use osmia_store::CoverStore;
+use serenade_net::Net;
+use serenade_store::CoverStore;
 
 use super::{NORMAL_ITAGS, TEST_SONG, load_all};
 use crate::Failure;
@@ -94,7 +94,7 @@ async fn open(tube: &Tube, id: &str) -> Result<String, Failure> {
     ))
 }
 
-fn next_of(page: &Page) -> Option<osmia_core::catalogue::Continuation> {
+fn next_of(page: &Page) -> Option<serenade_core::catalogue::Continuation> {
     let of_shelf = page.shelves.iter().find_map(|shelf| shelf.next.clone());
     of_shelf.or_else(|| page.next.clone())
 }

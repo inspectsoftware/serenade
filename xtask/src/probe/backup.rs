@@ -1,6 +1,6 @@
 use std::{path::Path, time::Instant};
 
-use osmia_core::{
+use serenade_core::{
     VideoId,
     helper::{Consent, Doing, FromHelper, PlayerNews, PlayerReport, ToHelper},
     stream::LoadId,

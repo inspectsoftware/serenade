@@ -4,7 +4,7 @@ use std::{
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
 };
 
-use osmia_core::{
+use serenade_core::{
     Cookie, brand,
     helper::{FromHelper, PROTOCOL, ToHelper, from_line, to_line},
 };
@@ -18,16 +18,16 @@ pub struct Helper {
 }
 
 pub fn build_beside_this_tool() -> Result<PathBuf, Failure> {
-    let program = std::env::current_exe()?.with_file_name("osmia-web.exe");
+    let program = std::env::current_exe()?.with_file_name("serenade-web.exe");
     let mut build = Command::new("cargo");
-    build.args(["build", "--quiet", "--package", "osmia-web"]);
+    build.args(["build", "--quiet", "--package", "serenade-web"]);
     if program.parent().is_some_and(|it| it.ends_with("release")) {
         build.arg("--release");
     }
     if build.status()?.success() {
         Ok(program)
     } else {
-        Err("osmia-web did not build".into())
+        Err("serenade-web did not build".into())
     }
 }
 

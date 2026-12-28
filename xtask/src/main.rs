@@ -19,7 +19,7 @@ use crate::{
 };
 
 #[derive(Parser)]
-#[command(about = "Tasks for working on Osmia")]
+#[command(about = "Tasks for working on Serenade")]
 struct Arguments {
     #[command(subcommand)]
     task: Task,

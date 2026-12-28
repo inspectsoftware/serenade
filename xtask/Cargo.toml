@@ -8,14 +8,14 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-osmia-audio.workspace = true
-osmia-core.workspace = true
-osmia-innertube.workspace = true
-osmia-net.workspace = true
-osmia-player.workspace = true
-osmia-services.workspace = true
-osmia-store.workspace = true
-osmia-testkit.workspace = true
+serenade-audio.workspace = true
+serenade-core.workspace = true
+serenade-innertube.workspace = true
+serenade-net.workspace = true
+serenade-player.workspace = true
+serenade-services.workspace = true
+serenade-store.workspace = true
+serenade-testkit.workspace = true
 clap.workspace = true
 minisign.workspace = true
 serde_json.workspace = true

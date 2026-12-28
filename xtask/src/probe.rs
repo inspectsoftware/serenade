@@ -7,13 +7,13 @@ use std::{
 };
 
 use clap::ValueEnum;
-use osmia_core::{SecretUrl, VideoId};
-use osmia_innertube::{
+use serenade_core::{SecretUrl, VideoId};
+use serenade_innertube::{
     CookieJar, Place, Session, Tube, TubeError, history, parse,
     parse::{AudioFormat, PlayerAnswer},
     solver::{Challenges, PlayerScript, Solver},
 };
-use osmia_net::{Net, piece};
+use serenade_net::{Net, piece};
 use tokio::runtime::Runtime;
 
 use crate::{Failure, helper::Helper};
@@ -106,8 +106,8 @@ async fn ask_solver(solver: &Solver) -> Result<(), TubeError> {
     let signature: String = (b'!'..=b'~').chain(b'0'..=b'9').map(char::from).collect();
     let open = solver
         .solve(Challenges {
-            n: Some(osmia_core::Token::new("ZdZIqFPQK-Ty8wId")),
-            signature: Some(osmia_core::Token::new(signature)),
+            n: Some(serenade_core::Token::new("ZdZIqFPQK-Ty8wId")),
+            signature: Some(serenade_core::Token::new(signature)),
         })
         .await?;
     println!(

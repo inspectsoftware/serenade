@@ -1,9 +1,0 @@
----
-source: crates/osmia-innertube/tests/recorded_answers.rs
-expression: outlined(&name)
----
-# Artists
-  Artist "Daft Punk" [UCRr1xG_2WIDs18a6cIiCxeA] (Artist • 72.1M monthly audience)
-  Artist "The Weeknd" [UClYV6hHlupm_S_ObS1W-DYw] (Artist • 273M monthly audience)
-  Artist "Kavinsky" [UC3V5kzHK2r4rbbXlf4OpFmw] (Artist • 5.85M monthly audience)
-  Artist "Pentatonix" [UC9ouIc5bVUPVzZ0X_JETPEA] (Artist • 53.3M monthly audience)

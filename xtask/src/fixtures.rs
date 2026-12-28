@@ -1,16 +1,16 @@
 use std::collections::BTreeMap;
 
-use osmia_core::{
+use serde_json::Value;
+use serenade_core::{
     PageId, PlaylistId, VideoId,
     catalogue::{Continuation, PageLink},
 };
-use osmia_innertube::{
+use serenade_innertube::{
     Place, Tube,
     request::catalogue::{CHARTS, EXPLORE, HOME, MOODS, NEW_RELEASES, Question, SearchFilter},
 };
-use osmia_net::Net;
-use osmia_testkit::save_fixture;
-use serde_json::Value;
+use serenade_net::Net;
+use serenade_testkit::save_fixture;
 use tokio::runtime::Runtime;
 
 use crate::Failure;

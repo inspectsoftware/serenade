@@ -1,0 +1,10 @@
+---
+source: crates/serenade-innertube/tests/recorded_answers.rs
+expression: outlined(&name)
+---
+# Songs
+  Song khnokW3Mw24 "Instant Crush (feat. Julian Casablancas)" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA], Julian Casablancas [UCWhpbdGLnR8XtXLr0yl2nYA] on Random Access Memories [MPREb_K8qWMWVqXGi] 338s (1.2B plays)
+  Song uSFXOBaqiR8 "Veridis Quo (Edit)" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA] on Veridis Quo [MPREb_ACdoDdB5hLk] 165s (117M plays)
+  Song Jb6gcoR266U "Around the World" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA] on Homework [MPREb_dMHztPsrDgN] 430s (309M plays)
+  Song qe8Q7mjxjig "Veridis Quo" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA] on Something About Us (Love Theme from Interstella) [MPREb_DYSzDJvUSDu] 346s (117M plays)
+  ... more

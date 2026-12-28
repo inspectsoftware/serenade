@@ -1,10 +1,10 @@
 # Privacy
 
-Osmia collects nothing. There is no telemetry, no analytics and no account with us. Nothing you do in the app is sent to its makers.
+Serenade collects nothing. There is no telemetry, no analytics and no account with us. Nothing you do in the app is sent to its makers.
 
 ## Who your PC talks to
 
-Osmia's network code refuses every host that is not on the list in [`hosts.rs`](crates/osmia-net/src/hosts.rs).
+Serenade's network code refuses every host that is not on the list in [`hosts.rs`](crates/serenade-net/src/hosts.rs).
 
 | Host | When |
 |---|---|
@@ -18,11 +18,11 @@ Osmia's network code refuses every host that is not on the list in [`hosts.rs`](
 
 These services see your IP address, as they do when you open their websites. Google's own privacy policy applies to everything on YouTube.
 
-On the first start, Osmia contacts nobody until you press "Start listening".
+On the first start, Serenade contacts nobody until you press "Start listening".
 
 ## What stays on your PC
 
-Osmia keeps these in `%LOCALAPPDATA%\Osmia` and `%APPDATA%\Osmia`, and nowhere else:
+Serenade keeps these in `%LOCALAPPDATA%\Serenade` and `%APPDATA%\Serenade`, and nowhere else:
 
 - your settings and theme files
 - the queue, the volume, the last 50 searches and the last Home page
@@ -34,14 +34,14 @@ Delete both folders to remove everything.
 
 ## The browser window
 
-Signing in, the backup player and music videos use Microsoft's WebView2, the browser part of Windows, in a separate program called `osmia-web.exe`. It opens the pages of Google and YouTube, and of your company if your account signs in there. Osmia tells WebView2 not to send crash dumps to Microsoft. WebView2's required diagnostic data can't be turned off by an app.
+Signing in, the backup player and music videos use Microsoft's WebView2, the browser part of Windows, in a separate program called `serenade-web.exe`. It opens the pages of Google and YouTube, and of your company if your account signs in there. Serenade tells WebView2 not to send crash dumps to Microsoft. WebView2's required diagnostic data can't be turned off by an app.
 
-The backup player starts only when Osmia can't get a song directly, and the video window only when you open a video. Then YouTube's own page runs as it would in a browser: it shows ads and does its own measuring, and Osmia's host list does not apply to it. YouTube may ask about cookies first. Osmia shows you that question and does not answer it for you.
+The backup player starts only when Serenade can't get a song directly, and the video window only when you open a video. Then YouTube's own page runs as it would in a browser: it shows ads and does its own measuring, and Serenade's host list does not apply to it. YouTube may ask about cookies first. Serenade shows you that question and does not answer it for you.
 
-The page's cookies and your answer stay in `%LOCALAPPDATA%\Osmia\web\guest`. That profile knows nothing about your account. Delete the folder to be asked again.
+The page's cookies and your answer stay in `%LOCALAPPDATA%\Serenade\web\guest`. That profile knows nothing about your account. Delete the folder to be asked again.
 
 The browser profile used for signing in is deleted when the window closes.
 
 ## Your sign-in
 
-Osmia never sees your password: you type it into Google's own page. It keeps the session cookies that the page leaves behind and sends them only to `music.youtube.com`, `www.youtube.com`, `s.youtube.com` and `accounts.youtube.com`.
+Serenade never sees your password: you type it into Google's own page. It keeps the session cookies that the page leaves behind and sends them only to `music.youtube.com`, `www.youtube.com`, `s.youtube.com` and `accounts.youtube.com`.
