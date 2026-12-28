@@ -1,0 +1,16 @@
+---
+source: crates/osmia-innertube/tests/recorded_answers.rs
+expression: outlined(&name)
+---
+title: The Hit List
+by: YouTube Music
+notes: Playlist | 2026 | 50 songs | 3 hours, 7 minutes
+description: The home of today's biggest and hottest hits.
+cover: yes
+plays: RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs
+# (no title)
+  Video oIv_Y2RPQ_A "Man I Need" by Olivia Dean [UC6GBKGYX6b3guHlqHLx6IzQ] 202s
+  Video 1QVc2oudTYU "VOGUE (feat. Tame Impala & FKA Twigs)" by Don Toliver [UCSzWQmDsKG37iKN2vw1G-2Q] 220s
+  Video DLV8FpyxZPQ "Stop The Wedding!" by Ashe [UCu4DT36ncDBhuBo1w_vZsFg] 209s
+  Song eGEHubiSgXg "Flower In A Hurricane (feat. King Gizzard & The Lizard Wizard, SZA, Tame Impala & King Gizzard)" by Justice [UCcJLC91v0A0iD-CMUWdZkig] on Grand Theft Auto VI: The Album (Deluxe Edition) [MPREb_xQBJ8esoHp9] 222s
+next: yes

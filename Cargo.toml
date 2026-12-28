@@ -14,10 +14,12 @@ publish = false
 osmia-core = { path = "crates/osmia-core" }
 osmia-net = { path = "crates/osmia-net" }
 osmia-innertube = { path = "crates/osmia-innertube" }
+osmia-testkit = { path = "crates/osmia-testkit" }
 
 bytes = "1"
 clap = { version = "4.6.10", features = ["derive"] }
 getrandom = "0.4.4"
+insta = { version = "1.49.0", features = ["yaml"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "gzip", "brotli", "system-proxy"] }
 rquickjs = "0.15.0"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -26,7 +28,7 @@ sha1 = "0.11.0"
 tao = "0.38.0"
 thiserror = "2.0.27"
 tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "sync", "time"] }
-url = "2.5.9"
+url = { version = "2.5.9", features = ["serde"] }
 webview2-com = "0.39.1"
 windows = { version = "0.62.2", default-features = false }
 windows-core = "0.62.2"

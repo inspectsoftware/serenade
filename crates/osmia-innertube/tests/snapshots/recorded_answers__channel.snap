@@ -1,0 +1,19 @@
+---
+source: crates/osmia-innertube/tests/recorded_answers.rs
+expression: outlined(&name)
+---
+title: NoCopyrightSounds
+description: Soundtracking the Internet.
+
+An independent record label providing free music for your videos and streams. No fees, no s
+cover: yes
+# Videos [UC_aEa8K-EOJ3D6gOs7HcyNg +params]
+  Video cvvkYDU0BmU "NCS" by Copyright Free Music, YouTube Audio Library, Royalty Free Music & MiTa (104K views)
+  Video eGpLCxARkTU "NCS" by Copyright Free Music, YouTube Audio Library, Royalty Free Music & MiTa (89K views)
+  Video 5Wxd3wZ2kaw "NCS" by Copyright Free Music, YouTube Audio Library, Royalty Free Music & MiTa (105K views)
+  Video KX-28m2DXYM "NCS" by Copyright Free Music, YouTube Audio Library, Royalty Free Music & MiTa (111K views)
+# Playlists [UC_aEa8K-EOJ3D6gOs7HcyNg +params]
+  Playlist "NCS: The Best of 2026 🔊" [VLPLRBp0Fe2Gpgm-5QMbgC4UqRQ4vLx8I2UB] (Playlist • NoCopyrightSounds • 1.5M views) plays PLRBp0Fe2Gpgm-5QMbgC4UqRQ4vLx8I2UB
+  Playlist "NCS: Speed Garage 🟡" [VLPLRBp0Fe2Gpgl-3StchkvcT8ZQ1-jmoEbj] (Playlist • NoCopyrightSounds • 93K views) plays PLRBp0Fe2Gpgl-3StchkvcT8ZQ1-jmoEbj
+  Playlist "NCS: Melodic Dubstep 🥶" [VLPLRBp0Fe2GpgmQSEKUI803X73eoRqkMM0C] (Playlist • NoCopyrightSounds • 143K views) plays PLRBp0Fe2GpgmQSEKUI803X73eoRqkMM0C
+  Playlist "NCS - Melodic House" [VLPLRBp0Fe2GpglZh2GLYHUW0Td2T7YmhJx2] (Playlist • NoCopyrightSounds • 27K views) plays PLRBp0Fe2GpglZh2GLYHUW0Td2T7YmhJx2

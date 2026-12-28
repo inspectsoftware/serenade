@@ -25,6 +25,8 @@ cargo xtask check
 
 `cargo xtask check` runs formatting, lints, tests and the licence check.
 
+`cargo xtask probe browse` opens every kind of page on the real YouTube Music and loads one song, without an account. `cargo xtask fixtures` records the answers for the tests again.
+
 `cargo xtask probe solver` asks the real YouTube whether its player script still works with Osmia. The other questions of `probe` open a sign-in window. Use a test account for them, never your main one.
 
 ## Licence

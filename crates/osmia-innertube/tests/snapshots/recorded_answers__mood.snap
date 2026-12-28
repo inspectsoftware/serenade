@@ -1,0 +1,55 @@
+---
+source: crates/osmia-innertube/tests/recorded_answers.rs
+expression: outlined(&name)
+---
+title: Chill
+# Coffee shop blends [FEmusic_moods_and_genres_category +params]
+  Playlist "Coffee Shop Blend" [VLRDCLAK5uy_nBE4bLuBHUXWZrF59ZrkPEToKt8M_I3Vc] (Playlist • YouTube Music) plays RDCLAK5uy_nBE4bLuBHUXWZrF59ZrkPEToKt8M_I3Vc
+  Playlist "Cafecito & Chill" [VLRDCLAK5uy_l80pbx0UAQ7EWipFs57eQnUIB9KbaDEow] (Playlist • YouTube Music) plays RDCLAK5uy_l80pbx0UAQ7EWipFs57eQnUIB9KbaDEow
+  Playlist "Uncut Bollywood" [VLRDCLAK5uy_krbBs7P2iEb30IODyVbiOXWyhZtAIX9Uk] (Playlist • YouTube Music) plays RDCLAK5uy_krbBs7P2iEb30IODyVbiOXWyhZtAIX9Uk
+  Playlist "Incense & Tea" [VLRDCLAK5uy_k57D_uJ__EztQMQLVzPjIOHbRGykWFoQo] (Playlist • YouTube Music) plays RDCLAK5uy_k57D_uJ__EztQMQLVzPjIOHbRGykWFoQo
+# Unwind + explore [FEmusic_moods_and_genres_category +params]
+  Playlist "Pop Gold" [VLRDCLAK5uy_nHSqCJjDrW9HBhCNdF6tWPdnOMngOv0wA] (Playlist • YouTube Music) plays RDCLAK5uy_nHSqCJjDrW9HBhCNdF6tWPdnOMngOv0wA
+  Playlist "Soft Rock Ballads" [VLRDCLAK5uy_nyKVppE-RpLkeCcwLct4rvN9e8AAsS_qw] (Playlist • YouTube Music) plays RDCLAK5uy_nyKVppE-RpLkeCcwLct4rvN9e8AAsS_qw
+  Playlist "The Smoothest of Smooth Jazz" [VLRDCLAK5uy_nm4NA8cldZNPqj1D0ayZxfySeY89qedRs] (Playlist • YouTube Music) plays RDCLAK5uy_nm4NA8cldZNPqj1D0ayZxfySeY89qedRs
+  Playlist "Cozy Jazz" [VLRDCLAK5uy_neriXH6JbZPr7Pf4LOi5bGQP-_lWRZXs4] (Playlist • YouTube Music) plays RDCLAK5uy_neriXH6JbZPr7Pf4LOi5bGQP-_lWRZXs4
+# Mindfulness & meditation [FEmusic_moods_and_genres_category +params]
+  Playlist "Zen Meditation" [VLRDCLAK5uy_m7I7OhxMQp4dAK2AKvrEoiNmrIDnAX5Z8] (Playlist • YouTube Music) plays RDCLAK5uy_m7I7OhxMQp4dAK2AKvrEoiNmrIDnAX5Z8
+  Playlist "Tranquil Spa Day" [VLRDCLAK5uy_kjbesFvpAjQl3z_xUxMArIfRpubFn791o] (Playlist • YouTube Music) plays RDCLAK5uy_kjbesFvpAjQl3z_xUxMArIfRpubFn791o
+  Playlist "Peace" [VLRDCLAK5uy_mwJztsnautpobBg-95AVJ_xd5Gnb5DV-w] (Playlist • YouTube Music) plays RDCLAK5uy_mwJztsnautpobBg-95AVJ_xd5Gnb5DV-w
+  Playlist "Classical Meditation" [VLRDCLAK5uy_ldLj_raotpFCQGWiQ7L-Ag5GTbGOyjgRY] (Playlist • YouTube Music) plays RDCLAK5uy_ldLj_raotpFCQGWiQ7L-Ag5GTbGOyjgRY
+# Chilled [FEmusic_moods_and_genres_category +params]
+  Playlist "Super Chill" [VLRDCLAK5uy_mYa86YJNGqE4Jl5jG7DZP9NKdflw0hQL0] (Playlist • YouTube Music) plays RDCLAK5uy_mYa86YJNGqE4Jl5jG7DZP9NKdflw0hQL0
+  Playlist "Soft Touch" [VLRDCLAK5uy_kb4ZGlRsXD8VU8qaJPnj3ip89BydG6UBk] (Playlist • YouTube Music) plays RDCLAK5uy_kb4ZGlRsXD8VU8qaJPnj3ip89BydG6UBk
+  Playlist "Reggae Relaxation" [VLRDCLAK5uy_lTN8j40AYIG_Mc9P2t7DECfqGn0A1uQo4] (Playlist • YouTube Music) plays RDCLAK5uy_lTN8j40AYIG_Mc9P2t7DECfqGn0A1uQo4
+  Playlist "Incense & Tea" [VLRDCLAK5uy_k57D_uJ__EztQMQLVzPjIOHbRGykWFoQo] (Playlist • YouTube Music) plays RDCLAK5uy_k57D_uJ__EztQMQLVzPjIOHbRGykWFoQo
+# Yoga [FEmusic_moods_and_genres_category +params]
+  Playlist "Lofi Flow State" [VLRDCLAK5uy_nZJzoZEBYRptA2XXskbxGTvKkevapT_F4] (Playlist • YouTube Music) plays RDCLAK5uy_nZJzoZEBYRptA2XXskbxGTvKkevapT_F4
+  Playlist "Classical Meditation" [VLRDCLAK5uy_ldLj_raotpFCQGWiQ7L-Ag5GTbGOyjgRY] (Playlist • YouTube Music) plays RDCLAK5uy_ldLj_raotpFCQGWiQ7L-Ag5GTbGOyjgRY
+  Playlist "Tranquil Spa Day" [VLRDCLAK5uy_kjbesFvpAjQl3z_xUxMArIfRpubFn791o] (Playlist • YouTube Music) plays RDCLAK5uy_kjbesFvpAjQl3z_xUxMArIfRpubFn791o
+  Playlist "Peace" [VLRDCLAK5uy_mwJztsnautpobBg-95AVJ_xd5Gnb5DV-w] (Playlist • YouTube Music) plays RDCLAK5uy_mwJztsnautpobBg-95AVJ_xd5Gnb5DV-w
+# Peaceful bedtime [FEmusic_moods_and_genres_category +params]
+  Playlist "Classical for Sleeping" [VLRDCLAK5uy_k83Q0BJ_yGLX2nTNKxOXb3BP3Pb7uMIN0] (Playlist • YouTube Music) plays RDCLAK5uy_k83Q0BJ_yGLX2nTNKxOXb3BP3Pb7uMIN0
+  Playlist "Relaxing Evening" [VLRDCLAK5uy_mSaYvcoVvag_GrAc593WX3MoxTLvUXYT8] (Playlist • YouTube Music) plays RDCLAK5uy_mSaYvcoVvag_GrAc593WX3MoxTLvUXYT8
+  Playlist "Fall Asleep" [VLRDCLAK5uy_k2csipDOuQwX6-GGZd4ys5MM5bueEqkrE] (Playlist • YouTube Music) plays RDCLAK5uy_k2csipDOuQwX6-GGZd4ys5MM5bueEqkrE
+  Playlist "Acoustic Indie & Alternative" [VLRDCLAK5uy_kTgC4HnOI3u2_HgrS_x6D9n3gyImsgnh0] (Playlist • YouTube Music) plays RDCLAK5uy_kTgC4HnOI3u2_HgrS_x6D9n3gyImsgnh0
+# Laidback + acoustic [FEmusic_moods_and_genres_category +params]
+  Playlist "Classic Easy Rock" [VLRDCLAK5uy_nNGk2yOsNF2AWjk3FbtO8FjvQhT1FUi_c] (Playlist • YouTube Music) plays RDCLAK5uy_nNGk2yOsNF2AWjk3FbtO8FjvQhT1FUi_c
+  Playlist "Acoustic Covers of Love Songs" [VLRDCLAK5uy_km8j1Msn0n8FTLRIw0krI9k2sf-t1Z4hg] (Playlist • YouTube Music) plays RDCLAK5uy_km8j1Msn0n8FTLRIw0krI9k2sf-t1Z4hg
+  Playlist "All-Time Easy Acoustics" [VLRDCLAK5uy_kluqSMlnog1GDp3fK-kzf787f9DMW8LB0] (Playlist • YouTube Music) plays RDCLAK5uy_kluqSMlnog1GDp3fK-kzf787f9DMW8LB0
+  Playlist "Mellow Turkish Indie" [VLRDCLAK5uy_l2Y9mrA559EY5tfe8kK8YxdUVR0rADYBI] (Playlist • YouTube Music) plays RDCLAK5uy_l2Y9mrA559EY5tfe8kK8YxdUVR0rADYBI
+# Deep grooves [FEmusic_moods_and_genres_category +params]
+  Playlist "Lofi Loft" [VLRDCLAK5uy_kb7EBi6y3GrtJri4_ZH56Ms786DFEimbM] (Playlist • YouTube Music) plays RDCLAK5uy_kb7EBi6y3GrtJri4_ZH56Ms786DFEimbM
+  Playlist "Groovy Beats" [VLRDCLAK5uy_lUrzaYWnJvQv7UqkwbYLo9K_Qbui6WDgo] (Playlist • YouTube Music) plays RDCLAK5uy_lUrzaYWnJvQv7UqkwbYLo9K_Qbui6WDgo
+  Playlist "Easy Modern Soul" [VLRDCLAK5uy_kqQ1zj3L4fZK6ye75srlXMLYXdh2jMFPQ] (Playlist • YouTube Music) plays RDCLAK5uy_kqQ1zj3L4fZK6ye75srlXMLYXdh2jMFPQ
+  Playlist "deep chill" [VLRDCLAK5uy_mPolD_J22gS1SKxufARWcTZd1UrAH_0ZI] (Playlist • YouTube Music) plays RDCLAK5uy_mPolD_J22gS1SKxufARWcTZd1UrAH_0ZI
+# Time to relax [FEmusic_moods_and_genres_category +params]
+  Playlist "Only Good Vibes" [VLRDCLAK5uy_mmzeMITQHivxRrzZfi_olM9bnAD-nZF_8] (Playlist • YouTube Music) plays RDCLAK5uy_mmzeMITQHivxRrzZfi_olM9bnAD-nZF_8
+  Playlist "Mellow Cello" [VLRDCLAK5uy_li40oRtkZfR06nf8rRzgRMraDx764TEN0] (Playlist • YouTube Music) plays RDCLAK5uy_li40oRtkZfR06nf8rRzgRMraDx764TEN0
+  Playlist "Classical Solo Piano" [VLRDCLAK5uy_kmK1aMjb7sJ6eWV95Co02JwJJmdi0z05M] (Playlist • YouTube Music) plays RDCLAK5uy_kmK1aMjb7sJ6eWV95Co02JwJJmdi0z05M
+  Playlist "Classical for Reading" [VLRDCLAK5uy_kVXmNQjiBEKjCGifBWc3eTMg8Fwjc6K8M] (Playlist • YouTube Music) plays RDCLAK5uy_kVXmNQjiBEKjCGifBWc3eTMg8Fwjc6K8M
+# Chill pop [FEmusic_moods_and_genres_category +params]
+  Playlist "Unwind" [VLRDCLAK5uy_np_soSTj6w3-N7Dh_xmdDpQINJ8LsVpa8] (Playlist • YouTube Music) plays RDCLAK5uy_np_soSTj6w3-N7Dh_xmdDpQINJ8LsVpa8
+  Playlist "Feel" [VLRDCLAK5uy_mFO2tSOkp3Ti5zWQoaPsXJ-rhcKZ6iv30] (Playlist • YouTube Music) plays RDCLAK5uy_mFO2tSOkp3Ti5zWQoaPsXJ-rhcKZ6iv30
+  Playlist "Wallow" [VLRDCLAK5uy_lcM4s2QvgekvNoHcX6dmb0pCl2aMgFxdc] (Playlist • YouTube Music) plays RDCLAK5uy_lcM4s2QvgekvNoHcX6dmb0pCl2aMgFxdc
+  Playlist "Low Key" [VLRDCLAK5uy_kKEOZ3x5ED4hNxb8lHXhOp5cHFW_CbwMk] (Playlist • YouTube Music) plays RDCLAK5uy_kKEOZ3x5ED4hNxb8lHXhOp5cHFW_CbwMk

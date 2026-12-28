@@ -1,0 +1,9 @@
+---
+source: crates/osmia-innertube/tests/recorded_answers.rs
+expression: outlined(&name)
+---
+> Video q2pU2TfedpI "Eeeaaaooo" by ShadowStep [UC3KWY0c_vw-cz7BhVbBF-SA] 150s (2.1M views • 48K likes)
+  Video qi6JdELgrxA "Radio Ladio" by Metronomy [UCWE-9CO32bK6OI2NLKUWSRw] 221s (5.3M views • 20K likes)
+  Video dKJfJMMsqX4 "Face to Face" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA] 239s (27M views • 205K likes)
+  Video 9PRCLHEul1w "Efféminé" by Philippe Katerine [UCnaIWzJ_j-4ip-qDWSXT4kQ] 192s (551K views • 2.8K likes)
+next: yes

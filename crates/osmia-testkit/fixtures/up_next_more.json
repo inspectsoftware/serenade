@@ -1,0 +1,434 @@
+{
+  "contents": {
+    "singleColumnMusicWatchNextResultsRenderer": {
+      "tabbedRenderer": {
+        "watchNextTabbedResultsRenderer": {
+          "tabs": [
+            {
+              "tabRenderer": {
+                "content": {
+                  "musicQueueRenderer": {
+                    "hack": true
+                  }
+                },
+                "title": "Up next"
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "continuationContents": {
+    "playlistPanelContinuation": {
+      "contents": [
+        {
+          "playlistPanelVideoRenderer": {
+            "canReorder": true,
+            "lengthText": {
+              "runs": [
+                {
+                  "text": "2:30"
+                }
+              ]
+            },
+            "longBylineText": {
+              "runs": [
+                {
+                  "navigationEndpoint": {
+                    "browseEndpoint": {
+                      "browseEndpointContextSupportedConfigs": {
+                        "browseEndpointContextMusicConfig": {
+                          "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                        }
+                      },
+                      "browseId": "UC3KWY0c_vw-cz7BhVbBF-SA"
+                    }
+                  },
+                  "text": "ShadowStep"
+                },
+                {
+                  "text": " • "
+                },
+                {
+                  "text": "2.1M views"
+                },
+                {
+                  "text": " • "
+                },
+                {
+                  "text": "48K likes"
+                }
+              ]
+            },
+            "navigationEndpoint": {
+              "watchEndpoint": {
+                "index": 50,
+                "params": "OAHyAQIIAQ%3D%3D",
+                "playlistId": "RDAMVMgAjR4_CbPpQ",
+                "videoId": "q2pU2TfedpI",
+                "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                    "hasPersistentPlaylistPanel": true,
+                    "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                  }
+                }
+              }
+            },
+            "queueNavigationEndpoint": {
+              "queueAddEndpoint": {
+                "params": "Q0FJJTNE",
+                "queueInsertPosition": "INSERT_AT_END",
+                "queueTarget": {
+                  "videoId": "q2pU2TfedpI"
+                }
+              }
+            },
+            "selected": false,
+            "shortBylineText": {
+              "runs": [
+                {
+                  "text": "ShadowStep"
+                }
+              ]
+            },
+            "thumbnail": {
+              "thumbnails": [
+                {
+                  "height": 225,
+                  "url": "https://i.ytimg.com/vi/q2pU2TfedpI/hqdefault.jpg",
+                  "width": 400
+                },
+                {
+                  "height": 450,
+                  "url": "https://i.ytimg.com/vi/q2pU2TfedpI/hq720.jpg",
+                  "width": 800
+                },
+                {
+                  "height": 479,
+                  "url": "https://i.ytimg.com/vi/q2pU2TfedpI/hq720.jpg",
+                  "width": 853
+                }
+              ]
+            },
+            "title": {
+              "runs": [
+                {
+                  "text": "Eeeaaaooo"
+                }
+              ]
+            },
+            "videoId": "q2pU2TfedpI"
+          }
+        },
+        {
+          "playlistPanelVideoRenderer": {
+            "canReorder": true,
+            "lengthText": {
+              "runs": [
+                {
+                  "text": "3:41"
+                }
+              ]
+            },
+            "longBylineText": {
+              "runs": [
+                {
+                  "navigationEndpoint": {
+                    "browseEndpoint": {
+                      "browseEndpointContextSupportedConfigs": {
+                        "browseEndpointContextMusicConfig": {
+                          "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                        }
+                      },
+                      "browseId": "UCWE-9CO32bK6OI2NLKUWSRw"
+                    }
+                  },
+                  "text": "Metronomy"
+                },
+                {
+                  "text": " • "
+                },
+                {
+                  "text": "5.3M views"
+                },
+                {
+                  "text": " • "
+                },
+                {
+                  "text": "20K likes"
+                }
+              ]
+            },
+            "navigationEndpoint": {
+              "watchEndpoint": {
+                "index": 51,
+                "params": "OAHyAQIIAQ%3D%3D",
+                "playlistId": "RDAMVMgAjR4_CbPpQ",
+                "videoId": "qi6JdELgrxA",
+                "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                    "hasPersistentPlaylistPanel": true,
+                    "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                  }
+                }
+              }
+            },
+            "queueNavigationEndpoint": {
+              "queueAddEndpoint": {
+                "params": "Q0FJJTNE",
+                "queueInsertPosition": "INSERT_AT_END",
+                "queueTarget": {
+                  "videoId": "qi6JdELgrxA"
+                }
+              }
+            },
+            "selected": false,
+            "shortBylineText": {
+              "runs": [
+                {
+                  "text": "Metronomy"
+                }
+              ]
+            },
+            "thumbnail": {
+              "thumbnails": [
+                {
+                  "height": 225,
+                  "url": "https://i.ytimg.com/vi/qi6JdELgrxA/hqdefault.jpg",
+                  "width": 400
+                },
+                {
+                  "height": 450,
+                  "url": "https://i.ytimg.com/vi/qi6JdELgrxA/hq720.jpg",
+                  "width": 800
+                },
+                {
+                  "height": 479,
+                  "url": "https://i.ytimg.com/vi/qi6JdELgrxA/hq720.jpg",
+                  "width": 853
+                }
+              ]
+            },
+            "title": {
+              "runs": [
+                {
+                  "text": "Radio Ladio"
+                }
+              ]
+            },
+            "videoId": "qi6JdELgrxA"
+          }
+        },
+        {
+          "playlistPanelVideoRenderer": {
+            "canReorder": true,
+            "lengthText": {
+              "runs": [
+                {
+                  "text": "3:59"
+                }
+              ]
+            },
+            "longBylineText": {
+              "runs": [
+                {
+                  "navigationEndpoint": {
+                    "browseEndpoint": {
+                      "browseEndpointContextSupportedConfigs": {
+                        "browseEndpointContextMusicConfig": {
+                          "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                        }
+                      },
+                      "browseId": "UCRr1xG_2WIDs18a6cIiCxeA"
+                    }
+                  },
+                  "text": "Daft Punk"
+                },
+                {
+                  "text": " • "
+                },
+                {
+                  "text": "27M views"
+                },
+                {
+                  "text": " • "
+                },
+                {
+                  "text": "205K likes"
+                }
+              ]
+            },
+            "navigationEndpoint": {
+              "watchEndpoint": {
+                "index": 52,
+                "params": "OAHyAQIIAQ%3D%3D",
+                "playlistId": "RDAMVMgAjR4_CbPpQ",
+                "videoId": "dKJfJMMsqX4",
+                "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                    "hasPersistentPlaylistPanel": true,
+                    "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                  }
+                }
+              }
+            },
+            "queueNavigationEndpoint": {
+              "queueAddEndpoint": {
+                "params": "Q0FJJTNE",
+                "queueInsertPosition": "INSERT_AT_END",
+                "queueTarget": {
+                  "videoId": "dKJfJMMsqX4"
+                }
+              }
+            },
+            "selected": false,
+            "shortBylineText": {
+              "runs": [
+                {
+                  "text": "Daft Punk"
+                }
+              ]
+            },
+            "thumbnail": {
+              "thumbnails": [
+                {
+                  "height": 225,
+                  "url": "https://i.ytimg.com/vi/dKJfJMMsqX4/hqdefault.jpg",
+                  "width": 400
+                },
+                {
+                  "height": 450,
+                  "url": "https://i.ytimg.com/vi/dKJfJMMsqX4/hq720.jpg",
+                  "width": 800
+                },
+                {
+                  "height": 479,
+                  "url": "https://i.ytimg.com/vi/dKJfJMMsqX4/hq720.jpg",
+                  "width": 853
+                }
+              ]
+            },
+            "title": {
+              "runs": [
+                {
+                  "text": "Face to Face"
+                }
+              ]
+            },
+            "videoId": "dKJfJMMsqX4"
+          }
+        },
+        {
+          "playlistPanelVideoRenderer": {
+            "canReorder": true,
+            "lengthText": {
+              "runs": [
+                {
+                  "text": "3:12"
+                }
+              ]
+            },
+            "longBylineText": {
+              "runs": [
+                {
+                  "navigationEndpoint": {
+                    "browseEndpoint": {
+                      "browseEndpointContextSupportedConfigs": {
+                        "browseEndpointContextMusicConfig": {
+                          "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                        }
+                      },
+                      "browseId": "UCnaIWzJ_j-4ip-qDWSXT4kQ"
+                    }
+                  },
+                  "text": "Philippe Katerine"
+                },
+                {
+                  "text": " • "
+                },
+                {
+                  "text": "551K views"
+                },
+                {
+                  "text": " • "
+                },
+                {
+                  "text": "2.8K likes"
+                }
+              ]
+            },
+            "navigationEndpoint": {
+              "watchEndpoint": {
+                "index": 53,
+                "params": "OAHyAQIIAQ%3D%3D",
+                "playlistId": "RDAMVMgAjR4_CbPpQ",
+                "videoId": "9PRCLHEul1w",
+                "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                    "hasPersistentPlaylistPanel": true,
+                    "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                  }
+                }
+              }
+            },
+            "queueNavigationEndpoint": {
+              "queueAddEndpoint": {
+                "params": "Q0FJJTNE",
+                "queueInsertPosition": "INSERT_AT_END",
+                "queueTarget": {
+                  "videoId": "9PRCLHEul1w"
+                }
+              }
+            },
+            "selected": false,
+            "shortBylineText": {
+              "runs": [
+                {
+                  "text": "Philippe Katerine"
+                }
+              ]
+            },
+            "thumbnail": {
+              "thumbnails": [
+                {
+                  "height": 225,
+                  "url": "https://i.ytimg.com/vi/9PRCLHEul1w/hqdefault.jpg",
+                  "width": 400
+                },
+                {
+                  "height": 450,
+                  "url": "https://i.ytimg.com/vi/9PRCLHEul1w/hq720.jpg",
+                  "width": 800
+                },
+                {
+                  "height": 479,
+                  "url": "https://i.ytimg.com/vi/9PRCLHEul1w/hq720.jpg",
+                  "width": 853
+                }
+              ]
+            },
+            "title": {
+              "runs": [
+                {
+                  "text": "Efféminé"
+                }
+              ]
+            },
+            "videoId": "9PRCLHEul1w"
+          }
+        }
+      ],
+      "continuations": [
+        {
+          "nextRadioContinuationData": {
+            "continuation": "continuation"
+          }
+        }
+      ],
+      "isInfinite": true,
+      "numItemsToShow": 25,
+      "playlistId": "RDAMVMgAjR4_CbPpQ"
+    }
+  }
+}

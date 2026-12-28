@@ -1,0 +1,1052 @@
+{
+  "contents": {
+    "singleColumnBrowseResultsRenderer": {
+      "tabs": [
+        {
+          "tabRenderer": {
+            "content": {
+              "sectionListRenderer": {
+                "contents": [
+                  {
+                    "musicShelfRenderer": {
+                      "shelfDivider": {
+                        "musicShelfDividerRenderer": {
+                          "hidden": true
+                        }
+                      },
+                      "subheaders": [
+                        {
+                          "musicSideAlignedItemRenderer": {
+                            "startItems": [
+                              {
+                                "musicSortFilterButtonRenderer": {
+                                  "icon": {
+                                    "iconType": "CHEVRON_DOWN"
+                                  },
+                                  "title": {
+                                    "runs": [
+                                      {
+                                        "text": "Global"
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "musicCarouselShelfRenderer": {
+                      "contents": [
+                        {
+                          "musicTwoRowItemRenderer": {
+                            "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseEndpointContextSupportedConfigs": {
+                                  "browseEndpointContextMusicConfig": {
+                                    "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+                                  }
+                                },
+                                "browseId": "VLPL4fGSI1pDJn6t3TXLGiiJdD-sZbrG3tG0"
+                              }
+                            },
+                            "subtitle": {
+                              "runs": [
+                                {
+                                  "text": "Chart"
+                                },
+                                {
+                                  "text": " • "
+                                },
+                                {
+                                  "navigationEndpoint": {
+                                    "browseEndpoint": {
+                                      "browseEndpointContextSupportedConfigs": {
+                                        "browseEndpointContextMusicConfig": {
+                                          "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+                                        }
+                                      },
+                                      "browseId": "FEmusic_charts"
+                                    }
+                                  },
+                                  "text": "YouTube Charts"
+                                }
+                              ]
+                            },
+                            "thumbnailOverlay": {
+                              "musicItemThumbnailOverlayRenderer": {
+                                "content": {
+                                  "musicPlayButtonRenderer": {
+                                    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_MEDIUM",
+                                    "playNavigationEndpoint": {
+                                      "watchPlaylistEndpoint": {
+                                        "params": "wAEB",
+                                        "playlistId": "PL4fGSI1pDJn6t3TXLGiiJdD-sZbrG3tG0"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "thumbnailRenderer": {
+                              "musicThumbnailRenderer": {
+                                "thumbnail": {
+                                  "thumbnails": [
+                                    {
+                                      "height": 192,
+                                      "url": "https://yt3.googleusercontent.com/iZNavzdFffJFgolXHgBf1Y22FHFbgrtECHSYxo31wuBe5lJNnvyiTCc3eHKzSPrH_jmLHSADKA=s192",
+                                      "width": 192
+                                    },
+                                    {
+                                      "height": 576,
+                                      "url": "https://yt3.googleusercontent.com/iZNavzdFffJFgolXHgBf1Y22FHFbgrtECHSYxo31wuBe5lJNnvyiTCc3eHKzSPrH_jmLHSADKA=s576",
+                                      "width": 576
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            "title": {
+                              "runs": [
+                                {
+                                  "navigationEndpoint": {
+                                    "browseEndpoint": {
+                                      "browseEndpointContextSupportedConfigs": {
+                                        "browseEndpointContextMusicConfig": {
+                                          "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+                                        }
+                                      },
+                                      "browseId": "VLPL4fGSI1pDJn6t3TXLGiiJdD-sZbrG3tG0"
+                                    }
+                                  },
+                                  "text": "Daily Top Music Videos - Global"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "musicTwoRowItemRenderer": {
+                            "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseEndpointContextSupportedConfigs": {
+                                  "browseEndpointContextMusicConfig": {
+                                    "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+                                  }
+                                },
+                                "browseId": "VLPL4fGSI1pDJn5kI81J1fYWK5eZRl1zJ5kM"
+                              }
+                            },
+                            "subtitle": {
+                              "runs": [
+                                {
+                                  "text": "Chart"
+                                },
+                                {
+                                  "text": " • "
+                                },
+                                {
+                                  "navigationEndpoint": {
+                                    "browseEndpoint": {
+                                      "browseEndpointContextSupportedConfigs": {
+                                        "browseEndpointContextMusicConfig": {
+                                          "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+                                        }
+                                      },
+                                      "browseId": "FEmusic_charts"
+                                    }
+                                  },
+                                  "text": "YouTube Charts"
+                                }
+                              ]
+                            },
+                            "thumbnailOverlay": {
+                              "musicItemThumbnailOverlayRenderer": {
+                                "content": {
+                                  "musicPlayButtonRenderer": {
+                                    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_MEDIUM",
+                                    "playNavigationEndpoint": {
+                                      "watchPlaylistEndpoint": {
+                                        "params": "wAEB",
+                                        "playlistId": "PL4fGSI1pDJn5kI81J1fYWK5eZRl1zJ5kM"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "thumbnailRenderer": {
+                              "musicThumbnailRenderer": {
+                                "thumbnail": {
+                                  "thumbnails": [
+                                    {
+                                      "height": 192,
+                                      "url": "https://yt3.googleusercontent.com/1I8JIP55kMVHjNkUeQ_sk8-wa01Tdu3jNj3VbYnu5Rv5aNWUJQhpDBE2TGFQwDFuJEUuxKnE1Pgb=s192",
+                                      "width": 192
+                                    },
+                                    {
+                                      "height": 576,
+                                      "url": "https://yt3.googleusercontent.com/1I8JIP55kMVHjNkUeQ_sk8-wa01Tdu3jNj3VbYnu5Rv5aNWUJQhpDBE2TGFQwDFuJEUuxKnE1Pgb=s576",
+                                      "width": 576
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            "title": {
+                              "runs": [
+                                {
+                                  "navigationEndpoint": {
+                                    "browseEndpoint": {
+                                      "browseEndpointContextSupportedConfigs": {
+                                        "browseEndpointContextMusicConfig": {
+                                          "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+                                        }
+                                      },
+                                      "browseId": "VLPL4fGSI1pDJn5kI81J1fYWK5eZRl1zJ5kM"
+                                    }
+                                  },
+                                  "text": "Top 100 Music Videos Global"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ],
+                      "header": {
+                        "musicCarouselShelfBasicHeaderRenderer": {
+                          "headerStyle": "MUSIC_CAROUSEL_SHELF_BASIC_HEADER_STYLE_DISPLAY_TWO",
+                          "title": {
+                            "runs": [
+                              {
+                                "text": "Video charts"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "itemSize": "COLLECTION_STYLE_ITEM_SIZE_MEDIUM"
+                    }
+                  },
+                  {
+                    "musicCarouselShelfRenderer": {
+                      "contents": [
+                        {
+                          "musicResponsiveListItemRenderer": {
+                            "customIndexColumn": {
+                              "musicCustomIndexColumnRenderer": {
+                                "icon": {
+                                  "iconType": "ARROW_CHART_NEUTRAL"
+                                },
+                                "iconColorStyle": "CUSTOM_INDEX_COLUMN_ICON_COLOR_STYLE_GREY",
+                                "text": {
+                                  "runs": [
+                                    {
+                                      "text": "1"
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            "flexColumns": [
+                              {
+                                "musicResponsiveListItemFlexColumnRenderer": {
+                                  "text": {
+                                    "runs": [
+                                      {
+                                        "text": "Alka Yagnik"
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "musicResponsiveListItemFlexColumnRenderer": {
+                                  "text": {
+                                    "runs": [
+                                      {
+                                        "text": "2.38M subscribers"
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            ],
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseEndpointContextSupportedConfigs": {
+                                  "browseEndpointContextMusicConfig": {
+                                    "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                  }
+                                },
+                                "browseId": "UCptBkLZ6XRxoyn8SkUMc_Iw"
+                              }
+                            },
+                            "thumbnail": {
+                              "musicThumbnailRenderer": {
+                                "thumbnail": {
+                                  "thumbnails": [
+                                    {
+                                      "height": 60,
+                                      "url": "https://lh3.googleusercontent.com/_wPXKRCH5rAX8AK1kJZ1bNhSpNyyEgBRNmREdPmLbvTy3sX_ldiKMRYFc5uChygV_KRx_SDrH1KgUifk=w60-h60-p-l90-rj",
+                                      "width": 60
+                                    },
+                                    {
+                                      "height": 120,
+                                      "url": "https://lh3.googleusercontent.com/_wPXKRCH5rAX8AK1kJZ1bNhSpNyyEgBRNmREdPmLbvTy3sX_ldiKMRYFc5uChygV_KRx_SDrH1KgUifk=w120-h120-p-l90-rj",
+                                      "width": 120
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "musicResponsiveListItemRenderer": {
+                            "customIndexColumn": {
+                              "musicCustomIndexColumnRenderer": {
+                                "icon": {
+                                  "iconType": "ARROW_CHART_NEUTRAL"
+                                },
+                                "iconColorStyle": "CUSTOM_INDEX_COLUMN_ICON_COLOR_STYLE_GREY",
+                                "text": {
+                                  "runs": [
+                                    {
+                                      "text": "2"
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            "flexColumns": [
+                              {
+                                "musicResponsiveListItemFlexColumnRenderer": {
+                                  "text": {
+                                    "runs": [
+                                      {
+                                        "text": "Arijit Singh"
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "musicResponsiveListItemFlexColumnRenderer": {
+                                  "text": {
+                                    "runs": [
+                                      {
+                                        "text": "6.67M subscribers"
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            ],
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseEndpointContextSupportedConfigs": {
+                                  "browseEndpointContextMusicConfig": {
+                                    "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                  }
+                                },
+                                "browseId": "UCDxKh1gFWeYsqePvgVzmPoQ"
+                              }
+                            },
+                            "thumbnail": {
+                              "musicThumbnailRenderer": {
+                                "thumbnail": {
+                                  "thumbnails": [
+                                    {
+                                      "height": 60,
+                                      "url": "https://lh3.googleusercontent.com/W_yOqnKSDYyeVOY_AsXhuAtb6rW3vCL3GtJ9DA1GxWOrJfyeSOqzvTv_TkFHijdkVPXWutASBlRFPg=w60-h60-p-l90-rj",
+                                      "width": 60
+                                    },
+                                    {
+                                      "height": 120,
+                                      "url": "https://lh3.googleusercontent.com/W_yOqnKSDYyeVOY_AsXhuAtb6rW3vCL3GtJ9DA1GxWOrJfyeSOqzvTv_TkFHijdkVPXWutASBlRFPg=w120-h120-p-l90-rj",
+                                      "width": 120
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "musicResponsiveListItemRenderer": {
+                            "customIndexColumn": {
+                              "musicCustomIndexColumnRenderer": {
+                                "icon": {
+                                  "iconType": "ARROW_CHART_NEUTRAL"
+                                },
+                                "iconColorStyle": "CUSTOM_INDEX_COLUMN_ICON_COLOR_STYLE_GREY",
+                                "text": {
+                                  "runs": [
+                                    {
+                                      "text": "3"
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            "flexColumns": [
+                              {
+                                "musicResponsiveListItemFlexColumnRenderer": {
+                                  "text": {
+                                    "runs": [
+                                      {
+                                        "text": "Udit Narayan"
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "musicResponsiveListItemFlexColumnRenderer": {
+                                  "text": {
+                                    "runs": [
+                                      {
+                                        "text": "4.02M subscribers"
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            ],
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseEndpointContextSupportedConfigs": {
+                                  "browseEndpointContextMusicConfig": {
+                                    "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                  }
+                                },
+                                "browseId": "UC13ToEQgfmTe8_GW19LYtCg"
+                              }
+                            },
+                            "thumbnail": {
+                              "musicThumbnailRenderer": {
+                                "thumbnail": {
+                                  "thumbnails": [
+                                    {
+                                      "height": 60,
+                                      "url": "https://yt3.googleusercontent.com/coesV4OVEVkua3_wJG-2BVvTc95yHF9sS1W6mOAtl4-vvTjQb250Hy_nVlfvudmEugb7_k05vhY9aJm4=w60-h60-l90-rj",
+                                      "width": 60
+                                    },
+                                    {
+                                      "height": 120,
+                                      "url": "https://yt3.googleusercontent.com/coesV4OVEVkua3_wJG-2BVvTc95yHF9sS1W6mOAtl4-vvTjQb250Hy_nVlfvudmEugb7_k05vhY9aJm4=w120-h120-l90-rj",
+                                      "width": 120
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "musicResponsiveListItemRenderer": {
+                            "customIndexColumn": {
+                              "musicCustomIndexColumnRenderer": {
+                                "icon": {
+                                  "iconType": "ARROW_CHART_NEUTRAL"
+                                },
+                                "iconColorStyle": "CUSTOM_INDEX_COLUMN_ICON_COLOR_STYLE_GREY",
+                                "text": {
+                                  "runs": [
+                                    {
+                                      "text": "4"
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            "flexColumns": [
+                              {
+                                "musicResponsiveListItemFlexColumnRenderer": {
+                                  "text": {
+                                    "runs": [
+                                      {
+                                        "text": "Shreya Ghoshal"
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "musicResponsiveListItemFlexColumnRenderer": {
+                                  "text": {
+                                    "runs": [
+                                      {
+                                        "text": "2.88M subscribers"
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            ],
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseEndpointContextSupportedConfigs": {
+                                  "browseEndpointContextMusicConfig": {
+                                    "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                  }
+                                },
+                                "browseId": "UCrC-7fsdTCYeaRBpwA6j-Eg"
+                              }
+                            },
+                            "thumbnail": {
+                              "musicThumbnailRenderer": {
+                                "thumbnail": {
+                                  "thumbnails": [
+                                    {
+                                      "height": 60,
+                                      "url": "https://yt3.googleusercontent.com/PgINZNe0qVxgMSXKG5vF82bNN4WCC12zgWsz9I7OLs4CLF9Cn0Vxq7Xc1ToupnzXrCv0nKfe3VM=w60-h60-l90-rj",
+                                      "width": 60
+                                    },
+                                    {
+                                      "height": 120,
+                                      "url": "https://yt3.googleusercontent.com/PgINZNe0qVxgMSXKG5vF82bNN4WCC12zgWsz9I7OLs4CLF9Cn0Vxq7Xc1ToupnzXrCv0nKfe3VM=w120-h120-l90-rj",
+                                      "width": 120
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "header": {
+                        "musicCarouselShelfBasicHeaderRenderer": {
+                          "headerStyle": "MUSIC_CAROUSEL_SHELF_BASIC_HEADER_STYLE_DISPLAY_TWO",
+                          "title": {
+                            "runs": [
+                              {
+                                "text": "Top artists"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "itemSize": "COLLECTION_STYLE_ITEM_SIZE_MEDIUM",
+                      "numItemsPerColumn": "4"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "frameworkUpdates": {
+    "entityBatchUpdate": {
+      "mutations": [
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "ZZ"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "AR"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "AU"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "AT"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "BE"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "BO"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "BR"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "CA"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "CL"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "CO"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "CR"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "CZ"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "DK"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "DO"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "EC"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "EG"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "SV"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "EE"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "FI"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "FR"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "DE"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "GT"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "HN"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "HK"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "HU"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "IS"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "IN"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "ID"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "IE"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "IL"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "IT"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "JP"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "KE"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "LU"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "MY"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "MX"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "NL"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "NZ"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "NI"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "NG"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "NO"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "PA"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "PY"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "PE"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "PH"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "PL"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "PT"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "RO"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "RU"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "SA"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "RS"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "SG"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "ZA"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "KR"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "ES"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "SE"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "CH"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "TW"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "TZ"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "TH"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "TR"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "UG"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "UA"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "AE"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "GB"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "US"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "UY"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "VN"
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicFormBooleanChoice": {
+              "opaqueToken": "ZW"
+            }
+          }
+        }
+      ],
+      "timestamp": {
+        "nanos": 219930614,
+        "seconds": "1798473128"
+      }
+    }
+  },
+  "header": {
+    "musicHeaderRenderer": {
+      "title": {
+        "runs": [
+          {
+            "text": "Charts"
+          }
+        ]
+      }
+    }
+  }
+}

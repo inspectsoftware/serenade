@@ -1,0 +1,1522 @@
+{
+  "contents": {
+    "singleColumnBrowseResultsRenderer": {
+      "tabs": [
+        {
+          "tabRenderer": {
+            "endpoint": {
+              "browseEndpoint": {
+                "browseId": "FEmusic_home"
+              }
+            },
+            "icon": {
+              "iconType": "TAB_HOME"
+            },
+            "selected": true,
+            "tabIdentifier": "FEmusic_home",
+            "title": "Home"
+          }
+        }
+      ]
+    }
+  },
+  "continuationContents": {
+    "sectionListContinuation": {
+      "contents": [
+        {
+          "musicCarouselShelfRenderer": {
+            "contents": [
+              {
+                "musicTwoRowItemRenderer": {
+                  "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+                  "navigationEndpoint": {
+                    "browseEndpoint": {
+                      "browseEndpointContextSupportedConfigs": {
+                        "browseEndpointContextMusicConfig": {
+                          "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+                        }
+                      },
+                      "browseId": "VLRDTMAK5uy_lr0LWzGrq6FU9GIxWvFHTRPQD2LHMqlFA",
+                      "params": "ggMEgALSAg%3D%3D"
+                    }
+                  },
+                  "subtitle": {
+                    "runs": [
+                      {
+                        "text": "Remixes Deluxe"
+                      },
+                      {
+                        "text": ", "
+                      },
+                      {
+                        "text": "MelodySpot"
+                      }
+                    ]
+                  },
+                  "thumbnailOverlay": {
+                    "musicItemThumbnailOverlayRenderer": {
+                      "content": {
+                        "musicPlayButtonRenderer": {
+                          "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_MEDIUM",
+                          "playNavigationEndpoint": {
+                            "watchPlaylistEndpoint": {
+                              "params": "wAEB",
+                              "playlistId": "RDTMAK5uy_lr0LWzGrq6FU9GIxWvFHTRPQD2LHMqlFA"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "thumbnailRenderer": {
+                    "musicThumbnailRenderer": {
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 200,
+                            "url": "https://music.youtube.com/image/mixart",
+                            "width": 200
+                          },
+                          {
+                            "height": 600,
+                            "url": "https://music.youtube.com/image/mixart",
+                            "width": 600
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "title": {
+                    "runs": [
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+                              }
+                            },
+                            "browseId": "VLRDTMAK5uy_lr0LWzGrq6FU9GIxWvFHTRPQD2LHMqlFA",
+                            "params": "ggMEgALSAg%3D%3D"
+                          }
+                        },
+                        "text": "New Release Mix"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "musicTwoRowItemRenderer": {
+                  "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+                  "navigationEndpoint": {
+                    "browseEndpoint": {
+                      "browseEndpointContextSupportedConfigs": {
+                        "browseEndpointContextMusicConfig": {
+                          "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                        }
+                      },
+                      "browseId": "MPREb_Ixlnoi0aiBn",
+                      "params": "ggMvGilPTEFLNXV5X25MTkppTlo5cGk4a21qRGlYNWl5M2FtVDl6WGJRRVUtY4AC0gI%3D"
+                    }
+                  },
+                  "subtitle": {
+                    "runs": [
+                      {
+                        "text": "Album"
+                      },
+                      {
+                        "text": " • "
+                      },
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                              }
+                            },
+                            "browseId": "UCcJLC91v0A0iD-CMUWdZkig",
+                            "params": "ggMEgALSAg%3D%3D"
+                          }
+                        },
+                        "text": "Justice"
+                      },
+                      {
+                        "text": " & "
+                      },
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                              }
+                            },
+                            "browseId": "UCJ97ksybdciBBv7xsFSK6HA",
+                            "params": "ggMEgALSAg%3D%3D"
+                          }
+                        },
+                        "text": "Grand Theft Auto VI"
+                      }
+                    ]
+                  },
+                  "thumbnailOverlay": {
+                    "musicItemThumbnailOverlayRenderer": {
+                      "content": {
+                        "musicPlayButtonRenderer": {
+                          "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_MEDIUM",
+                          "playNavigationEndpoint": {
+                            "watchPlaylistEndpoint": {
+                              "playlistId": "OLAK5uy_nLNJiNZ9pi8kmjDiX5iy3amT9zXbQEU-c"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "thumbnailRenderer": {
+                    "musicThumbnailRenderer": {
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 226,
+                            "url": "https://yt3.googleusercontent.com/0MQC7Tk9CeDQOLpsSrsEvu7uXeVODCWZHm_8Bp65qLoDUf6NT44rEU0rGuL-WYM1Mj9oBc4xMz4WUqgOlg=w226-h226-l90-rj",
+                            "width": 226
+                          },
+                          {
+                            "height": 544,
+                            "url": "https://yt3.googleusercontent.com/0MQC7Tk9CeDQOLpsSrsEvu7uXeVODCWZHm_8Bp65qLoDUf6NT44rEU0rGuL-WYM1Mj9oBc4xMz4WUqgOlg=w544-h544-l90-rj",
+                            "width": 544
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "title": {
+                    "runs": [
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                              }
+                            },
+                            "browseId": "MPREb_Ixlnoi0aiBn",
+                            "params": "ggMvGilPTEFLNXV5X25MTkppTlo5cGk4a21qRGlYNWl5M2FtVDl6WGJRRVUtY4AC0gI%3D"
+                          }
+                        },
+                        "text": "Grand Theft Auto VI: Original Score"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "musicTwoRowItemRenderer": {
+                  "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+                  "navigationEndpoint": {
+                    "browseEndpoint": {
+                      "browseEndpointContextSupportedConfigs": {
+                        "browseEndpointContextMusicConfig": {
+                          "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                        }
+                      },
+                      "browseId": "MPREb_WVXTqfH7om1",
+                      "params": "ggMvGilPTEFLNXV5X21tMFprcHNjZEEwX1poelhUNWZSRTNKTHd2VzBhUnFjd4AC0gI%3D"
+                    }
+                  },
+                  "subtitle": {
+                    "runs": [
+                      {
+                        "text": "Album"
+                      },
+                      {
+                        "text": " • "
+                      },
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                              }
+                            },
+                            "browseId": "UCoqBMVEsYVgieo9A33mtfag",
+                            "params": "ggMEgALSAg%3D%3D"
+                          }
+                        },
+                        "text": "CH-SAONY"
+                      }
+                    ]
+                  },
+                  "thumbnailOverlay": {
+                    "musicItemThumbnailOverlayRenderer": {
+                      "content": {
+                        "musicPlayButtonRenderer": {
+                          "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_MEDIUM",
+                          "playNavigationEndpoint": {
+                            "watchPlaylistEndpoint": {
+                              "playlistId": "OLAK5uy_mm0ZkpscdA0_ZhzXT5fRE3JLwvW0aRqcw"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "thumbnailRenderer": {
+                    "musicThumbnailRenderer": {
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 226,
+                            "url": "https://yt3.googleusercontent.com/nm4O0QyuFhAW33xkhF7MS5tHe-D9AtWDz-qJ1BB2FY0zBAaVuHcF0gZsbvfpTo3MNnDj5GWiPOy0RZzzig=w226-h226-l90-rj",
+                            "width": 226
+                          },
+                          {
+                            "height": 544,
+                            "url": "https://yt3.googleusercontent.com/nm4O0QyuFhAW33xkhF7MS5tHe-D9AtWDz-qJ1BB2FY0zBAaVuHcF0gZsbvfpTo3MNnDj5GWiPOy0RZzzig=w544-h544-l90-rj",
+                            "width": 544
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "title": {
+                    "runs": [
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                              }
+                            },
+                            "browseId": "MPREb_WVXTqfH7om1",
+                            "params": "ggMvGilPTEFLNXV5X21tMFprcHNjZEEwX1poelhUNWZSRTNKTHd2VzBhUnFjd4AC0gI%3D"
+                          }
+                        },
+                        "text": "Mega Bass"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "musicTwoRowItemRenderer": {
+                  "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+                  "navigationEndpoint": {
+                    "browseEndpoint": {
+                      "browseEndpointContextSupportedConfigs": {
+                        "browseEndpointContextMusicConfig": {
+                          "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                        }
+                      },
+                      "browseId": "MPREb_xQBJ8esoHp9",
+                      "params": "ggMvGilPTEFLNXV5X25Hcnd3Z0RNNk1LVkJHS2dSeDJCRjByazE5WjhoYW1kWYAC0gI%3D"
+                    }
+                  },
+                  "subtitle": {
+                    "runs": [
+                      {
+                        "text": "Album"
+                      },
+                      {
+                        "text": " • "
+                      },
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                              }
+                            },
+                            "browseId": "UCJ97ksybdciBBv7xsFSK6HA",
+                            "params": "ggMEgALSAg%3D%3D"
+                          }
+                        },
+                        "text": "Grand Theft Auto VI"
+                      }
+                    ]
+                  },
+                  "subtitleBadges": [
+                    {
+                      "musicInlineBadgeRenderer": {
+                        "icon": {
+                          "iconType": "MUSIC_EXPLICIT_BADGE"
+                        }
+                      }
+                    }
+                  ],
+                  "thumbnailOverlay": {
+                    "musicItemThumbnailOverlayRenderer": {
+                      "content": {
+                        "musicPlayButtonRenderer": {
+                          "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_MEDIUM",
+                          "playNavigationEndpoint": {
+                            "watchPlaylistEndpoint": {
+                              "playlistId": "OLAK5uy_nGrwwgDM6MKVBGKgRx2BF0rk19Z8hamdY"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "thumbnailRenderer": {
+                    "musicThumbnailRenderer": {
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 226,
+                            "url": "https://yt3.googleusercontent.com/cF0mJK2L6NobMViqU5VD-CXzIOkjM8TX4KLk9eAJyMKdriMpCfCJei6Kqdkimb4gFX8plN4rIUh19jHAag=w226-h226-l90-rj",
+                            "width": 226
+                          },
+                          {
+                            "height": 544,
+                            "url": "https://yt3.googleusercontent.com/cF0mJK2L6NobMViqU5VD-CXzIOkjM8TX4KLk9eAJyMKdriMpCfCJei6Kqdkimb4gFX8plN4rIUh19jHAag=w544-h544-l90-rj",
+                            "width": 544
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "title": {
+                    "runs": [
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                              }
+                            },
+                            "browseId": "MPREb_xQBJ8esoHp9",
+                            "params": "ggMvGilPTEFLNXV5X25Hcnd3Z0RNNk1LVkJHS2dSeDJCRjByazE5WjhoYW1kWYAC0gI%3D"
+                          }
+                        },
+                        "text": "Grand Theft Auto VI: The Album (Deluxe Edition)"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "header": {
+              "musicCarouselShelfBasicHeaderRenderer": {
+                "headerStyle": "MUSIC_CAROUSEL_SHELF_BASIC_HEADER_STYLE_DEFAULT",
+                "moreContentButton": {
+                  "buttonRenderer": {
+                    "navigationEndpoint": {
+                      "browseEndpoint": {
+                        "browseId": "FEmusic_new_releases_albums",
+                        "params": "ggMEgALSAg%3D%3D"
+                      }
+                    },
+                    "style": "STYLE_TEXT",
+                    "text": {
+                      "runs": [
+                        {
+                          "text": "More"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "title": {
+                  "runs": [
+                    {
+                      "navigationEndpoint": {
+                        "browseEndpoint": {
+                          "browseId": "FEmusic_new_releases_albums",
+                          "params": "ggMEgALSAg%3D%3D"
+                        }
+                      },
+                      "text": "New releases"
+                    }
+                  ]
+                }
+              }
+            },
+            "itemSize": "COLLECTION_STYLE_ITEM_SIZE_MEDIUM",
+            "shelfId": "9b9ce37d-e679-4ca8-b686-b188ca12c4d4"
+          }
+        },
+        {
+          "musicCarouselShelfRenderer": {
+            "contents": [
+              {
+                "musicResponsiveListItemRenderer": {
+                  "flexColumns": [
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "params": "wAEB",
+                                  "playlistId": "RDAMVMq3MkrF5fPew",
+                                  "videoId": "q3MkrF5fPew",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                    }
+                                  }
+                                }
+                              },
+                              "text": "No Scrubs"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                    }
+                                  },
+                                  "browseId": "UCs6cmuHkS7U7Az22s18lQXw"
+                                }
+                              },
+                              "text": "TLC"
+                            },
+                            {
+                              "text": " • "
+                            },
+                            {
+                              "text": "1B plays"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                                    }
+                                  },
+                                  "browseId": "MPREb_5y6f9b4u4ZJ",
+                                  "params": "ggMEgAL5BQ%3D%3D"
+                                }
+                              },
+                              "text": "Fanmail"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "overlay": {
+                    "musicItemThumbnailOverlayRenderer": {
+                      "content": {
+                        "musicPlayButtonRenderer": {
+                          "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+                          "playNavigationEndpoint": {
+                            "watchEndpoint": {
+                              "params": "wAEB",
+                              "playlistId": "RDAMVMq3MkrF5fPew",
+                              "videoId": "q3MkrF5fPew",
+                              "watchEndpointMusicSupportedConfigs": {
+                                "watchEndpointMusicConfig": {
+                                  "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "playlistItemData": {
+                    "videoId": "q3MkrF5fPew"
+                  },
+                  "thumbnail": {
+                    "musicThumbnailRenderer": {
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 60,
+                            "url": "https://yt3.googleusercontent.com/CTK5Zp3J5DoEn-9aNpMmWdwZ-NjbsTB-6H71JVj3XFDPXbi87Mx33DkgVF6nX-EeWydOLUSupVlelvlj=w60-h60-s-l90-rj",
+                            "width": 60
+                          },
+                          {
+                            "height": 120,
+                            "url": "https://yt3.googleusercontent.com/CTK5Zp3J5DoEn-9aNpMmWdwZ-NjbsTB-6H71JVj3XFDPXbi87Mx33DkgVF6nX-EeWydOLUSupVlelvlj=w120-h120-s-l90-rj",
+                            "width": 120
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "musicResponsiveListItemRenderer": {
+                  "flexColumns": [
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "params": "wAEB",
+                                  "playlistId": "RDAMVMItlRNtYGrBQ",
+                                  "videoId": "ItlRNtYGrBQ",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                    }
+                                  }
+                                }
+                              },
+                              "text": "The End Of The World (From “Avengers: Doomsday”)"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                    }
+                                  },
+                                  "browseId": "UCf5GUgSQC4CU8idz_OH8jqQ"
+                                }
+                              },
+                              "text": "SIENNA SPIRO"
+                            },
+                            {
+                              "text": " • "
+                            },
+                            {
+                              "text": "51M plays"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                                    }
+                                  },
+                                  "browseId": "MPREb_anCsPXuiExA",
+                                  "params": "ggMEgAL5BQ%3D%3D"
+                                }
+                              },
+                              "text": "The End Of The World (From “Avengers: Doomsday”)"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "overlay": {
+                    "musicItemThumbnailOverlayRenderer": {
+                      "content": {
+                        "musicPlayButtonRenderer": {
+                          "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+                          "playNavigationEndpoint": {
+                            "watchEndpoint": {
+                              "params": "wAEB",
+                              "playlistId": "RDAMVMItlRNtYGrBQ",
+                              "videoId": "ItlRNtYGrBQ",
+                              "watchEndpointMusicSupportedConfigs": {
+                                "watchEndpointMusicConfig": {
+                                  "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "playlistItemData": {
+                    "videoId": "ItlRNtYGrBQ"
+                  },
+                  "thumbnail": {
+                    "musicThumbnailRenderer": {
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 60,
+                            "url": "https://yt3.googleusercontent.com/qPtUegVOZYC4eMc8YHd4qWElqs12Nh4A07JwD4lcYXblDfIdSPtBagvE5_-iAlDiwnIAQortWddP2lcK=w60-h60-l90-rj",
+                            "width": 60
+                          },
+                          {
+                            "height": 120,
+                            "url": "https://yt3.googleusercontent.com/qPtUegVOZYC4eMc8YHd4qWElqs12Nh4A07JwD4lcYXblDfIdSPtBagvE5_-iAlDiwnIAQortWddP2lcK=w120-h120-l90-rj",
+                            "width": 120
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "musicResponsiveListItemRenderer": {
+                  "flexColumns": [
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "params": "wAEB",
+                                  "playlistId": "RDAMVMxukbqwRuN5w",
+                                  "videoId": "xukbqwRuN5w",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                    }
+                                  }
+                                }
+                              },
+                              "text": "Choosin' Texas"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                    }
+                                  },
+                                  "browseId": "UCecnyZYofHiBVDJpx1XNYOQ"
+                                }
+                              },
+                              "text": "Ella Langley"
+                            },
+                            {
+                              "text": " • "
+                            },
+                            {
+                              "text": "425M plays"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                                    }
+                                  },
+                                  "browseId": "MPREb_QC0L98k1tGe",
+                                  "params": "ggMEgAL5BQ%3D%3D"
+                                }
+                              },
+                              "text": "Dandelion"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "overlay": {
+                    "musicItemThumbnailOverlayRenderer": {
+                      "content": {
+                        "musicPlayButtonRenderer": {
+                          "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+                          "playNavigationEndpoint": {
+                            "watchEndpoint": {
+                              "params": "wAEB",
+                              "playlistId": "RDAMVMxukbqwRuN5w",
+                              "videoId": "xukbqwRuN5w",
+                              "watchEndpointMusicSupportedConfigs": {
+                                "watchEndpointMusicConfig": {
+                                  "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "playlistItemData": {
+                    "videoId": "xukbqwRuN5w"
+                  },
+                  "thumbnail": {
+                    "musicThumbnailRenderer": {
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 60,
+                            "url": "https://yt3.googleusercontent.com/pXFQCa7a4g8yaLQOuE2y0zWK4X0A9Kdjx1PTC_KICZc9OEgahsFl-F6VBihBNOLAiYX7XnuPqaC4Yio=w60-h60-l90-rj",
+                            "width": 60
+                          },
+                          {
+                            "height": 120,
+                            "url": "https://yt3.googleusercontent.com/pXFQCa7a4g8yaLQOuE2y0zWK4X0A9Kdjx1PTC_KICZc9OEgahsFl-F6VBihBNOLAiYX7XnuPqaC4Yio=w120-h120-l90-rj",
+                            "width": 120
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "musicResponsiveListItemRenderer": {
+                  "flexColumns": [
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "params": "wAEB",
+                                  "playlistId": "RDAMVMlFQdcPTTzSg",
+                                  "videoId": "lFQdcPTTzSg",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                    }
+                                  }
+                                }
+                              },
+                              "text": "Dai Dai"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                    }
+                                  },
+                                  "browseId": "UCo6JijJGA3IvIiPsawDK3Ww"
+                                }
+                              },
+                              "text": "Shakira"
+                            },
+                            {
+                              "text": " & "
+                            },
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                    }
+                                  },
+                                  "browseId": "UCr61sufuLt7_eB7ak1bXHIg"
+                                }
+                              },
+                              "text": "Burna Boy"
+                            },
+                            {
+                              "text": " • "
+                            },
+                            {
+                              "text": "2B plays"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                                    }
+                                  },
+                                  "browseId": "MPREb_2DfQTkeyE0f",
+                                  "params": "ggMEgAL5BQ%3D%3D"
+                                }
+                              },
+                              "text": "Dai Dai"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "overlay": {
+                    "musicItemThumbnailOverlayRenderer": {
+                      "content": {
+                        "musicPlayButtonRenderer": {
+                          "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+                          "playNavigationEndpoint": {
+                            "watchEndpoint": {
+                              "params": "wAEB",
+                              "playlistId": "RDAMVMlFQdcPTTzSg",
+                              "videoId": "lFQdcPTTzSg",
+                              "watchEndpointMusicSupportedConfigs": {
+                                "watchEndpointMusicConfig": {
+                                  "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "playlistItemData": {
+                    "videoId": "lFQdcPTTzSg"
+                  },
+                  "thumbnail": {
+                    "musicThumbnailRenderer": {
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 60,
+                            "url": "https://yt3.googleusercontent.com/moXpr_lvHpb9m70jTjr-0GE63_VyHivgmyH7UPBJmgwWPHwwmvhxDPPZtdAhCFo7CdzmzIGwBE3cn4VuCQ=w60-h60-l90-rj",
+                            "width": 60
+                          },
+                          {
+                            "height": 120,
+                            "url": "https://yt3.googleusercontent.com/moXpr_lvHpb9m70jTjr-0GE63_VyHivgmyH7UPBJmgwWPHwwmvhxDPPZtdAhCFo7CdzmzIGwBE3cn4VuCQ=w120-h120-l90-rj",
+                            "width": 120
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "header": {
+              "musicCarouselShelfBasicHeaderRenderer": {
+                "headerStyle": "MUSIC_CAROUSEL_SHELF_BASIC_HEADER_STYLE_DEFAULT",
+                "moreContentButton": {
+                  "buttonRenderer": {
+                    "navigationEndpoint": {
+                      "watchEndpoint": {
+                        "params": "KgtxM01rckY1ZlBldyoLSXRsUk50WUdyQlEqC3h1a2Jxd1J1TjV3KgtsRlFkY1BUVHpTZyoLdk9meXhQUnVuRk0qC1VIVjBqYTB2aHpVKgtNVVJ1YTUyX1lQZyoLTFVrTGZEZ3FXaVkqC2FYNzB4d2JYNjc0KgtSLWhZTTNCcVRiQSoLX2w3VjM0Rl9pUEUqCzlRNWRIRGlEV25jKgtkV2FsT1lyMlJhbyoLeFNfRTdXelBqdkUqC0pzZUpFVHZNdEhZKgtfV3hmdTdUaDJTOCoLZnJEdjR6Snd0Z00qC2xqQUg2ak5hQXBVKgtJMW13VlZ1VFJZMCoLZjEyTFpTSFBaVHPyAQJ4AQ%3D%3D",
+                        "videoId": "q3MkrF5fPew"
+                      }
+                    },
+                    "style": "STYLE_TEXT",
+                    "text": {
+                      "runs": [
+                        {
+                          "text": "Play all"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "title": {
+                  "runs": [
+                    {
+                      "text": "Song mixes"
+                    }
+                  ]
+                }
+              }
+            },
+            "itemSize": "COLLECTION_STYLE_ITEM_SIZE_MEDIUM",
+            "numItemsPerColumn": "4",
+            "shelfId": "40577c75-dd72-44c4-a50b-6e9c8d73754e"
+          }
+        },
+        {
+          "musicCarouselShelfRenderer": {
+            "contents": [
+              {
+                "musicResponsiveListItemRenderer": {
+                  "badges": [
+                    {
+                      "musicInlineBadgeRenderer": {
+                        "icon": {
+                          "iconType": "MUSIC_EXPLICIT_BADGE"
+                        }
+                      }
+                    }
+                  ],
+                  "flexColumns": [
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "videoId": "8fgM_FMU-r4",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                    }
+                                  }
+                                }
+                              },
+                              "text": "Zai On Da Other Line"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                    }
+                                  },
+                                  "browseId": "UCgq9Rqy5vDWPPapPmnLWpCg"
+                                }
+                              },
+                              "text": "YTB Fatt"
+                            },
+                            {
+                              "text": " • "
+                            },
+                            {
+                              "text": "2M plays"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                                    }
+                                  },
+                                  "browseId": "MPREb_oA1XETskpZQ",
+                                  "params": "ggMEgAL6CA%3D%3D"
+                                }
+                              },
+                              "text": "Zai On Da Other Line"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "overlay": {
+                    "musicItemThumbnailOverlayRenderer": {
+                      "content": {
+                        "musicPlayButtonRenderer": {
+                          "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+                          "playNavigationEndpoint": {
+                            "watchEndpoint": {
+                              "videoId": "8fgM_FMU-r4",
+                              "watchEndpointMusicSupportedConfigs": {
+                                "watchEndpointMusicConfig": {
+                                  "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "playlistItemData": {
+                    "videoId": "8fgM_FMU-r4"
+                  },
+                  "thumbnail": {
+                    "musicThumbnailRenderer": {
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 60,
+                            "url": "https://yt3.googleusercontent.com/1K2ipHN4S9oWkC0vEM_zvqAK3NSUlJoZpD_dopyQWRUqGI5T0zsY6LrYJ56YRVNI9Rq020hF2NOqqXNwDw=w60-h60-l90-rj",
+                            "width": 60
+                          },
+                          {
+                            "height": 120,
+                            "url": "https://yt3.googleusercontent.com/1K2ipHN4S9oWkC0vEM_zvqAK3NSUlJoZpD_dopyQWRUqGI5T0zsY6LrYJ56YRVNI9Rq020hF2NOqqXNwDw=w120-h120-l90-rj",
+                            "width": 120
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "musicResponsiveListItemRenderer": {
+                  "flexColumns": [
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "videoId": "gg9Sn9uKlEI",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                    }
+                                  }
+                                }
+                              },
+                              "text": "Pop (Holiday Ver.)"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                    }
+                                  },
+                                  "browseId": "UCNVIo0UJXTdEnsRkCB9Q03w"
+                                }
+                              },
+                              "text": "ILLIT"
+                            },
+                            {
+                              "text": " • "
+                            },
+                            {
+                              "text": "10M plays"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                                    }
+                                  },
+                                  "browseId": "MPREb_jfcpwxnalRL",
+                                  "params": "ggMEgAL6CA%3D%3D"
+                                }
+                              },
+                              "text": "Pop (Holiday Ver.)"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "overlay": {
+                    "musicItemThumbnailOverlayRenderer": {
+                      "content": {
+                        "musicPlayButtonRenderer": {
+                          "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+                          "playNavigationEndpoint": {
+                            "watchEndpoint": {
+                              "videoId": "gg9Sn9uKlEI",
+                              "watchEndpointMusicSupportedConfigs": {
+                                "watchEndpointMusicConfig": {
+                                  "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "playlistItemData": {
+                    "videoId": "gg9Sn9uKlEI"
+                  },
+                  "thumbnail": {
+                    "musicThumbnailRenderer": {
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 60,
+                            "url": "https://yt3.googleusercontent.com/6Jf2A_4P9JQVxFiwPkcIQZo-DETWhTgvMHu1i_KVebcCAF8cJ_bOstVW2pMRcFNqCNW_ZBnmTu_KS7A=w60-h60-l90-rj",
+                            "width": 60
+                          },
+                          {
+                            "height": 120,
+                            "url": "https://yt3.googleusercontent.com/6Jf2A_4P9JQVxFiwPkcIQZo-DETWhTgvMHu1i_KVebcCAF8cJ_bOstVW2pMRcFNqCNW_ZBnmTu_KS7A=w120-h120-l90-rj",
+                            "width": 120
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "musicResponsiveListItemRenderer": {
+                  "flexColumns": [
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "videoId": "xwPgWT-bgLE",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                    }
+                                  }
+                                }
+                              },
+                              "text": "Happier"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                    }
+                                  },
+                                  "browseId": "UCrxpwXq8wCTskOQq5d_KoqQ"
+                                }
+                              },
+                              "text": "Marshmello"
+                            },
+                            {
+                              "text": " & "
+                            },
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                    }
+                                  },
+                                  "browseId": "UCw81Qqzprmu2NKgRpZHiPrg"
+                                }
+                              },
+                              "text": "Bastille"
+                            },
+                            {
+                              "text": " • "
+                            },
+                            {
+                              "text": "2.5B plays"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                                    }
+                                  },
+                                  "browseId": "MPREb_BIz6QysT2tg",
+                                  "params": "ggMEgAL6CA%3D%3D"
+                                }
+                              },
+                              "text": "Happier"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "overlay": {
+                    "musicItemThumbnailOverlayRenderer": {
+                      "content": {
+                        "musicPlayButtonRenderer": {
+                          "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+                          "playNavigationEndpoint": {
+                            "watchEndpoint": {
+                              "videoId": "xwPgWT-bgLE",
+                              "watchEndpointMusicSupportedConfigs": {
+                                "watchEndpointMusicConfig": {
+                                  "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "playlistItemData": {
+                    "videoId": "xwPgWT-bgLE"
+                  },
+                  "thumbnail": {
+                    "musicThumbnailRenderer": {
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 60,
+                            "url": "https://yt3.googleusercontent.com/ipCuRegmkuP2oX6kAhjs8YeQ-m3X-din96nE-kskkqvjx9LKV24RSKprmziehQLrKcoLwzHze8E-sxQN=w60-h60-l90-rj",
+                            "width": 60
+                          },
+                          {
+                            "height": 120,
+                            "url": "https://yt3.googleusercontent.com/ipCuRegmkuP2oX6kAhjs8YeQ-m3X-din96nE-kskkqvjx9LKV24RSKprmziehQLrKcoLwzHze8E-sxQN=w120-h120-l90-rj",
+                            "width": 120
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "musicResponsiveListItemRenderer": {
+                  "badges": [
+                    {
+                      "musicInlineBadgeRenderer": {
+                        "icon": {
+                          "iconType": "MUSIC_EXPLICIT_BADGE"
+                        }
+                      }
+                    }
+                  ],
+                  "flexColumns": [
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "videoId": "xsCAhKsOoCY",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                    }
+                                  }
+                                }
+                              },
+                              "text": "SIETE"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                    }
+                                  },
+                                  "browseId": "UC-dmxQVQyJdjS9zMsLTLVqw"
+                                }
+                              },
+                              "text": "Clave Especial"
+                            },
+                            {
+                              "text": " • "
+                            },
+                            {
+                              "text": "7.1M plays"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                          "runs": [
+                            {
+                              "navigationEndpoint": {
+                                "browseEndpoint": {
+                                  "browseEndpointContextSupportedConfigs": {
+                                    "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                                    }
+                                  },
+                                  "browseId": "MPREb_XQomGqPqZ2c",
+                                  "params": "ggMEgAL6CA%3D%3D"
+                                }
+                              },
+                              "text": "SIETE"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "overlay": {
+                    "musicItemThumbnailOverlayRenderer": {
+                      "content": {
+                        "musicPlayButtonRenderer": {
+                          "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+                          "playNavigationEndpoint": {
+                            "watchEndpoint": {
+                              "videoId": "xsCAhKsOoCY",
+                              "watchEndpointMusicSupportedConfigs": {
+                                "watchEndpointMusicConfig": {
+                                  "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "playlistItemData": {
+                    "videoId": "xsCAhKsOoCY"
+                  },
+                  "thumbnail": {
+                    "musicThumbnailRenderer": {
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 60,
+                            "url": "https://yt3.googleusercontent.com/OdurnRw8lQX4sMq4ZsQzPUKVG_prxtCDYLSD9PzraEGKKUOF4jIcAvGjSxHVDIgx8RvskeMbATGNlGs=w60-h60-l90-rj",
+                            "width": 60
+                          },
+                          {
+                            "height": 120,
+                            "url": "https://yt3.googleusercontent.com/OdurnRw8lQX4sMq4ZsQzPUKVG_prxtCDYLSD9PzraEGKKUOF4jIcAvGjSxHVDIgx8RvskeMbATGNlGs=w120-h120-l90-rj",
+                            "width": 120
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "header": {
+              "musicCarouselShelfBasicHeaderRenderer": {
+                "headerStyle": "MUSIC_CAROUSEL_SHELF_BASIC_HEADER_STYLE_DEFAULT",
+                "moreContentButton": {
+                  "buttonRenderer": {
+                    "navigationEndpoint": {
+                      "watchEndpoint": {
+                        "params": "Kgs4ZmdNX0ZNVS1yNCoLZ2c5U245dUtsRUkqC3h3UGdXVC1iZ0xFKgt4c0NBaEtzT29DWSoLRHJ5TFR6b2VXWFEqC3hJcHpvSnZKSUdFKgtrQi1HVUFtNjNFQSoLSnRETHc4dXAwS1EqC1dhUmFlQTdSbEdnKgtLQUFEZlNwNG4tVSoLREdhYW5ralU5NjAqC1RKQV9RLXIzR2JjKgsxLWJoclJYXzdhUSoLdjBiWG5feDlReVHyAQJ4AQ%3D%3D",
+                        "videoId": "8fgM_FMU-r4"
+                      }
+                    },
+                    "style": "STYLE_TEXT",
+                    "text": {
+                      "runs": [
+                        {
+                          "text": "Play all"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "title": {
+                  "runs": [
+                    {
+                      "text": "Trending songs for you"
+                    }
+                  ]
+                }
+              }
+            },
+            "itemSize": "COLLECTION_STYLE_ITEM_SIZE_MEDIUM",
+            "numItemsPerColumn": "4",
+            "shelfId": "4d95d86d-dde6-4297-97a2-a26aa0e31e68"
+          }
+        }
+      ]
+    }
+  },
+  "maxAgeStoreSeconds": 0
+}

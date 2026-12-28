@@ -1,0 +1,528 @@
+{
+  "contents": {
+    "singleColumnMusicWatchNextResultsRenderer": {
+      "tabbedRenderer": {
+        "watchNextTabbedResultsRenderer": {
+          "tabs": [
+            {
+              "tabRenderer": {
+                "content": {
+                  "musicQueueRenderer": {
+                    "content": {
+                      "playlistPanelRenderer": {
+                        "contents": [
+                          {
+                            "playlistPanelVideoRenderer": {
+                              "canReorder": true,
+                              "lengthText": {
+                                "runs": [
+                                  {
+                                    "text": "3:43"
+                                  }
+                                ]
+                              },
+                              "longBylineText": {
+                                "runs": [
+                                  {
+                                    "navigationEndpoint": {
+                                      "browseEndpoint": {
+                                        "browseEndpointContextSupportedConfigs": {
+                                          "browseEndpointContextMusicConfig": {
+                                            "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                          }
+                                        },
+                                        "browseId": "UCRr1xG_2WIDs18a6cIiCxeA"
+                                      }
+                                    },
+                                    "text": "Daft Punk"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "text": "165M views"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "text": "1.8M likes"
+                                  }
+                                ]
+                              },
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "index": 0,
+                                  "params": "OAHyAQIIAQ%3D%3D",
+                                  "playlistId": "RDAMVMgAjR4_CbPpQ",
+                                  "videoId": "gAjR4_CbPpQ",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "hasPersistentPlaylistPanel": true,
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                                    }
+                                  }
+                                }
+                              },
+                              "queueNavigationEndpoint": {
+                                "queueAddEndpoint": {
+                                  "params": "Q0FJJTNE",
+                                  "queueInsertPosition": "INSERT_AT_END",
+                                  "queueTarget": {
+                                    "videoId": "gAjR4_CbPpQ"
+                                  }
+                                }
+                              },
+                              "selected": true,
+                              "shortBylineText": {
+                                "runs": [
+                                  {
+                                    "text": "Daft Punk"
+                                  }
+                                ]
+                              },
+                              "thumbnail": {
+                                "thumbnails": [
+                                  {
+                                    "height": 225,
+                                    "url": "https://i.ytimg.com/vi/gAjR4_CbPpQ/hqdefault.jpg",
+                                    "width": 400
+                                  },
+                                  {
+                                    "height": 450,
+                                    "url": "https://i.ytimg.com/vi/gAjR4_CbPpQ/hq720.jpg",
+                                    "width": 800
+                                  },
+                                  {
+                                    "height": 479,
+                                    "url": "https://i.ytimg.com/vi/gAjR4_CbPpQ/hq720.jpg",
+                                    "width": 853
+                                  }
+                                ]
+                              },
+                              "title": {
+                                "runs": [
+                                  {
+                                    "text": "Harder, Better, Faster, Stronger"
+                                  }
+                                ]
+                              },
+                              "videoId": "gAjR4_CbPpQ"
+                            }
+                          },
+                          {
+                            "playlistPanelVideoRenderer": {
+                              "canReorder": true,
+                              "lengthText": {
+                                "runs": [
+                                  {
+                                    "text": "3:33"
+                                  }
+                                ]
+                              },
+                              "longBylineText": {
+                                "runs": [
+                                  {
+                                    "navigationEndpoint": {
+                                      "browseEndpoint": {
+                                        "browseEndpointContextSupportedConfigs": {
+                                          "browseEndpointContextMusicConfig": {
+                                            "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                          }
+                                        },
+                                        "browseId": "UCRr1xG_2WIDs18a6cIiCxeA"
+                                      }
+                                    },
+                                    "text": "Daft Punk"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "text": "50M views"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "text": "268K likes"
+                                  }
+                                ]
+                              },
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "index": 1,
+                                  "params": "OAHyAQIIAQ%3D%3D",
+                                  "playlistId": "RDAMVMgAjR4_CbPpQ",
+                                  "videoId": "L93-7vRfxNs",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "hasPersistentPlaylistPanel": true,
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                                    }
+                                  }
+                                }
+                              },
+                              "queueNavigationEndpoint": {
+                                "queueAddEndpoint": {
+                                  "params": "Q0FJJTNE",
+                                  "queueInsertPosition": "INSERT_AT_END",
+                                  "queueTarget": {
+                                    "videoId": "L93-7vRfxNs"
+                                  }
+                                }
+                              },
+                              "selected": false,
+                              "shortBylineText": {
+                                "runs": [
+                                  {
+                                    "text": "Daft Punk"
+                                  }
+                                ]
+                              },
+                              "thumbnail": {
+                                "thumbnails": [
+                                  {
+                                    "height": 225,
+                                    "url": "https://i.ytimg.com/vi/L93-7vRfxNs/hqdefault.jpg",
+                                    "width": 400
+                                  },
+                                  {
+                                    "height": 450,
+                                    "url": "https://i.ytimg.com/vi/L93-7vRfxNs/hq720.jpg",
+                                    "width": 800
+                                  },
+                                  {
+                                    "height": 479,
+                                    "url": "https://i.ytimg.com/vi/L93-7vRfxNs/hq720.jpg",
+                                    "width": 853
+                                  }
+                                ]
+                              },
+                              "title": {
+                                "runs": [
+                                  {
+                                    "text": "Aerodynamic"
+                                  }
+                                ]
+                              },
+                              "videoId": "L93-7vRfxNs"
+                            }
+                          },
+                          {
+                            "playlistPanelVideoRenderer": {
+                              "canReorder": true,
+                              "lengthText": {
+                                "runs": [
+                                  {
+                                    "text": "4:50"
+                                  }
+                                ]
+                              },
+                              "longBylineText": {
+                                "runs": [
+                                  {
+                                    "navigationEndpoint": {
+                                      "browseEndpoint": {
+                                        "browseEndpointContextSupportedConfigs": {
+                                          "browseEndpointContextMusicConfig": {
+                                            "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                          }
+                                        },
+                                        "browseId": "UCNIV5B_aJnLrKDSnW_MOmcQ"
+                                      }
+                                    },
+                                    "text": "Gorillaz"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "text": "396M views"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "text": "2.7M likes"
+                                  }
+                                ]
+                              },
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "index": 2,
+                                  "params": "OAHyAQIIAQ%3D%3D",
+                                  "playlistId": "RDAMVMgAjR4_CbPpQ",
+                                  "videoId": "uAOR6ib95kQ",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "hasPersistentPlaylistPanel": true,
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                                    }
+                                  }
+                                }
+                              },
+                              "queueNavigationEndpoint": {
+                                "queueAddEndpoint": {
+                                  "params": "Q0FJJTNE",
+                                  "queueInsertPosition": "INSERT_AT_END",
+                                  "queueTarget": {
+                                    "videoId": "uAOR6ib95kQ"
+                                  }
+                                }
+                              },
+                              "selected": false,
+                              "shortBylineText": {
+                                "runs": [
+                                  {
+                                    "text": "Gorillaz"
+                                  }
+                                ]
+                              },
+                              "thumbnail": {
+                                "thumbnails": [
+                                  {
+                                    "height": 225,
+                                    "url": "https://i.ytimg.com/vi/uAOR6ib95kQ/hqdefault.jpg",
+                                    "width": 400
+                                  },
+                                  {
+                                    "height": 270,
+                                    "url": "https://i.ytimg.com/vi/uAOR6ib95kQ/hqdefault.jpg",
+                                    "width": 480
+                                  }
+                                ]
+                              },
+                              "title": {
+                                "runs": [
+                                  {
+                                    "text": "DARE (feat. Shaun Ryder)"
+                                  }
+                                ]
+                              },
+                              "videoId": "uAOR6ib95kQ"
+                            }
+                          },
+                          {
+                            "playlistPanelVideoRenderer": {
+                              "canReorder": true,
+                              "lengthText": {
+                                "runs": [
+                                  {
+                                    "text": "4:23"
+                                  }
+                                ]
+                              },
+                              "longBylineText": {
+                                "runs": [
+                                  {
+                                    "navigationEndpoint": {
+                                      "browseEndpoint": {
+                                        "browseEndpointContextSupportedConfigs": {
+                                          "browseEndpointContextMusicConfig": {
+                                            "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                          }
+                                        },
+                                        "browseId": "UCjuD2g8i12Kwl-7NUOthFgw"
+                                      }
+                                    },
+                                    "text": "Stardust"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "text": "201M views"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "text": "1.6M likes"
+                                  }
+                                ]
+                              },
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "index": 3,
+                                  "params": "OAHyAQIIAQ%3D%3D",
+                                  "playlistId": "RDAMVMgAjR4_CbPpQ",
+                                  "videoId": "FQlAEiCb8m0",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "hasPersistentPlaylistPanel": true,
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                                    }
+                                  }
+                                }
+                              },
+                              "queueNavigationEndpoint": {
+                                "queueAddEndpoint": {
+                                  "params": "Q0FJJTNE",
+                                  "queueInsertPosition": "INSERT_AT_END",
+                                  "queueTarget": {
+                                    "videoId": "FQlAEiCb8m0"
+                                  }
+                                }
+                              },
+                              "selected": false,
+                              "shortBylineText": {
+                                "runs": [
+                                  {
+                                    "text": "Stardust"
+                                  }
+                                ]
+                              },
+                              "thumbnail": {
+                                "thumbnails": [
+                                  {
+                                    "height": 225,
+                                    "url": "https://i.ytimg.com/vi/FQlAEiCb8m0/hqdefault.jpg",
+                                    "width": 400
+                                  },
+                                  {
+                                    "height": 450,
+                                    "url": "https://i.ytimg.com/vi/FQlAEiCb8m0/hq720.jpg",
+                                    "width": 800
+                                  },
+                                  {
+                                    "height": 479,
+                                    "url": "https://i.ytimg.com/vi/FQlAEiCb8m0/hq720.jpg",
+                                    "width": 853
+                                  }
+                                ]
+                              },
+                              "title": {
+                                "runs": [
+                                  {
+                                    "text": "Music Sounds Better With You (Radio Edit)"
+                                  }
+                                ]
+                              },
+                              "videoId": "FQlAEiCb8m0"
+                            }
+                          }
+                        ],
+                        "continuations": [
+                          {
+                            "nextRadioContinuationData": {
+                              "continuation": "continuation"
+                            }
+                          }
+                        ],
+                        "isInfinite": true,
+                        "numItemsToShow": 25,
+                        "playlistId": "RDAMVMgAjR4_CbPpQ"
+                      }
+                    },
+                    "hack": true,
+                    "header": {
+                      "musicQueueHeaderRenderer": {
+                        "buttons": [
+                          {
+                            "chipCloudChipRenderer": {
+                              "icon": {
+                                "iconType": "ADD_TO_PLAYLIST"
+                              },
+                              "isSelected": false,
+                              "navigationEndpoint": {
+                                "saveQueueToPlaylistCommand": {}
+                              },
+                              "style": {
+                                "styleType": "STYLE_TRANSPARENT"
+                              },
+                              "text": {
+                                "runs": [
+                                  {
+                                    "text": "Save"
+                                  }
+                                ]
+                              },
+                              "uniqueId": "Save"
+                            }
+                          }
+                        ],
+                        "subtitle": {
+                          "runs": [
+                            {
+                              "text": "Harder, Better, Faster, Stronger Mix"
+                            }
+                          ]
+                        },
+                        "title": {
+                          "runs": [
+                            {
+                              "text": "Playing from"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "musicQueueConfig": {}
+                  }
+                },
+                "title": "Up next"
+              }
+            },
+            {
+              "tabRenderer": {
+                "endpoint": {
+                  "browseEndpoint": {
+                    "browseEndpointContextSupportedConfigs": {
+                      "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_TRACK_LYRICS"
+                      }
+                    },
+                    "browseId": "MPLYt_R8XmLxpBwnO"
+                  }
+                },
+                "title": "Lyrics"
+              }
+            },
+            {
+              "tabRenderer": {
+                "content": {
+                  "sectionListRenderer": {
+                    "continuations": [
+                      {
+                        "reloadContinuationData": {
+                          "continuation": "continuation"
+                        }
+                      }
+                    ],
+                    "targetId": "gAjR4_CbPpQ"
+                  }
+                },
+                "title": "Comments"
+              }
+            },
+            {
+              "tabRenderer": {
+                "endpoint": {
+                  "browseEndpoint": {
+                    "browseEndpointContextSupportedConfigs": {
+                      "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_TRACK_RELATED"
+                      }
+                    },
+                    "browseId": "MPTRt_R8XmLxpBwnO"
+                  }
+                },
+                "title": "Related"
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "frameworkUpdates": {
+    "entityBatchUpdate": {
+      "mutations": [],
+      "timestamp": {
+        "nanos": 469977786,
+        "seconds": "1798473134"
+      }
+    }
+  }
+}

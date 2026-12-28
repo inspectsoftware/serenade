@@ -1,0 +1,10 @@
+---
+source: crates/osmia-innertube/tests/recorded_answers.rs
+expression: outlined(&name)
+---
+# (no title)
+  Song -FbWXK1CL80 "Horizon Ouverture" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA] on Random Access Memories (10th Anniversary Edition) [MPREb_eMBjPmWySjR] 128s (686K plays)
+  Song NnC2MtBSdsg "Get Lucky (Daft Punk Remix)" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA], Pharrell Williams [UCJw8VyO6e3v6S0327AsgwcQ], Nile Rodgers [UCThde8ccpEr6sP8dIHZ-ceQ] on Get Lucky [MPREb_Ho8dXDZrVQ1] 633s (2.5M plays)
+  Song NnksieEEzbI "Take Me Out (Daft Punk Remix)" by Franz Ferdinand [UC02hzkbqEtyTdwRUpNsUnlA] on Take Me Out (Remixes) [MPREb_6gXuDMAfN9l] 273s (1.8M plays)
+  Song mHueXau8rSg "Harder, Better, Faster, Stronger (Breakers Break Remix)" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA] on Harder, Better, Faster, Stronger [MPREb_ZJtPoCrjyZu] 279s (383K plays)
+  ... more

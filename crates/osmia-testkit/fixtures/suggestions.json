@@ -1,0 +1,478 @@
+{
+  "contents": [
+    {
+      "searchSuggestionsSectionRenderer": {
+        "contents": [
+          {
+            "searchSuggestionRenderer": {
+              "icon": {
+                "iconType": "SEARCH"
+              },
+              "navigationEndpoint": {
+                "searchEndpoint": {
+                  "query": "daft punk"
+                }
+              },
+              "suggestion": {
+                "runs": [
+                  {
+                    "bold": true,
+                    "text": "daft"
+                  },
+                  {
+                    "text": " punk"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "searchSuggestionRenderer": {
+              "icon": {
+                "iconType": "SEARCH"
+              },
+              "navigationEndpoint": {
+                "searchEndpoint": {
+                  "query": "daft punk get lucky"
+                }
+              },
+              "suggestion": {
+                "runs": [
+                  {
+                    "bold": true,
+                    "text": "daft"
+                  },
+                  {
+                    "text": " punk get lucky"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "searchSuggestionRenderer": {
+              "icon": {
+                "iconType": "SEARCH"
+              },
+              "navigationEndpoint": {
+                "searchEndpoint": {
+                  "query": "daft punk veridis quo"
+                }
+              },
+              "suggestion": {
+                "runs": [
+                  {
+                    "bold": true,
+                    "text": "daft"
+                  },
+                  {
+                    "text": " punk veridis quo"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "searchSuggestionRenderer": {
+              "icon": {
+                "iconType": "SEARCH"
+              },
+              "navigationEndpoint": {
+                "searchEndpoint": {
+                  "query": "daft punk one more time"
+                }
+              },
+              "suggestion": {
+                "runs": [
+                  {
+                    "bold": true,
+                    "text": "daft"
+                  },
+                  {
+                    "text": " punk one more time"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "searchSuggestionsSectionRenderer": {
+        "contents": [
+          {
+            "musicResponsiveListItemRenderer": {
+              "flexColumns": [
+                {
+                  "musicResponsiveListItemFlexColumnRenderer": {
+                    "text": {
+                      "runs": [
+                        {
+                          "text": "Daft Punk"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "musicResponsiveListItemFlexColumnRenderer": {
+                    "text": {
+                      "runs": [
+                        {
+                          "text": "72.1M monthly audience"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "navigationEndpoint": {
+                "browseEndpoint": {
+                  "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                    }
+                  },
+                  "browseId": "UCRr1xG_2WIDs18a6cIiCxeA"
+                }
+              },
+              "thumbnail": {
+                "musicThumbnailRenderer": {
+                  "thumbnail": {
+                    "thumbnails": [
+                      {
+                        "height": 60,
+                        "url": "https://lh3.googleusercontent.com/qLhu6Py_4_xoBsoubKQsXlhOQGqU9YU1ZRAbFusF0LlrPkXbbpu7bEh-k_ZtE4JwLgubvucAQqcK1hRk=w60-h60-p-l90-rj",
+                        "width": 60
+                      },
+                      {
+                        "height": 120,
+                        "url": "https://lh3.googleusercontent.com/qLhu6Py_4_xoBsoubKQsXlhOQGqU9YU1ZRAbFusF0LlrPkXbbpu7bEh-k_ZtE4JwLgubvucAQqcK1hRk=w120-h120-p-l90-rj",
+                        "width": 120
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "musicResponsiveListItemRenderer": {
+              "flexColumns": [
+                {
+                  "musicResponsiveListItemFlexColumnRenderer": {
+                    "text": {
+                      "runs": [
+                        {
+                          "navigationEndpoint": {
+                            "watchEndpoint": {
+                              "videoId": "CCHdMIEGaaM",
+                              "watchEndpointMusicSupportedConfigs": {
+                                "watchEndpointMusicConfig": {
+                                  "musicVideoType": "MUSIC_VIDEO_TYPE_UGC"
+                                }
+                              }
+                            }
+                          },
+                          "text": "Daft Punk - Get Lucky (Official Video) feat. Pharrell Williams and Nile Rodgers"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "musicResponsiveListItemFlexColumnRenderer": {
+                    "text": {
+                      "runs": [
+                        {
+                          "text": "Video"
+                        },
+                        {
+                          "text": " • "
+                        },
+                        {
+                          "text": "60M views"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "musicResponsiveListItemFlexColumnRenderer": {
+                    "text": {}
+                  }
+                }
+              ],
+              "navigationEndpoint": {
+                "watchEndpoint": {
+                  "videoId": "CCHdMIEGaaM",
+                  "watchEndpointMusicSupportedConfigs": {
+                    "watchEndpointMusicConfig": {
+                      "musicVideoType": "MUSIC_VIDEO_TYPE_UGC"
+                    }
+                  }
+                }
+              },
+              "overlay": {
+                "musicItemThumbnailOverlayRenderer": {
+                  "content": {
+                    "musicPlayButtonRenderer": {
+                      "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+                      "playNavigationEndpoint": {
+                        "watchEndpoint": {
+                          "videoId": "CCHdMIEGaaM",
+                          "watchEndpointMusicSupportedConfigs": {
+                            "watchEndpointMusicConfig": {
+                              "musicVideoType": "MUSIC_VIDEO_TYPE_UGC"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "playlistItemData": {
+                "videoId": "CCHdMIEGaaM"
+              },
+              "thumbnail": {
+                "musicThumbnailRenderer": {
+                  "thumbnail": {
+                    "thumbnails": [
+                      {
+                        "height": 225,
+                        "url": "https://i.ytimg.com/vi/CCHdMIEGaaM/sddefault.jpg",
+                        "width": 400
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "musicResponsiveListItemRenderer": {
+              "flexColumns": [
+                {
+                  "musicResponsiveListItemFlexColumnRenderer": {
+                    "text": {
+                      "runs": [
+                        {
+                          "navigationEndpoint": {
+                            "watchEndpoint": {
+                              "videoId": "TCd6PfxOy0Y",
+                              "watchEndpointMusicSupportedConfigs": {
+                                "watchEndpointMusicConfig": {
+                                  "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                                }
+                              }
+                            }
+                          },
+                          "text": "Veridis Quo"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "musicResponsiveListItemFlexColumnRenderer": {
+                    "text": {
+                      "runs": [
+                        {
+                          "text": "Video"
+                        },
+                        {
+                          "text": " • "
+                        },
+                        {
+                          "navigationEndpoint": {
+                            "browseEndpoint": {
+                              "browseEndpointContextSupportedConfigs": {
+                                "browseEndpointContextMusicConfig": {
+                                  "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                }
+                              },
+                              "browseId": "UCRr1xG_2WIDs18a6cIiCxeA"
+                            }
+                          },
+                          "text": "Daft Punk"
+                        },
+                        {
+                          "text": " • "
+                        },
+                        {
+                          "text": "34M views"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "musicResponsiveListItemFlexColumnRenderer": {
+                    "text": {}
+                  }
+                }
+              ],
+              "navigationEndpoint": {
+                "watchEndpoint": {
+                  "videoId": "TCd6PfxOy0Y",
+                  "watchEndpointMusicSupportedConfigs": {
+                    "watchEndpointMusicConfig": {
+                      "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                    }
+                  }
+                }
+              },
+              "overlay": {
+                "musicItemThumbnailOverlayRenderer": {
+                  "content": {
+                    "musicPlayButtonRenderer": {
+                      "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+                      "playNavigationEndpoint": {
+                        "watchEndpoint": {
+                          "videoId": "TCd6PfxOy0Y",
+                          "watchEndpointMusicSupportedConfigs": {
+                            "watchEndpointMusicConfig": {
+                              "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "playlistItemData": {
+                "videoId": "TCd6PfxOy0Y"
+              },
+              "thumbnail": {
+                "musicThumbnailRenderer": {
+                  "thumbnail": {
+                    "thumbnails": [
+                      {
+                        "height": 225,
+                        "url": "https://i.ytimg.com/vi/TCd6PfxOy0Y/sddefault.jpg",
+                        "width": 400
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "musicResponsiveListItemRenderer": {
+              "flexColumns": [
+                {
+                  "musicResponsiveListItemFlexColumnRenderer": {
+                    "text": {
+                      "runs": [
+                        {
+                          "navigationEndpoint": {
+                            "watchEndpoint": {
+                              "videoId": "A2VpR8HahKc",
+                              "watchEndpointMusicSupportedConfigs": {
+                                "watchEndpointMusicConfig": {
+                                  "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                                }
+                              }
+                            }
+                          },
+                          "text": "One More Time"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "musicResponsiveListItemFlexColumnRenderer": {
+                    "text": {
+                      "runs": [
+                        {
+                          "text": "Video"
+                        },
+                        {
+                          "text": " • "
+                        },
+                        {
+                          "navigationEndpoint": {
+                            "browseEndpoint": {
+                              "browseEndpointContextSupportedConfigs": {
+                                "browseEndpointContextMusicConfig": {
+                                  "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                }
+                              },
+                              "browseId": "UCRr1xG_2WIDs18a6cIiCxeA"
+                            }
+                          },
+                          "text": "Daft Punk"
+                        },
+                        {
+                          "text": " • "
+                        },
+                        {
+                          "text": "39M views"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "musicResponsiveListItemFlexColumnRenderer": {
+                    "text": {}
+                  }
+                }
+              ],
+              "navigationEndpoint": {
+                "watchEndpoint": {
+                  "videoId": "A2VpR8HahKc",
+                  "watchEndpointMusicSupportedConfigs": {
+                    "watchEndpointMusicConfig": {
+                      "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                    }
+                  }
+                }
+              },
+              "overlay": {
+                "musicItemThumbnailOverlayRenderer": {
+                  "content": {
+                    "musicPlayButtonRenderer": {
+                      "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+                      "playNavigationEndpoint": {
+                        "watchEndpoint": {
+                          "videoId": "A2VpR8HahKc",
+                          "watchEndpointMusicSupportedConfigs": {
+                            "watchEndpointMusicConfig": {
+                              "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "playlistItemData": {
+                "videoId": "A2VpR8HahKc"
+              },
+              "thumbnail": {
+                "musicThumbnailRenderer": {
+                  "thumbnail": {
+                    "thumbnails": [
+                      {
+                        "height": 225,
+                        "url": "https://i.ytimg.com/vi/A2VpR8HahKc/sddefault.jpg",
+                        "width": 400
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

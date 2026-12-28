@@ -1,0 +1,736 @@
+{
+  "contents": {
+    "sectionListRenderer": {
+      "contents": [
+        {
+          "itemSectionRenderer": {
+            "contents": [
+              {
+                "messageRenderer": {
+                  "button": {
+                    "buttonRenderer": {
+                      "icon": {
+                        "iconType": "INFO_OUTLINE"
+                      },
+                      "iconPosition": "BUTTON_ICON_POSITION_TYPE_RIGHT_OF_TEXT",
+                      "isDisabled": false,
+                      "navigationEndpoint": {
+                        "urlEndpoint": {
+                          "target": "TARGET_NEW_WINDOW",
+                          "url": "https://www.youtube.com/howyoutubeworks/product-features/search/"
+                        }
+                      },
+                      "style": "STYLE_TEXT",
+                      "text": {
+                        "simpleText": "About these results"
+                      }
+                    }
+                  },
+                  "style": {
+                    "value": "RENDER_STYLE_PANEL"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "continuationContents": {
+    "musicShelfContinuation": {
+      "autoReloadWhenEmpty": false,
+      "contents": [
+        {
+          "musicResponsiveListItemRenderer": {
+            "flexColumns": [
+              {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                  "text": {
+                    "runs": [
+                      {
+                        "navigationEndpoint": {
+                          "watchEndpoint": {
+                            "videoId": "-FbWXK1CL80",
+                            "watchEndpointMusicSupportedConfigs": {
+                              "watchEndpointMusicConfig": {
+                                "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                              }
+                            }
+                          }
+                        },
+                        "text": "Horizon Ouverture"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                  "text": {
+                    "runs": [
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                              }
+                            },
+                            "browseId": "UCRr1xG_2WIDs18a6cIiCxeA"
+                          }
+                        },
+                        "text": "Daft Punk"
+                      },
+                      {
+                        "text": " • "
+                      },
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                              }
+                            },
+                            "browseId": "MPREb_eMBjPmWySjR"
+                          }
+                        },
+                        "text": "Random Access Memories (10th Anniversary Edition)"
+                      },
+                      {
+                        "text": " • "
+                      },
+                      {
+                        "text": "2:08"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                  "text": {
+                    "runs": [
+                      {
+                        "text": "686K plays"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "overlay": {
+              "musicItemThumbnailOverlayRenderer": {
+                "content": {
+                  "musicPlayButtonRenderer": {
+                    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+                    "playNavigationEndpoint": {
+                      "watchEndpoint": {
+                        "videoId": "-FbWXK1CL80",
+                        "watchEndpointMusicSupportedConfigs": {
+                          "watchEndpointMusicConfig": {
+                            "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "playlistItemData": {
+              "videoId": "-FbWXK1CL80"
+            },
+            "thumbnail": {
+              "musicThumbnailRenderer": {
+                "thumbnail": {
+                  "thumbnails": [
+                    {
+                      "height": 60,
+                      "url": "https://yt3.googleusercontent.com/R5gMfIj_BHfnfJv_X24gjqUskPT9gwonal56ydS9bIkxsHxaaebzNwHjbIruM54pvcMwcI9PpTJpYPAJ=w60-h60-l90-rj",
+                      "width": 60
+                    },
+                    {
+                      "height": 120,
+                      "url": "https://yt3.googleusercontent.com/R5gMfIj_BHfnfJv_X24gjqUskPT9gwonal56ydS9bIkxsHxaaebzNwHjbIruM54pvcMwcI9PpTJpYPAJ=w120-h120-l90-rj",
+                      "width": 120
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "musicResponsiveListItemRenderer": {
+            "flexColumns": [
+              {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                  "text": {
+                    "runs": [
+                      {
+                        "navigationEndpoint": {
+                          "watchEndpoint": {
+                            "videoId": "NnC2MtBSdsg",
+                            "watchEndpointMusicSupportedConfigs": {
+                              "watchEndpointMusicConfig": {
+                                "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                              }
+                            }
+                          }
+                        },
+                        "text": "Get Lucky (Daft Punk Remix)"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                  "text": {
+                    "runs": [
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                              }
+                            },
+                            "browseId": "UCRr1xG_2WIDs18a6cIiCxeA"
+                          }
+                        },
+                        "text": "Daft Punk"
+                      },
+                      {
+                        "text": ", "
+                      },
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                              }
+                            },
+                            "browseId": "UCJw8VyO6e3v6S0327AsgwcQ"
+                          }
+                        },
+                        "text": "Pharrell Williams"
+                      },
+                      {
+                        "text": " & "
+                      },
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                              }
+                            },
+                            "browseId": "UCThde8ccpEr6sP8dIHZ-ceQ"
+                          }
+                        },
+                        "text": "Nile Rodgers"
+                      },
+                      {
+                        "text": " • "
+                      },
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                              }
+                            },
+                            "browseId": "MPREb_Ho8dXDZrVQ1"
+                          }
+                        },
+                        "text": "Get Lucky"
+                      },
+                      {
+                        "text": " • "
+                      },
+                      {
+                        "text": "10:33"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                  "text": {
+                    "runs": [
+                      {
+                        "text": "2.5M plays"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "overlay": {
+              "musicItemThumbnailOverlayRenderer": {
+                "content": {
+                  "musicPlayButtonRenderer": {
+                    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+                    "playNavigationEndpoint": {
+                      "watchEndpoint": {
+                        "videoId": "NnC2MtBSdsg",
+                        "watchEndpointMusicSupportedConfigs": {
+                          "watchEndpointMusicConfig": {
+                            "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "playlistItemData": {
+              "videoId": "NnC2MtBSdsg"
+            },
+            "thumbnail": {
+              "musicThumbnailRenderer": {
+                "thumbnail": {
+                  "thumbnails": [
+                    {
+                      "height": 60,
+                      "url": "https://yt3.googleusercontent.com/rrUL5g-tx62qytZg5wy9TUKCqc_uEOXhTvtIEvvGw-3NwPoAecah6ZtNlahITr3lcCIfYOdxxL8LjuHM=w60-h60-l90-rj",
+                      "width": 60
+                    },
+                    {
+                      "height": 120,
+                      "url": "https://yt3.googleusercontent.com/rrUL5g-tx62qytZg5wy9TUKCqc_uEOXhTvtIEvvGw-3NwPoAecah6ZtNlahITr3lcCIfYOdxxL8LjuHM=w120-h120-l90-rj",
+                      "width": 120
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "musicResponsiveListItemRenderer": {
+            "flexColumns": [
+              {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                  "text": {
+                    "runs": [
+                      {
+                        "navigationEndpoint": {
+                          "watchEndpoint": {
+                            "videoId": "NnksieEEzbI",
+                            "watchEndpointMusicSupportedConfigs": {
+                              "watchEndpointMusicConfig": {
+                                "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                              }
+                            }
+                          }
+                        },
+                        "text": "Take Me Out (Daft Punk Remix)"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                  "text": {
+                    "runs": [
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                              }
+                            },
+                            "browseId": "UC02hzkbqEtyTdwRUpNsUnlA"
+                          }
+                        },
+                        "text": "Franz Ferdinand"
+                      },
+                      {
+                        "text": " • "
+                      },
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                              }
+                            },
+                            "browseId": "MPREb_6gXuDMAfN9l"
+                          }
+                        },
+                        "text": "Take Me Out (Remixes)"
+                      },
+                      {
+                        "text": " • "
+                      },
+                      {
+                        "text": "4:33"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                  "text": {
+                    "runs": [
+                      {
+                        "text": "1.8M plays"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "overlay": {
+              "musicItemThumbnailOverlayRenderer": {
+                "content": {
+                  "musicPlayButtonRenderer": {
+                    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+                    "playNavigationEndpoint": {
+                      "watchEndpoint": {
+                        "videoId": "NnksieEEzbI",
+                        "watchEndpointMusicSupportedConfigs": {
+                          "watchEndpointMusicConfig": {
+                            "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "playlistItemData": {
+              "videoId": "NnksieEEzbI"
+            },
+            "thumbnail": {
+              "musicThumbnailRenderer": {
+                "thumbnail": {
+                  "thumbnails": [
+                    {
+                      "height": 60,
+                      "url": "https://yt3.googleusercontent.com/uJHDL-FYO23SA19VzGZvIZlDZqqF_e2_nT370cHcE-KKk4xnhHvDCf9hWr57ItVR6YGQYNWgjpayf48m=w60-h60-l90-rj",
+                      "width": 60
+                    },
+                    {
+                      "height": 120,
+                      "url": "https://yt3.googleusercontent.com/uJHDL-FYO23SA19VzGZvIZlDZqqF_e2_nT370cHcE-KKk4xnhHvDCf9hWr57ItVR6YGQYNWgjpayf48m=w120-h120-l90-rj",
+                      "width": 120
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "musicResponsiveListItemRenderer": {
+            "flexColumns": [
+              {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                  "text": {
+                    "runs": [
+                      {
+                        "navigationEndpoint": {
+                          "watchEndpoint": {
+                            "videoId": "mHueXau8rSg",
+                            "watchEndpointMusicSupportedConfigs": {
+                              "watchEndpointMusicConfig": {
+                                "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                              }
+                            }
+                          }
+                        },
+                        "text": "Harder, Better, Faster, Stronger (Breakers Break Remix)"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                  "text": {
+                    "runs": [
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                              }
+                            },
+                            "browseId": "UCRr1xG_2WIDs18a6cIiCxeA"
+                          }
+                        },
+                        "text": "Daft Punk"
+                      },
+                      {
+                        "text": " • "
+                      },
+                      {
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                              }
+                            },
+                            "browseId": "MPREb_ZJtPoCrjyZu"
+                          }
+                        },
+                        "text": "Harder, Better, Faster, Stronger"
+                      },
+                      {
+                        "text": " • "
+                      },
+                      {
+                        "text": "4:39"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                  "text": {
+                    "runs": [
+                      {
+                        "text": "383K plays"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "overlay": {
+              "musicItemThumbnailOverlayRenderer": {
+                "content": {
+                  "musicPlayButtonRenderer": {
+                    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+                    "playNavigationEndpoint": {
+                      "watchEndpoint": {
+                        "videoId": "mHueXau8rSg",
+                        "watchEndpointMusicSupportedConfigs": {
+                          "watchEndpointMusicConfig": {
+                            "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "playlistItemData": {
+              "videoId": "mHueXau8rSg"
+            },
+            "thumbnail": {
+              "musicThumbnailRenderer": {
+                "thumbnail": {
+                  "thumbnails": [
+                    {
+                      "height": 60,
+                      "url": "https://yt3.googleusercontent.com/RaGEHgVDilK0epBuiLdSc0DbEDig7cLyTqjXZ61d85TkwvQ7-FLwJ3FtrhBeYCem01CptE_R9F85mJIU6Q=w60-h60-l90-rj",
+                      "width": 60
+                    },
+                    {
+                      "height": 120,
+                      "url": "https://yt3.googleusercontent.com/RaGEHgVDilK0epBuiLdSc0DbEDig7cLyTqjXZ61d85TkwvQ7-FLwJ3FtrhBeYCem01CptE_R9F85mJIU6Q=w120-h120-l90-rj",
+                      "width": 120
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      "continuations": [
+        {
+          "nextContinuationData": {
+            "continuation": "continuation"
+          }
+        }
+      ],
+      "shelfDivider": {
+        "musicShelfDividerRenderer": {
+          "hidden": true
+        }
+      }
+    }
+  },
+  "header": {
+    "musicHeaderRenderer": {
+      "header": {
+        "chipCloudRenderer": {
+          "chips": [
+            {
+              "chipCloudChipRenderer": {
+                "icon": {
+                  "iconType": "CLOSE"
+                },
+                "isSelected": false,
+                "navigationEndpoint": {
+                  "searchEndpoint": {
+                    "query": "daft punk"
+                  }
+                },
+                "style": {
+                  "styleType": "STYLE_SECONDARY"
+                },
+                "uniqueId": "Clear filters"
+              }
+            },
+            {
+              "chipCloudChipRenderer": {
+                "isSelected": false,
+                "navigationEndpoint": {
+                  "searchEndpoint": {
+                    "params": "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU%3D",
+                    "query": "daft punk"
+                  }
+                },
+                "style": {
+                  "styleType": "STYLE_DEFAULT"
+                },
+                "text": {
+                  "runs": [
+                    {
+                      "text": "Featured playlists"
+                    }
+                  ]
+                },
+                "uniqueId": "Featured playlists"
+              }
+            },
+            {
+              "chipCloudChipRenderer": {
+                "isSelected": false,
+                "navigationEndpoint": {
+                  "searchEndpoint": {
+                    "params": "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU%3D",
+                    "query": "daft punk"
+                  }
+                },
+                "style": {
+                  "styleType": "STYLE_DEFAULT"
+                },
+                "text": {
+                  "runs": [
+                    {
+                      "text": "Community playlists"
+                    }
+                  ]
+                },
+                "uniqueId": "Community playlists"
+              }
+            },
+            {
+              "chipCloudChipRenderer": {
+                "isSelected": true,
+                "navigationEndpoint": {
+                  "searchEndpoint": {
+                    "params": "EgWKAQIIAWoMEA4QChADEAQQCRAF",
+                    "query": "daft punk"
+                  }
+                },
+                "style": {
+                  "styleType": "STYLE_PRIMARY"
+                },
+                "text": {
+                  "runs": [
+                    {
+                      "text": "Songs"
+                    }
+                  ]
+                },
+                "uniqueId": "Songs"
+              }
+            },
+            {
+              "chipCloudChipRenderer": {
+                "isSelected": false,
+                "navigationEndpoint": {
+                  "searchEndpoint": {
+                    "params": "EgWKAQIQAWoMEA4QChADEAQQCRAF",
+                    "query": "daft punk"
+                  }
+                },
+                "style": {
+                  "styleType": "STYLE_DEFAULT"
+                },
+                "text": {
+                  "runs": [
+                    {
+                      "text": "Videos"
+                    }
+                  ]
+                },
+                "uniqueId": "Videos"
+              }
+            },
+            {
+              "chipCloudChipRenderer": {
+                "isSelected": false,
+                "navigationEndpoint": {
+                  "searchEndpoint": {
+                    "params": "EgWKAQIYAWoMEA4QChADEAQQCRAF",
+                    "query": "daft punk"
+                  }
+                },
+                "style": {
+                  "styleType": "STYLE_DEFAULT"
+                },
+                "text": {
+                  "runs": [
+                    {
+                      "text": "Albums"
+                    }
+                  ]
+                },
+                "uniqueId": "Albums"
+              }
+            },
+            {
+              "chipCloudChipRenderer": {
+                "isSelected": false,
+                "navigationEndpoint": {
+                  "searchEndpoint": {
+                    "params": "EgWKAQIgAWoMEA4QChADEAQQCRAF",
+                    "query": "daft punk"
+                  }
+                },
+                "style": {
+                  "styleType": "STYLE_DEFAULT"
+                },
+                "text": {
+                  "runs": [
+                    {
+                      "text": "Artists"
+                    }
+                  ]
+                },
+                "uniqueId": "Artists"
+              }
+            }
+          ],
+          "collapsedRowCount": 1,
+          "horizontalScrollable": true
+        }
+      }
+    }
+  }
+}

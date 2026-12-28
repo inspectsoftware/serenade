@@ -1,0 +1,11 @@
+---
+source: crates/osmia-innertube/tests/recorded_answers.rs
+expression: outlined(&name)
+---
+> Video gAjR4_CbPpQ "Harder, Better, Faster, Stronger" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA] 223s (165M views • 1.8M likes)
+  Video L93-7vRfxNs "Aerodynamic" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA] 213s (50M views • 268K likes)
+  Video uAOR6ib95kQ "DARE (feat. Shaun Ryder)" by Gorillaz [UCNIV5B_aJnLrKDSnW_MOmcQ] 290s (396M views • 2.7M likes)
+  Video FQlAEiCb8m0 "Music Sounds Better With You (Radio Edit)" by Stardust [UCjuD2g8i12Kwl-7NUOthFgw] 263s (201M views • 1.6M likes)
+lyrics: MPLYt_R8XmLxpBwnO
+related: MPTRt_R8XmLxpBwnO
+next: yes

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use osmia_core::{SecretUrl, Token};
 use serde_json::Value;
 use url::{Url, form_urlencoded};
@@ -11,6 +13,9 @@ pub struct PlayerAnswer {
     pub audio: Vec<AudioFormat>,
     pub audio_without_address: usize,
     pub history_url: Option<SecretUrl>,
+    pub hls_url: Option<SecretUrl>,
+    pub expires_in: Option<Duration>,
+    pub duration: Option<Duration>,
 }
 
 #[derive(Debug)]
@@ -19,6 +24,7 @@ pub struct AudioFormat {
     pub mime: String,
     pub bitrate: u32,
     pub length: Option<u64>,
+    pub loudness_db: Option<f32>,
     pub url: LockedUrl,
 }
 
@@ -36,7 +42,8 @@ impl PlayerAnswer {
         let status = playability["status"]
             .as_str()
             .ok_or(TubeError::Changed("the player answer has no status"))?;
-        let formats: Vec<_> = answer["streamingData"]["adaptiveFormats"]
+        let streams = &answer["streamingData"];
+        let formats: Vec<_> = streams["adaptiveFormats"]
             .as_array()
             .into_iter()
             .flatten()
@@ -51,16 +58,26 @@ impl PlayerAnswer {
             reason: playability["reason"].as_str().map(str::to_owned),
             audio_without_address: formats.len() - audio.len(),
             audio,
-            history_url: answer["playbackTracking"]["videostatsPlaybackUrl"]["baseUrl"]
-                .as_str()
-                .and_then(|url| url.parse().ok())
-                .map(SecretUrl::new),
+            history_url: secret_url(
+                &answer["playbackTracking"]["videostatsPlaybackUrl"]["baseUrl"],
+            ),
+            hls_url: secret_url(&streams["hlsManifestUrl"]),
+            expires_in: seconds(&streams["expiresInSeconds"]),
+            duration: seconds(&answer["videoDetails"]["lengthSeconds"]),
         })
     }
 
     pub fn format(&self, itag: u16) -> Option<&AudioFormat> {
         self.audio.iter().find(|format| format.itag == itag)
     }
+}
+
+fn secret_url(url: &Value) -> Option<SecretUrl> {
+    Some(SecretUrl::new(url.as_str()?.parse().ok()?))
+}
+
+fn seconds(text: &Value) -> Option<Duration> {
+    text.as_str()?.parse().ok().map(Duration::from_secs)
 }
 
 fn is_audio(format: &Value) -> bool {
@@ -78,6 +95,9 @@ impl AudioFormat {
             length: format["contentLength"]
                 .as_str()
                 .and_then(|length| length.parse().ok()),
+            loudness_db: format["loudnessDb"]
+                .as_f64()
+                .map(|loudness| loudness as f32),
             url: LockedUrl::read(format)?,
         })
     }
@@ -140,7 +160,12 @@ mod tests {
     fn answer(formats: Value) -> PlayerAnswer {
         PlayerAnswer::read(&json!({
             "playabilityStatus": {"status": "OK"},
-            "streamingData": {"adaptiveFormats": formats},
+            "streamingData": {
+                "adaptiveFormats": formats,
+                "expiresInSeconds": "21540",
+                "hlsManifestUrl": "https://manifest.googlevideo.com/api/manifest/hls_variant/x",
+            },
+            "videoDetails": {"lengthSeconds": "223"},
             "playbackTracking": {"videostatsPlaybackUrl": {"baseUrl": "https://s.youtube.com/api/stats/playback?docid=x"}},
         }))
         .unwrap()
@@ -150,20 +175,28 @@ mod tests {
     fn a_plain_address_gets_the_solved_n() {
         let answer = answer(json!([
             {"itag": 137, "mimeType": "video/mp4", "bitrate": 1, "url": "https://r1.googlevideo.com/v"},
-            {"itag": 251, "mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 145000, "contentLength": "42",
+            {"itag": 251, "mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 145000, "contentLength": "42", "loudnessDb": 3.5,
              "url": "https://r1.googlevideo.com/v?a=1&n=locked&b=x%2Fy"},
             {"itag": 140, "mimeType": "audio/mp4", "bitrate": 130000},
         ]));
         assert_eq!(answer.audio.len(), 1);
         assert_eq!(answer.audio_without_address, 1);
         let format = answer.format(251).unwrap();
-        assert_eq!(format.length, Some(42));
+        assert_eq!((format.length, format.loudness_db), (Some(42), Some(3.5)));
         assert_eq!(format.url.n, Some(Token::new("locked")));
         let open = format.url.unlock(Some(&Token::new("free")), None);
         assert_eq!(
             open.expose().as_str(),
             "https://r1.googlevideo.com/v?a=1&n=free&b=x%2Fy"
         );
+    }
+
+    #[test]
+    fn the_answer_tells_length_and_expiry() {
+        let answer = answer(json!([]));
+        assert_eq!(answer.duration, Some(Duration::from_secs(223)));
+        assert_eq!(answer.expires_in, Some(Duration::from_secs(21540)));
+        assert!(answer.hls_url.is_some());
     }
 
     #[test]

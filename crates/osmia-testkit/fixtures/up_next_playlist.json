@@ -1,0 +1,558 @@
+{
+  "contents": {
+    "singleColumnMusicWatchNextResultsRenderer": {
+      "tabbedRenderer": {
+        "watchNextTabbedResultsRenderer": {
+          "tabs": [
+            {
+              "tabRenderer": {
+                "content": {
+                  "musicQueueRenderer": {
+                    "content": {
+                      "playlistPanelRenderer": {
+                        "contents": [
+                          {
+                            "playlistPanelVideoRenderer": {
+                              "canReorder": true,
+                              "lengthText": {
+                                "runs": [
+                                  {
+                                    "text": "3:22"
+                                  }
+                                ]
+                              },
+                              "longBylineText": {
+                                "runs": [
+                                  {
+                                    "navigationEndpoint": {
+                                      "browseEndpoint": {
+                                        "browseEndpointContextSupportedConfigs": {
+                                          "browseEndpointContextMusicConfig": {
+                                            "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                          }
+                                        },
+                                        "browseId": "UC6GBKGYX6b3guHlqHLx6IzQ"
+                                      }
+                                    },
+                                    "text": "Olivia Dean"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "text": "145M views"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "text": "732K likes"
+                                  }
+                                ]
+                              },
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "index": 0,
+                                  "params": "OAHyAQQIARgD",
+                                  "playlistId": "RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs",
+                                  "videoId": "oIv_Y2RPQ_A",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "hasPersistentPlaylistPanel": true,
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                                    }
+                                  }
+                                }
+                              },
+                              "queueNavigationEndpoint": {
+                                "queueAddEndpoint": {
+                                  "params": "Q0FJJTNE",
+                                  "queueInsertPosition": "INSERT_AT_END",
+                                  "queueTarget": {
+                                    "videoId": "oIv_Y2RPQ_A"
+                                  }
+                                }
+                              },
+                              "selected": true,
+                              "shortBylineText": {
+                                "runs": [
+                                  {
+                                    "text": "Olivia Dean"
+                                  }
+                                ]
+                              },
+                              "thumbnail": {
+                                "thumbnails": [
+                                  {
+                                    "height": 225,
+                                    "url": "https://i.ytimg.com/vi/oIv_Y2RPQ_A/hqdefault.jpg",
+                                    "width": 400
+                                  },
+                                  {
+                                    "height": 450,
+                                    "url": "https://i.ytimg.com/vi/oIv_Y2RPQ_A/hq720.jpg",
+                                    "width": 800
+                                  },
+                                  {
+                                    "height": 479,
+                                    "url": "https://i.ytimg.com/vi/oIv_Y2RPQ_A/hq720.jpg",
+                                    "width": 853
+                                  }
+                                ]
+                              },
+                              "title": {
+                                "runs": [
+                                  {
+                                    "text": "Man I Need"
+                                  }
+                                ]
+                              },
+                              "videoId": "oIv_Y2RPQ_A"
+                            }
+                          },
+                          {
+                            "playlistPanelVideoRenderer": {
+                              "canReorder": true,
+                              "lengthText": {
+                                "runs": [
+                                  {
+                                    "text": "3:40"
+                                  }
+                                ]
+                              },
+                              "longBylineText": {
+                                "runs": [
+                                  {
+                                    "navigationEndpoint": {
+                                      "browseEndpoint": {
+                                        "browseEndpointContextSupportedConfigs": {
+                                          "browseEndpointContextMusicConfig": {
+                                            "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                          }
+                                        },
+                                        "browseId": "UCSzWQmDsKG37iKN2vw1G-2Q"
+                                      }
+                                    },
+                                    "text": "Don Toliver"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "text": "6.4M views"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "text": "104K likes"
+                                  }
+                                ]
+                              },
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "index": 1,
+                                  "params": "OAHyAQQIARgD",
+                                  "playlistId": "RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs",
+                                  "videoId": "1QVc2oudTYU",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "hasPersistentPlaylistPanel": true,
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                                    }
+                                  }
+                                }
+                              },
+                              "queueNavigationEndpoint": {
+                                "queueAddEndpoint": {
+                                  "params": "Q0FJJTNE",
+                                  "queueInsertPosition": "INSERT_AT_END",
+                                  "queueTarget": {
+                                    "videoId": "1QVc2oudTYU"
+                                  }
+                                }
+                              },
+                              "selected": false,
+                              "shortBylineText": {
+                                "runs": [
+                                  {
+                                    "text": "Don Toliver"
+                                  }
+                                ]
+                              },
+                              "thumbnail": {
+                                "thumbnails": [
+                                  {
+                                    "height": 225,
+                                    "url": "https://i.ytimg.com/vi/1QVc2oudTYU/hqdefault.jpg",
+                                    "width": 400
+                                  },
+                                  {
+                                    "height": 450,
+                                    "url": "https://i.ytimg.com/vi/1QVc2oudTYU/hq720.jpg",
+                                    "width": 800
+                                  },
+                                  {
+                                    "height": 479,
+                                    "url": "https://i.ytimg.com/vi/1QVc2oudTYU/hq720.jpg",
+                                    "width": 853
+                                  }
+                                ]
+                              },
+                              "title": {
+                                "runs": [
+                                  {
+                                    "text": "VOGUE (feat. Tame Impala & FKA Twigs)"
+                                  }
+                                ]
+                              },
+                              "videoId": "1QVc2oudTYU"
+                            }
+                          },
+                          {
+                            "playlistPanelVideoRenderer": {
+                              "canReorder": true,
+                              "lengthText": {
+                                "runs": [
+                                  {
+                                    "text": "3:29"
+                                  }
+                                ]
+                              },
+                              "longBylineText": {
+                                "runs": [
+                                  {
+                                    "navigationEndpoint": {
+                                      "browseEndpoint": {
+                                        "browseEndpointContextSupportedConfigs": {
+                                          "browseEndpointContextMusicConfig": {
+                                            "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                          }
+                                        },
+                                        "browseId": "UCu4DT36ncDBhuBo1w_vZsFg"
+                                      }
+                                    },
+                                    "text": "Ashe"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "text": "70M views"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "text": "448K likes"
+                                  }
+                                ]
+                              },
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "index": 2,
+                                  "params": "OAHyAQQIARgD",
+                                  "playlistId": "RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs",
+                                  "videoId": "DLV8FpyxZPQ",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "hasPersistentPlaylistPanel": true,
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                                    }
+                                  }
+                                }
+                              },
+                              "queueNavigationEndpoint": {
+                                "queueAddEndpoint": {
+                                  "params": "Q0FJJTNE",
+                                  "queueInsertPosition": "INSERT_AT_END",
+                                  "queueTarget": {
+                                    "videoId": "DLV8FpyxZPQ"
+                                  }
+                                }
+                              },
+                              "selected": false,
+                              "shortBylineText": {
+                                "runs": [
+                                  {
+                                    "text": "Ashe"
+                                  }
+                                ]
+                              },
+                              "thumbnail": {
+                                "thumbnails": [
+                                  {
+                                    "height": 225,
+                                    "url": "https://i.ytimg.com/vi/DLV8FpyxZPQ/hqdefault.jpg",
+                                    "width": 400
+                                  },
+                                  {
+                                    "height": 450,
+                                    "url": "https://i.ytimg.com/vi/DLV8FpyxZPQ/hq720.jpg",
+                                    "width": 800
+                                  },
+                                  {
+                                    "height": 479,
+                                    "url": "https://i.ytimg.com/vi/DLV8FpyxZPQ/hq720.jpg",
+                                    "width": 853
+                                  }
+                                ]
+                              },
+                              "title": {
+                                "runs": [
+                                  {
+                                    "text": "Stop The Wedding!"
+                                  }
+                                ]
+                              },
+                              "videoId": "DLV8FpyxZPQ"
+                            }
+                          },
+                          {
+                            "playlistPanelVideoRenderer": {
+                              "canReorder": true,
+                              "lengthText": {
+                                "runs": [
+                                  {
+                                    "text": "3:42"
+                                  }
+                                ]
+                              },
+                              "longBylineText": {
+                                "runs": [
+                                  {
+                                    "navigationEndpoint": {
+                                      "browseEndpoint": {
+                                        "browseEndpointContextSupportedConfigs": {
+                                          "browseEndpointContextMusicConfig": {
+                                            "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                          }
+                                        },
+                                        "browseId": "UCcJLC91v0A0iD-CMUWdZkig"
+                                      }
+                                    },
+                                    "text": "Justice"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "navigationEndpoint": {
+                                      "browseEndpoint": {
+                                        "browseEndpointContextSupportedConfigs": {
+                                          "browseEndpointContextMusicConfig": {
+                                            "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                                          }
+                                        },
+                                        "browseId": "MPREb_xQBJ8esoHp9"
+                                      }
+                                    },
+                                    "text": "Grand Theft Auto VI: The Album (Deluxe Edition)"
+                                  },
+                                  {
+                                    "text": " • "
+                                  },
+                                  {
+                                    "text": "2026"
+                                  }
+                                ]
+                              },
+                              "navigationEndpoint": {
+                                "watchEndpoint": {
+                                  "index": 3,
+                                  "params": "OAHyAQQIARgD",
+                                  "playlistId": "RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs",
+                                  "videoId": "eGEHubiSgXg",
+                                  "watchEndpointMusicSupportedConfigs": {
+                                    "watchEndpointMusicConfig": {
+                                      "hasPersistentPlaylistPanel": true,
+                                      "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                    }
+                                  }
+                                }
+                              },
+                              "queueNavigationEndpoint": {
+                                "queueAddEndpoint": {
+                                  "params": "Q0FJJTNE",
+                                  "queueInsertPosition": "INSERT_AT_END",
+                                  "queueTarget": {
+                                    "videoId": "eGEHubiSgXg"
+                                  }
+                                }
+                              },
+                              "selected": false,
+                              "shortBylineText": {
+                                "runs": [
+                                  {
+                                    "text": "Justice"
+                                  }
+                                ]
+                              },
+                              "thumbnail": {
+                                "thumbnails": [
+                                  {
+                                    "height": 60,
+                                    "url": "https://yt3.googleusercontent.com/cF0mJK2L6NobMViqU5VD-CXzIOkjM8TX4KLk9eAJyMKdriMpCfCJei6Kqdkimb4gFX8plN4rIUh19jHAag=w60-h60-l90-rj",
+                                    "width": 60
+                                  },
+                                  {
+                                    "height": 120,
+                                    "url": "https://yt3.googleusercontent.com/cF0mJK2L6NobMViqU5VD-CXzIOkjM8TX4KLk9eAJyMKdriMpCfCJei6Kqdkimb4gFX8plN4rIUh19jHAag=w120-h120-l90-rj",
+                                    "width": 120
+                                  },
+                                  {
+                                    "height": 180,
+                                    "url": "https://yt3.googleusercontent.com/cF0mJK2L6NobMViqU5VD-CXzIOkjM8TX4KLk9eAJyMKdriMpCfCJei6Kqdkimb4gFX8plN4rIUh19jHAag=w180-h180-l90-rj",
+                                    "width": 180
+                                  },
+                                  {
+                                    "height": 226,
+                                    "url": "https://yt3.googleusercontent.com/cF0mJK2L6NobMViqU5VD-CXzIOkjM8TX4KLk9eAJyMKdriMpCfCJei6Kqdkimb4gFX8plN4rIUh19jHAag=w226-h226-l90-rj",
+                                    "width": 226
+                                  },
+                                  {
+                                    "height": 302,
+                                    "url": "https://yt3.googleusercontent.com/cF0mJK2L6NobMViqU5VD-CXzIOkjM8TX4KLk9eAJyMKdriMpCfCJei6Kqdkimb4gFX8plN4rIUh19jHAag=w302-h302-l90-rj",
+                                    "width": 302
+                                  },
+                                  {
+                                    "height": 544,
+                                    "url": "https://yt3.googleusercontent.com/cF0mJK2L6NobMViqU5VD-CXzIOkjM8TX4KLk9eAJyMKdriMpCfCJei6Kqdkimb4gFX8plN4rIUh19jHAag=w544-h544-l90-rj",
+                                    "width": 544
+                                  }
+                                ]
+                              },
+                              "title": {
+                                "runs": [
+                                  {
+                                    "text": "Flower In A Hurricane (feat. King Gizzard & The Lizard Wizard, SZA, Tame Impala & King Gizzard)"
+                                  }
+                                ]
+                              },
+                              "videoId": "eGEHubiSgXg"
+                            }
+                          }
+                        ],
+                        "continuations": [
+                          {
+                            "nextRadioContinuationData": {
+                              "continuation": "continuation"
+                            }
+                          }
+                        ],
+                        "isInfinite": false,
+                        "playlistId": "RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs"
+                      }
+                    },
+                    "hack": true,
+                    "header": {
+                      "musicQueueHeaderRenderer": {
+                        "buttons": [
+                          {
+                            "chipCloudChipRenderer": {
+                              "icon": {
+                                "iconType": "ADD_TO_PLAYLIST"
+                              },
+                              "isSelected": false,
+                              "navigationEndpoint": {
+                                "saveQueueToPlaylistCommand": {}
+                              },
+                              "style": {
+                                "styleType": "STYLE_TRANSPARENT"
+                              },
+                              "text": {
+                                "runs": [
+                                  {
+                                    "text": "Save"
+                                  }
+                                ]
+                              },
+                              "uniqueId": "Save"
+                            }
+                          }
+                        ],
+                        "subtitle": {
+                          "runs": [
+                            {
+                              "text": "The Hit List"
+                            }
+                          ]
+                        },
+                        "title": {
+                          "runs": [
+                            {
+                              "text": "Playing from"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "musicQueueConfig": {}
+                  }
+                },
+                "title": "Up next"
+              }
+            },
+            {
+              "tabRenderer": {
+                "endpoint": {
+                  "browseEndpoint": {
+                    "browseEndpointContextSupportedConfigs": {
+                      "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_TRACK_LYRICS"
+                      }
+                    },
+                    "browseId": "MPLYt_vDmPKZvb3go"
+                  }
+                },
+                "title": "Lyrics"
+              }
+            },
+            {
+              "tabRenderer": {
+                "content": {
+                  "sectionListRenderer": {
+                    "continuations": [
+                      {
+                        "reloadContinuationData": {
+                          "continuation": "continuation"
+                        }
+                      }
+                    ],
+                    "targetId": "oIv_Y2RPQ_A"
+                  }
+                },
+                "title": "Comments"
+              }
+            },
+            {
+              "tabRenderer": {
+                "endpoint": {
+                  "browseEndpoint": {
+                    "browseEndpointContextSupportedConfigs": {
+                      "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_TRACK_RELATED"
+                      }
+                    },
+                    "browseId": "MPTRt_vDmPKZvb3go",
+                    "params": "ggMvUi0KK1JEQ0xBSzV1eV9rbVBSakhERUNJY3VWd25Lc3gyTmc3ZnlOZ0ZLV05KRnM%3D"
+                  }
+                },
+                "title": "Related"
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "frameworkUpdates": {
+    "entityBatchUpdate": {
+      "mutations": [],
+      "timestamp": {
+        "nanos": 729153651,
+        "seconds": "1798473134"
+      }
+    }
+  }
+}

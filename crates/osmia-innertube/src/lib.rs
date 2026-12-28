@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod account;
+pub mod covers;
 mod error;
 pub mod history;
 pub mod parse;
@@ -9,3 +10,4 @@ pub mod solver;
 
 pub use account::{CookieJar, Session};
 pub use error::TubeError;
+pub use request::{Place, Tube};

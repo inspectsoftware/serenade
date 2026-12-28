@@ -1,9 +1,11 @@
+mod browse;
+
 use std::time::{Duration, Instant};
 
 use clap::ValueEnum;
-use osmia_core::VideoId;
+use osmia_core::{SecretUrl, VideoId};
 use osmia_innertube::{
-    CookieJar, Session, TubeError, history, parse,
+    CookieJar, Place, Session, Tube, TubeError, history, parse,
     parse::{AudioFormat, PlayerAnswer},
     request,
     solver::{Challenges, PlayerScript, Solver},
@@ -22,6 +24,8 @@ const HISTORY_WAIT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Question {
+    /// Does every kind of page open and a song play? Needs no account
+    Browse,
     /// Does YouTube's script still solve? Needs no account
     Solver,
     /// Does Google accept the sign-in window? (U1)
@@ -34,22 +38,27 @@ pub enum Question {
     History,
 }
 
-struct Signed<'a> {
-    net: &'a Net,
-    session: Session,
+struct Signed {
+    tube: Tube,
     solver: Solver,
 }
 
 pub fn run(questions: &[Question]) -> Result<(), Failure> {
     let net = Net::new()?;
     let runtime = Runtime::new()?;
+    if questions.contains(&Question::Browse) {
+        runtime.block_on(browse::ask(net.clone()))?;
+    }
+    if questions == [Question::Browse] {
+        return Ok(());
+    }
     let solver = runtime.block_on(prepare(&net))?;
     if questions.contains(&Question::Solver) {
         runtime.block_on(ask_solver(&solver))?;
     }
     if questions
         .iter()
-        .all(|question| *question == Question::Solver)
+        .all(|question| matches!(question, Question::Browse | Question::Solver))
     {
         return Ok(());
     }
@@ -61,8 +70,7 @@ pub fn run(questions: &[Question]) -> Result<(), Failure> {
         jar.has("LOGIN_INFO")
     );
     let signed = Signed {
-        net: &net,
-        session: Session::new(jar),
+        tube: Tube::new(net, Place::default(), Some(Session::new(jar))),
         solver,
     };
     runtime.block_on(signed.answer(questions))
@@ -120,20 +128,38 @@ fn describe(player: &PlayerAnswer) {
     }
 }
 
-impl Signed<'_> {
+async fn load_all(net: &Net, url: &SecretUrl, total: u64) -> String {
+    let started = Instant::now();
+    let mut loaded = 0;
+    while loaded < total {
+        let wanted = PIECE.min(total - loaded);
+        let problem = match request::piece(net, url.expose(), loaded, wanted).await {
+            Ok(answer) if answer.body.len() as u64 == wanted => {
+                loaded += wanted;
+                continue;
+            }
+            Ok(answer) => format!("{} instead of {wanted} bytes", answer.body.len()),
+            Err(error) => error.to_string(),
+        };
+        return format!("STOPS at {loaded} of {total} bytes: {problem}");
+    }
+    format!(
+        "loads completely: {total} bytes in {:.1} s",
+        started.elapsed().as_secs_f32()
+    )
+}
+
+impl Signed {
     async fn answer(&self, questions: &[Question]) -> Result<(), Failure> {
         match self.sees_account().await {
             Ok(seen) => println!("U1: YouTube Music sees a signed-in account: {seen}"),
             Err(error) => println!("U1: no answer: {error}"),
         }
         let song = VideoId::parse(TEST_SONG).ok_or("the test song has a wrong id")?;
-        let player = request::player(
-            self.net,
-            &self.session,
-            &song,
-            self.solver.signature_timestamp,
-        )
-        .await?;
+        let player = self
+            .tube
+            .account_player(&song, self.solver.signature_timestamp)
+            .await?;
         describe(&player);
         if questions.contains(&Question::Premium) {
             self.play_all("U2", &player, &PREMIUM_ITAGS).await;
@@ -150,7 +176,7 @@ impl Signed<'_> {
     }
 
     async fn sees_account(&self) -> Result<bool, TubeError> {
-        parse::is_signed_in(&request::account_menu(self.net, &self.session).await?)
+        parse::is_signed_in(&self.tube.account_menu().await?)
     }
 
     async fn play_all(&self, question: &str, player: &PlayerAnswer, itags: &[u16]) {
@@ -176,32 +202,11 @@ impl Signed<'_> {
             })
             .await?;
         let url = format.url.unlock(open.n.as_ref(), open.signature.as_ref());
-        let started = Instant::now();
-        let mut loaded = 0;
-        while loaded < total {
-            let wanted = PIECE.min(total - loaded);
-            match request::piece(self.net, url.expose(), loaded, wanted).await {
-                Ok(answer) if answer.body.len() as u64 == wanted => loaded += wanted,
-                Ok(answer) => {
-                    let got = answer.body.len();
-                    return Ok(format!(
-                        "STOPS at {loaded} of {total} bytes: {got} instead of {wanted} bytes"
-                    ));
-                }
-                Err(error) => return Ok(format!("STOPS at {loaded} of {total} bytes: {error}")),
-            }
-        }
-        Ok(format!(
-            "loads completely: {total} bytes in {:.1} s",
-            started.elapsed().as_secs_f32()
-        ))
+        Ok(load_all(self.tube.net(), &url, total).await)
     }
 
     async fn check_history(&self, song: &VideoId, player: &PlayerAnswer) -> Result<(), Failure> {
-        let newest = history::recent(self.net, &self.session)
-            .await?
-            .into_iter()
-            .next();
+        let newest = history::recent(&self.tube).await?.into_iter().next();
         if newest.as_ref() == Some(song) {
             println!("U4: the test song is already the newest entry, play something else first");
             return Ok(());
@@ -210,10 +215,10 @@ impl Signed<'_> {
             .history_url
             .as_ref()
             .ok_or("the player answer has no history address")?;
-        history::record(self.net, &self.session, url).await?;
+        history::record(&self.tube, url).await?;
         for _ in 0..HISTORY_CHECKS {
             tokio::time::sleep(HISTORY_WAIT).await;
-            if history::recent(self.net, &self.session).await?.first() == Some(song) {
+            if history::recent(&self.tube).await?.first() == Some(song) {
                 println!("U4: the play is the newest entry in the account's history");
                 return Ok(());
             }

@@ -1,0 +1,10 @@
+---
+source: crates/osmia-innertube/tests/recorded_answers.rs
+expression: outlined(&name)
+---
+# Videos
+  Video 1hA9vyUeKRs "Instant Crush (radio edit) (feat. Julian Casablancas)" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA] 330s (13M views)
+  Video RS83aTbjZeQ "Daft Punk - Instant Crush (Lyrics) ft. Julian Casablancas" by 7clouds Dance [UCnsFijU5x7IxZgIv5_P9JSg] 338s (3.5M views)
+  Video em0MknB6wFo "Something About Us" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA] 233s (31M views)
+  Video FGBhQbmPwH8 "One More Time" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA] 322s (630M views)
+  ... more

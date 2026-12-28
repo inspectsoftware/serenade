@@ -1,5 +1,5 @@
 use osmia_core::{Cookie, SecretUrl, Token, VideoId};
-use osmia_innertube::{CookieJar, Session, history, parse, request};
+use osmia_innertube::{CookieJar, Place, Session, Tube, history, parse};
 use osmia_net::Net;
 use serde_json::json;
 use wiremock::{
@@ -16,15 +16,15 @@ fn session() -> Session {
     }]))
 }
 
-async fn server_and_net() -> (MockServer, Net) {
+async fn server_and_tube(session: Session) -> (MockServer, Tube) {
     let server = MockServer::start().await;
     let net = Net::with_stand_in(*server.address()).unwrap();
-    (server, net)
+    (server, Tube::new(net, Place::default(), Some(session)))
 }
 
 #[tokio::test]
 async fn the_player_request_is_signed_and_carries_the_timestamp() {
-    let (server, net) = server_and_net().await;
+    let (server, tube) = server_and_tube(session()).await;
     Mock::given(method("POST"))
         .and(path("/music.youtube.com/youtubei/v1/player"))
         .and(header("cookie", "SAPISID=planted-secret"))
@@ -45,15 +45,13 @@ async fn the_player_request_is_signed_and_carries_the_timestamp() {
         .mount(&server)
         .await;
     let song = VideoId::parse("gAjR4_CbPpQ").unwrap();
-    let answer = request::player(&net, &session(), &song, 20732)
-        .await
-        .unwrap();
+    let answer = tube.account_player(&song, 20732).await.unwrap();
     assert_eq!(answer.status, "OK");
 }
 
 #[tokio::test]
 async fn a_brand_channel_is_named_in_the_request() {
-    let (server, net) = server_and_net().await;
+    let (server, tube) = server_and_tube(session().as_channel(1, Some("1234".into()))).await;
     Mock::given(path("/music.youtube.com/youtubei/v1/account/account_menu"))
         .and(header("x-goog-authuser", "1"))
         .and(header("x-goog-pageid", "1234"))
@@ -63,14 +61,13 @@ async fn a_brand_channel_is_named_in_the_request() {
         .expect(1)
         .mount(&server)
         .await;
-    let channel = session().as_channel(1, Some("1234".into()));
-    let menu = request::account_menu(&net, &channel).await.unwrap();
+    let menu = tube.account_menu().await.unwrap();
     assert!(!parse::is_signed_in(&menu).unwrap());
 }
 
 #[tokio::test]
 async fn a_play_is_recorded_once_on_its_own_host() {
-    let (server, net) = server_and_net().await;
+    let (server, tube) = server_and_tube(session()).await;
     Mock::given(method("GET"))
         .and(path("/s.youtube.com/api/stats/playback"))
         .and(query_param("docid", "gAjR4_CbPpQ"))
@@ -86,7 +83,7 @@ async fn a_play_is_recorded_once_on_its_own_host() {
             .parse()
             .unwrap(),
     );
-    history::record(&net, &session(), &url).await.unwrap();
+    history::record(&tube, &url).await.unwrap();
 }
 
 #[test]

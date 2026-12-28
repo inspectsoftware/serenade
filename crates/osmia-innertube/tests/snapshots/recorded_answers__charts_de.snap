@@ -1,0 +1,15 @@
+---
+source: crates/osmia-innertube/tests/recorded_answers.rs
+expression: outlined(&name)
+---
+title: Charts
+countries: ZZ AR AU AT BE BO BR CA CL CO CR CZ DK DO EC EG SV EE FI FR DE GT HN HK HU IS IN ID IE IL IT JP KE LU MY MX NL NZ NI NG NO PA PY PE PH PL PT RO RU SA RS SG ZA KR ES SE CH TW TZ TH TR UG UA AE GB US UY VN ZW
+# Video charts
+  Playlist "Trending 20 Germany" [VLOLAK5uy_nPQBmQpOIYYxuvYW4gIHsjgDqX9kc--Dg] (Chart • YouTube Charts) plays OLAK5uy_nPQBmQpOIYYxuvYW4gIHsjgDqX9kc--Dg
+  Playlist "Daily Top Music Videos - Germany" [VLPL4fGSI1pDJn5rJbsNK7m0YEDZd7sK4cp_] (Chart • YouTube Charts) plays PL4fGSI1pDJn5rJbsNK7m0YEDZd7sK4cp_
+  Playlist "Top 100 Music Videos Germany" [VLPL4fGSI1pDJn4X-OicSCOy-dChXWdTgziQ] (Chart • YouTube Charts) plays PL4fGSI1pDJn4X-OicSCOy-dChXWdTgziQ
+# Top artists
+  Artist "BLOK3" [UCZpmeLoLLb3vmxgscRyLPgw] (2.38M subscribers)
+  Artist "Bonez MC" [UC8gxc2fYnL1tHPOXHXyI6sQ] (268K subscribers)
+  Artist "Sido" [UCgosMU69MpoCqhuS1JZj6Cw] (1.63M subscribers)
+  Artist "Helene Fischer" [UCE7_p3lcXA-YXRZp2PjrgYw] (1.25M subscribers)

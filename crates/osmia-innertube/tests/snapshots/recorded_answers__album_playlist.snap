@@ -1,0 +1,9 @@
+---
+source: crates/osmia-innertube/tests/recorded_answers.rs
+expression: outlined(&name)
+---
+# (no title)
+  Song fa5IWHDbftI "One More Time" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA] on Discovery [MPREb_7ltM34kr0mH] 321s
+  Song 52fNscjkST4 "Aerodynamic" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA] on Discovery [MPREb_7ltM34kr0mH] 213s
+  Song Smi8vAbm_8o "Digital Love" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA] on Discovery [MPREb_7ltM34kr0mH] 302s
+  Song JhulBGMA7G4 "Harder, Better, Faster, Stronger" by Daft Punk [UCRr1xG_2WIDs18a6cIiCxeA] on Discovery [MPREb_7ltM34kr0mH] 227s

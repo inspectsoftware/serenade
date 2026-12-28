@@ -1,33 +1,28 @@
 use osmia_core::{SecretUrl, VideoId};
-use osmia_net::{Call, Net};
+use osmia_net::Call;
 use serde_json::Value;
 
 use crate::{
-    Session, TubeError,
+    Tube, TubeError,
     parse::find_all,
-    request::{browse, signed},
+    request::catalogue::{HISTORY, Question},
 };
 
-const HISTORY_PAGE: &str = "FEmusic_history";
 const NONCE_LETTERS: &[u8; 64] =
     b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
 
-pub async fn record(
-    net: &Net,
-    session: &Session,
-    history_url: &SecretUrl,
-) -> Result<(), TubeError> {
+pub async fn record(tube: &Tube, history_url: &SecretUrl) -> Result<(), TubeError> {
     let mut url = history_url.expose().clone();
     url.query_pairs_mut()
         .append_pair("ver", "2")
         .append_pair("c", "WEB_REMIX")
         .append_pair("cpn", &nonce());
-    signed(net, session, Call::get(url).only_once()).await?;
+    tube.send_own(Call::get(url).only_once()).await?;
     Ok(())
 }
 
-pub async fn recent(net: &Net, session: &Session) -> Result<Vec<VideoId>, TubeError> {
-    let page = browse(net, session, HISTORY_PAGE).await?;
+pub async fn recent(tube: &Tube) -> Result<Vec<VideoId>, TubeError> {
+    let page = tube.answer(&Question::page(HISTORY)).await?;
     if find_all(&page, "sectionListRenderer").is_empty() {
         return Err(TubeError::Changed("the history page has no list"));
     }

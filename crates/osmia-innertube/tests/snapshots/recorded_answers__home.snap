@@ -1,0 +1,21 @@
+---
+source: crates/osmia-innertube/tests/recorded_answers.rs
+expression: outlined(&name)
+---
+chips: Workout, Energize, Relax, Feel good, Commute, Party, Romance, Sad, Focus, Sleep
+# Winter Warmth
+  Playlist "Chilled Dance Anthems" [VLRDCLAK5uy_nzABe7CwJJ6FpItwp1LJHEejR40FtA_Q4 +params] (Bonobo, Massive Attack, Moby, Lemon Jelly) plays RDCLAK5uy_nzABe7CwJJ6FpItwp1LJHEejR40FtA_Q4
+  Playlist "deep chill" [VLRDCLAK5uy_mPolD_J22gS1SKxufARWcTZd1UrAH_0ZI +params] (Ben Böhmer, Kasbo, Lane 8, Malou) plays RDCLAK5uy_mPolD_J22gS1SKxufARWcTZd1UrAH_0ZI
+  Playlist "Lofi Loft" [VLRDCLAK5uy_kb7EBi6y3GrtJri4_ZH56Ms786DFEimbM +params] (Evil Needle, Brenk Sinatra, Philanthrope, Kupla) plays RDCLAK5uy_kb7EBi6y3GrtJri4_ZH56Ms786DFEimbM
+  Playlist "Coffee Shop Indie" [VLRDCLAK5uy_kuj0ZF7ijSaRt3ZlJ3iv2YOWBjp9zyF1Q +params] (Hozier, Novo Amor, The Favors, FINNEAS) plays RDCLAK5uy_kuj0ZF7ijSaRt3ZlJ3iv2YOWBjp9zyF1Q
+# All hits
+  Playlist "Pop Gold" [VLRDCLAK5uy_nHSqCJjDrW9HBhCNdF6tWPdnOMngOv0wA +params] (Alicia Keys, Ed Sheeran, James Morrison, Gabrielle) plays RDCLAK5uy_nHSqCJjDrW9HBhCNdF6tWPdnOMngOv0wA
+  Playlist "Pop's Biggest Hits" [VLRDCLAK5uy_nmS3YoxSwVVQk9lEQJ0UX4ZCjXsW_psU8 +params] (Justin Bieber, Taylor Swift, Sabrina Carpenter, Bruno Mars) plays RDCLAK5uy_nmS3YoxSwVVQk9lEQJ0UX4ZCjXsW_psU8
+  Playlist "phonk 2026" [VLRDCLAK5uy_ljyDz8FJv4xec1TEdCPzYAHasU-OgXTeU +params] (MXZI, NUEKI, ATLXS, DJ FKU) plays RDCLAK5uy_ljyDz8FJv4xec1TEdCPzYAHasU-OgXTeU
+  Playlist "Pure Dance Anthems" [VLRDCLAK5uy_nE25QmHW2mSEyfGan1RwORJyb0MzZqOpI +params] (Basement Jaxx, Benny Benassi, Freemasons, Fatboy Slim) plays RDCLAK5uy_nE25QmHW2mSEyfGan1RwORJyb0MzZqOpI
+# The sound of autumn
+  Playlist "Classic Easy Rock" [VLRDCLAK5uy_nNGk2yOsNF2AWjk3FbtO8FjvQhT1FUi_c +params] (Creedence Clearwater Revival, Crosby, Stills & Nash, BOB DYLAN, Eagles) plays RDCLAK5uy_nNGk2yOsNF2AWjk3FbtO8FjvQhT1FUi_c
+  Playlist "Chill House" [VLRDCLAK5uy_n2MRgJm8KVbRLo9wpqSGGX8CQ8rLCRsWg +params] (PLÜM, Alex Keeper, Lonely in the Rain, TEEMID) plays RDCLAK5uy_n2MRgJm8KVbRLo9wpqSGGX8CQ8rLCRsWg
+  Playlist "mindful" [VLRDCLAK5uy_lE5hd-xT1yLqpoQWn8BOo99JL45hC31d8 +params] (Gracie Abrams, Lana Del Rey, beabadoobee, Olivia Rodrigo) plays RDCLAK5uy_lE5hd-xT1yLqpoQWn8BOo99JL45hC31d8
+  Playlist "Morning Drive" [VLRDCLAK5uy_lreHzXUqXcoHfNcdPKh-aL-h4k5fckfY4 +params] (Taylor Swift, Adele, Justin Bieber, Miley Cyrus) plays RDCLAK5uy_lreHzXUqXcoHfNcdPKh-aL-h4k5fckfY4
+next: yes
