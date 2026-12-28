@@ -1,18 +1,18 @@
 use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use bytes::{Bytes, BytesMut};
 use reqwest::{
     Client, Request, Response, StatusCode,
-    header::{HeaderMap, RETRY_AFTER},
+    header::{DATE, HeaderMap, RETRY_AFTER},
     redirect::Policy,
 };
 use serenade_core::provider::Purpose;
 use url::Url;
 
-use crate::{Call, Caller, NetError, budget::SongBudget, hosts};
+use crate::{Call, Caller, NetError, budget::SongBudget, clock::Clock, hosts};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const LONGEST_SILENCE: Duration = Duration::from_secs(10);
@@ -40,6 +40,7 @@ pub struct Net {
     http: Client,
     songs: Arc<Mutex<SongBudget>>,
     answered_at: Arc<Mutex<Option<Instant>>>,
+    clock: Arc<Mutex<Clock>>,
     #[cfg(feature = "testing")]
     stand_in: Option<std::net::SocketAddr>,
 }
@@ -61,6 +62,7 @@ impl Net {
             http,
             songs: Arc::default(),
             answered_at: Arc::default(),
+            clock: Arc::default(),
             #[cfg(feature = "testing")]
             stand_in: None,
         })
@@ -82,6 +84,11 @@ impl Net {
 
     pub fn songs_in_the_last_hour(&self, caller: Caller) -> usize {
         lock(&self.songs).used(caller, Instant::now())
+    }
+
+    /// The time as YouTube sees it, whatever this computer's own clock says.
+    pub fn now(&self) -> SystemTime {
+        lock(&self.clock).now(SystemTime::now())
     }
 
     pub fn has_answers_since(&self, moment: Instant) -> bool {
@@ -110,6 +117,11 @@ impl Net {
         *request.body_mut() = Some(call.body.clone().into());
         *request.timeout_mut() = Some(call.timeout);
         let response = self.http.execute(request).await?;
+        if hosts::is_youtube(&call.url)
+            && let Some(date) = response.headers().get(DATE)
+        {
+            lock(&self.clock).hear(date, SystemTime::now());
+        }
         let status = response.status();
         let retry_after = seconds_to_wait(response.headers());
         let is_overloaded = status == StatusCode::SERVICE_UNAVAILABLE && retry_after.is_some();

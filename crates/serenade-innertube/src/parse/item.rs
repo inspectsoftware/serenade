@@ -1,10 +1,14 @@
 use serde_json::Value;
 use serenade_core::{
     PageId, PlaylistId, VideoId,
+    account::Marks,
     catalogue::{Category, Collection, CollectionKind, Item, PageLink, Song, SongKind},
 };
 
-use super::text::{Details, browse, clock, cover, is_explicit, plain};
+use super::{
+    text::{Details, browse, clock, cover, is_explicit, plain},
+    ties::{card_tie, marks},
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum FirstNote {
@@ -58,7 +62,7 @@ fn row(row: &Value, first_note: FirstNote) -> Option<Item> {
         first_note,
     };
     if let Some(link) = browse(&row["navigationEndpoint"]) {
-        return linked(link, look, play_button(&row["overlay"]));
+        return with_tie(linked(link, look, play_button(&row["overlay"])), row);
     }
     let title_link = &title["runs"][0]["navigationEndpoint"];
     let watch = [play_button(&row["overlay"]), title_link]
@@ -71,6 +75,7 @@ fn row(row: &Value, first_note: FirstNote) -> Option<Item> {
         .find_map(video)?;
     let mut song = song(id, video_kind(watch), look);
     song.playable = row["musicItemRendererDisplayPolicy"] != GREYED_OUT;
+    song.marks = marks(row);
     Some(Item::Song(song))
 }
 
@@ -84,7 +89,10 @@ fn card(card: &Value) -> Option<Item> {
     };
     let endpoint = &card["navigationEndpoint"];
     if let Some(link) = browse(endpoint) {
-        return linked(link, look, play_button(&card["thumbnailOverlay"]));
+        return with_tie(
+            linked(link, look, play_button(&card["thumbnailOverlay"])),
+            card,
+        );
     }
     if let Some(list) = playlist(endpoint)
         && endpoint.get("watchPlaylistEndpoint").is_some()
@@ -93,7 +101,7 @@ fn card(card: &Value) -> Option<Item> {
             id: list.page(),
             params: None,
         };
-        return linked(link, look, endpoint);
+        return with_tie(linked(link, look, endpoint), card);
     }
     let watch = &endpoint["watchEndpoint"];
     Some(Item::Song(song(
@@ -133,6 +141,7 @@ pub(super) fn queued(block: &Value) -> Option<Song> {
     let mut song = song(video(&row["videoId"])?, video_kind(watch), look);
     song.duration = plain(&row["lengthText"]).and_then(|text| clock(&text));
     song.playable = row.get("unplayableText").is_none();
+    song.marks = marks(row);
     song.counterpart = video(&wrapper["counterpart"][0]["counterpartRenderer"][PLAIN]["videoId"]);
     Some(song)
 }
@@ -190,6 +199,7 @@ pub(super) fn song(id: VideoId, kind: SongKind, look: Look<'_>) -> Song {
         explicit: is_explicit(look.badges),
         playable: true,
         counterpart: None,
+        marks: Marks::default(),
         id,
     }
 }
@@ -199,6 +209,13 @@ fn linked(link: PageLink, look: Look<'_>, play: &Value) -> Option<Item> {
         Some(id) => Some(Item::Song(song(id, SongKind::Episode, look))),
         None => collection(link, look, play).map(Item::Collection),
     }
+}
+
+fn with_tie(mut item: Option<Item>, block: &Value) -> Option<Item> {
+    if let Some(Item::Collection(collection)) = &mut item {
+        collection.tie = card_tie(block);
+    }
+    item
 }
 
 fn collection(link: PageLink, look: Look<'_>, play: &Value) -> Option<Collection> {
@@ -215,6 +232,7 @@ fn collection(link: PageLink, look: Look<'_>, play: &Value) -> Option<Collection
         cover: cover(look.cover),
         explicit: is_explicit(look.badges),
         plays: playlist(play).or_else(|| podcast_playlist(&link.id)),
+        tie: None,
         link,
     })
 }

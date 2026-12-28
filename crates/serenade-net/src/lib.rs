@@ -3,6 +3,7 @@
 mod budget;
 mod call;
 mod client;
+mod clock;
 mod error;
 mod hosts;
 mod sound;

@@ -4,6 +4,7 @@ use std::{
 };
 
 use serenade_core::{
+    account::AccountId,
     catalogue::Song,
     provider::Tried,
     queue::EntryId,
@@ -21,6 +22,19 @@ pub enum Stage {
     Failed,
 }
 
+/// How much of a song was heard, until it counts as played.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Play {
+    #[default]
+    NotStarted,
+    Counting {
+        account: Option<AccountId>,
+        heard: Duration,
+        at: Duration,
+    },
+    Over,
+}
+
 pub struct Slot {
     pub load: LoadId,
     pub entry: EntryId,
@@ -35,6 +49,7 @@ pub struct Slot {
     pub is_near_end: bool,
     pub is_over: bool,
     pub failed_successors: usize,
+    pub play: Play,
     replaced_at: Vec<Instant>,
 }
 
@@ -54,6 +69,7 @@ impl Slot {
             is_near_end: false,
             is_over: false,
             failed_successors: 0,
+            play: Play::default(),
             replaced_at: Vec::new(),
         }
     }

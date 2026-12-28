@@ -5,7 +5,10 @@ use serenade_core::{
     stream::{Codec, Form, Stream, StreamSource, WayId},
 };
 
-use crate::parse::{AudioFormat, PlayerAnswer};
+use crate::{
+    parse::{AudioFormat, PlayerAnswer},
+    solver::Challenges,
+};
 
 const OPUS: u16 = 251;
 const AAC: u16 = 140;
@@ -21,10 +24,16 @@ impl PlayerAnswer {
             Form::File => itags
                 .iter()
                 .filter_map(|itag| self.format(*itag))
-                .find_map(|format| self.file(&way, format)),
+                .find_map(|format| self.file(&way, format, &Challenges::default())),
             Form::Hls => self.hls(way),
             Form::High | Form::Normal | Form::Ask => None,
         }
+    }
+
+    /// The best of these formats, still locked.
+    pub fn locked(&self, itags: &[u16]) -> Option<&AudioFormat> {
+        let mut formats = itags.iter().filter_map(|itag| self.format(*itag));
+        formats.find(|format| format.codec().is_some() && format.length.is_some())
     }
 
     pub fn refusal(&self) -> Option<ResolveError> {
@@ -53,13 +62,13 @@ impl PlayerAnswer {
         })
     }
 
-    fn file(&self, way: &WayId, format: &AudioFormat) -> Option<Stream> {
+    pub fn file(&self, way: &WayId, format: &AudioFormat, open: &Challenges) -> Option<Stream> {
         Some(Stream {
             way: way.clone(),
             itag: format.itag,
             codec: format.codec()?,
             source: StreamSource::File {
-                url: format.url.unlock(None, None),
+                url: format.url.unlock(open.n.as_ref(), open.signature.as_ref()),
                 length: format.length?,
             },
             duration: self.length_of(Some(format))?,

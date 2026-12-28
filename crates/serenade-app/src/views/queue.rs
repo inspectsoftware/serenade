@@ -1,9 +1,9 @@
 use std::{ops::Range, rc::Rc, sync::Arc};
 
 use gpui_kit::{
-    AnyElement, Context, EmptyView, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton,
-    MouseDownEvent, Pixels, Render, Role, ScrollStrategy, SharedString, Size, TestSupportExt,
-    Window,
+    AnyElement, ClickEvent, Context, EmptyView, FocusHandle, Focusable, FontWeight, KeyDownEvent,
+    MouseButton, MouseDownEvent, Pixels, Render, Role, ScrollStrategy, SharedString, Size,
+    TestSupportExt, Window,
     base::{Scrollbar, VirtualListScrollHandle, v_virtual_list},
     div, point,
     prelude::*,
@@ -12,10 +12,11 @@ use gpui_kit::{
 use serenade_core::queue::{AddedBy, Entry, EntryId, Queue};
 use serenade_player::Command;
 
-use super::side_panel;
+use super::{playlist_form, side_panel};
 use crate::{
     arrangement::Side,
     desk::Desk,
+    household,
     keys::{MoveDown, MoveUp, QUEUE, RemoveSong},
     menus,
     notices::{Notice, blocked},
@@ -198,8 +199,12 @@ impl QueuePanel {
         self.chosen = Some(entry);
         cx.notify();
         if let Some(song) = self.queue.entry(entry).map(|entry| entry.song.clone()) {
-            menus::show(at, window, cx, |menu| {
-                menus::for_song(menu, &song, Some(entry))
+            menus::show(at, window, cx, |menu, window, cx| {
+                let remove = move |_: &mut Window, cx: &mut gpui_kit::App| {
+                    Desk::play(cx, Command::Remove(vec![entry]));
+                };
+                let remove = menus::entry(Icon::Close, texts::remove_from_queue(), remove);
+                menus::for_song(menu.item(remove), &song, window, cx)
             });
         }
     }
@@ -222,6 +227,16 @@ impl QueuePanel {
         Notice::news(texts::queue_cleared())
             .button(texts::undo(), |_, cx| Desk::play(cx, Command::UndoClear))
             .show(cx);
+    }
+
+    fn save(&self, event: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if household::of(cx).signed_in().is_none() {
+            let notice = Notice::news(texts::playlists_need_account());
+            notice.offering_sign_in().show(cx);
+            return;
+        }
+        let songs = self.queue.entries().map(|entry| entry.song.id.clone());
+        playlist_form::create(event.position(), songs.collect(), window, cx);
     }
 
     fn fit(&mut self, window: &Window) {
@@ -283,7 +298,8 @@ impl QueuePanel {
         let look = Look::of(cx);
         let (raised, muted, accent) = (look.raised, look.muted, look.accent);
         let (corners, cover_corners) = (look.corners(8.0), look.corners(7.0));
-        let reason = entry.blocked.map(blocked);
+        let is_signed_in = household::of(cx).signed_in().is_some();
+        let reason = entry.blocked.map(|why| blocked(why, is_signed_in));
         let second = reason.clone().unwrap_or_else(|| all_names(&song.artists));
         let title: SharedString = song.title.clone().into();
         let label: SharedString = format!("{title}, {second}").into();
@@ -425,6 +441,11 @@ impl Render for QueuePanel {
                     } else {
                         texts::songs(count)
                     }),
+            )
+            .child(
+                IconButton::new("save-queue", Icon::Playlist, texts::save_queue())
+                    .off_because((count == 0).then(texts::queue_is_empty))
+                    .press(cx.listener(|panel, event, window, cx| panel.save(event, window, cx))),
             )
             .child(
                 IconButton::new("clear-queue", Icon::Clear, texts::clear_queue())

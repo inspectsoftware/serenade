@@ -17,6 +17,7 @@ use serde_json::json;
 use serenade_audio::PlayState;
 use serenade_core::{
     PageId, PlaylistId, VideoId,
+    account::{Marks, Tier},
     catalogue::{
         Continuation, Cover, Found, Header, Item, Page, PageLink, Shelf, Song, SongKind,
         Suggestions, UpNext,
@@ -183,7 +184,10 @@ impl StreamProvider for Understudy {
         if !USES_ONLY_OFFICIAL.load(Relaxed) {
             return self.0.resolve(song, want, skip).await;
         }
-        let direct = Rules::built_in().guest_order();
+        let rules = Rules::built_in();
+        let listeners = [None, Some(Tier::Free), Some(Tier::Premium)];
+        let mut direct = listeners.map(|tier| rules.order_for(tier)).concat();
+        direct.retain(|way| *way != WayId::Official);
         let skip = [skip, &direct, &[WayId::Store]].concat();
         let mut resolved = self.0.resolve(song, want, &skip).await?;
         let refused = direct.into_iter().map(|way| (way, ResolveError::Refused));
@@ -320,6 +324,7 @@ fn long_list() -> Page {
             playable: number % 50 != 49,
             note: None,
             counterpart: None,
+            marks: Marks::default(),
         })
     });
     Page {
@@ -332,6 +337,7 @@ fn long_list() -> Page {
             explicit: false,
             plays: None,
             radio: None,
+            tie: None,
         }),
         chips: Vec::new(),
         countries: Vec::new(),

@@ -1,10 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod environment;
-mod guest;
 mod links;
 mod player;
 mod profile;
+mod room;
 mod sign_in;
 mod video;
 mod windows;
@@ -30,6 +30,7 @@ pub enum News {
     Message(ToHelper),
     ParentGone,
     Cookies(StoredCookies),
+    AccountCookies(StoredCookies),
     PlayerPageLeft,
     PlayerPageAt(String),
     FromPlayerPage(FromPage),
@@ -84,10 +85,7 @@ fn run(events: &mut EventLoop<News>, data: PathBuf) -> ExitCode {
                 windows.window_event(window_id, &event);
                 Ok(ControlFlow::Wait)
             }
-            Event::NewEvents(_) => {
-                windows.look();
-                Ok(ControlFlow::Wait)
-            }
+            Event::NewEvents(_) => Ok(windows.look()),
             _ => Ok(ControlFlow::Wait),
         };
         *flow = match step {

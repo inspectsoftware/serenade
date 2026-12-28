@@ -3,6 +3,7 @@ use std::{sync::Arc, time::Duration};
 use serde_json::{Value, json};
 use serenade_core::{
     VideoId,
+    account::Marks,
     catalogue::{Named, Song, SongKind},
     lyrics::{Lyrics, LyricsSource, LyricsText, Shift},
 };
@@ -43,6 +44,7 @@ fn song() -> Song {
         playable: true,
         note: None,
         counterpart: None,
+        marks: Marks::default(),
     }
 }
 

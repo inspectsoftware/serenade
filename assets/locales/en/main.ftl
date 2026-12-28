@@ -2,9 +2,9 @@
 
 home = Home
 explore = Explore
-charts = Charts
-moods = Moods & genres
-new-releases = New releases
+library = Library
+liked-songs = Liked songs
+playlists = Playlists
 settings = Settings
 sidebar = Places
 player = Player
@@ -28,6 +28,8 @@ filter-artists = Artists
 filter-playlists = Playlists
 filter-podcasts = Podcasts
 filter-episodes = Episodes
+filter-library = In your library
+filter-uploads = In your uploads
 best-match = Best match
 did-you-mean = Showing results for
 nothing-found = Nothing found for “{ $text }”
@@ -72,11 +74,50 @@ page-slow-down = YouTube asked to slow down
 page-changed = YouTube changed this page
 page-not-found = This page does not exist
 page-needs-account = This page needs an account
+page-wrong-clock = No secure connection
 page-failed = This page could not be loaded
 shows-older-page = This is the last saved page. { $why }
 try-again = Try again
 details = Details
 open-in-browser = Open in browser
+
+## Library
+
+part-playlists = Playlists
+part-songs = Songs
+part-albums = Albums
+part-artists = Artists
+part-following = Following
+part-podcasts = Podcasts
+part-uploaded-songs = Uploaded songs
+part-uploaded-albums = Uploaded albums
+part-uploaded-artists = Uploaded artists
+part-history = History
+library-needs-account = Sign in to see your library
+library-needs-choice = You’re listening without an account
+library-needs-account-hint = Playlists, albums, artists and uploads belong to your YouTube account. Songs you like without an account stay on this PC.
+no-playlists = No playlists yet
+no-playlists-hint = Make one with “New playlist”, or save one on its page.
+no-library-songs = No songs in your library yet
+no-library-songs-hint = Use “Add to library” in the menu of a song.
+no-albums = No saved albums yet
+no-albums-hint = Save an album on its page.
+no-artists = No artists yet
+no-artists-hint = The artists of the songs in your library show up here.
+no-followed = You follow nobody yet
+no-followed-hint = Use “Follow” on the page of an artist.
+no-podcasts = No podcasts yet
+no-podcasts-hint = Save a podcast on its page.
+no-uploads = No uploads yet
+no-uploads-hint = Your own music files can be uploaded at music.youtube.com in a browser.
+no-history = No songs played yet
+no-history-hint = Songs you play show up here.
+history-is-off-hint = Played songs are not remembered at the moment. Settings, Privacy says why.
+no-liked-songs = No liked songs yet
+no-liked-songs-hint = Press L or the heart while a song plays.
+playlist-is-empty = No songs here yet. Use “Add to playlist” in the menu of a song.
+today = Today
+yesterday = Yesterday
 
 ## Menus
 
@@ -85,9 +126,94 @@ play-next = Play next
 add-to-queue = Add to queue
 start-radio = Start radio
 remove-from-queue = Remove from queue
+remove-from-playlist = Remove from this playlist
+remove-from-history = Remove from history
+like = Like
+unlike = Remove like
+dislike = Dislike
+undislike = Remove dislike
+add-to-playlist = Add to playlist
+add-to-library = Add to library
+remove-from-library = Remove from library
+save = Save to library
+follow = Follow
+following = Following
+unfollow = Stop following
+edit-playlist = Edit details
+delete-playlist = Delete playlist
 go-to = Go to { $name }
 copy-link = Copy link
 link-copied = Link copied
+
+## Playlists
+
+new-playlist = New playlist
+playlist-name = Name
+playlist-description = Description
+playlist-visibility = Who can see it
+visibility-private = Only you
+visibility-unlisted = Everyone with the link
+visibility-public = Everyone
+create = Create
+save-changes = Save changes
+cancel = Cancel
+delete = Delete
+playlist-needs-name = Give it a name first.
+delete-playlist-ask = Delete “{ $title }”? This cannot be undone.
+playlist-deleted = “{ $title }” is deleted
+playlist-created = “{ $title }” is created
+added-to-playlist = Added to “{ $title }”
+already-in-playlist = This is already in “{ $title }”
+songs-already-in-playlist = Some of these songs are already in “{ $title }”
+add-again = Add again
+cannot-add-to-playlist = Nothing was added to “{ $title }”. { $why }
+cannot-delete-playlist = “{ $title }” was not deleted. { $why }
+cannot-change-playlist = The playlist was not changed. { $why }
+cannot-forget-play = The song is still in your history. { $why }
+save-queue = Save queue as playlist
+playlists-need-account = Playlists belong to your YouTube account. Sign in to make one.
+change-refused = { $what ->
+    [opinion] YouTube did not accept a like or dislike, so it was taken back.
+    [follow] YouTube did not accept a change to the artists you follow, so it was taken back.
+   *[other] YouTube did not accept a change to your library, so it was taken back.
+}
+
+## Accounts
+
+sign-in = Sign in
+sign-in-what = Your library, likes and playlists come with you, songs with an age limit play, and Premium brings its better sound.
+sign-in-safety = Google’s own page opens in a window. { $name } never sees your password. It keeps the sign-in encrypted on this PC and sends it to nobody but YouTube.
+sign-in-risk = YouTube does not support unofficial apps. If that worries you, use a second account.
+sign-in-google = Sign in with Google
+sign-in-window = Sign in to YouTube Music - { $name }
+sign-in-waiting = Go on in Google’s window.
+sign-in-checking = Checking the sign-in…
+sign-in-closed = The window was closed before the sign-in was done. Nothing has changed.
+sign-in-refused = Google does not allow signing in from this window. The other way below works.
+sign-in-not-accepted = YouTube does not know this sign-in. Copy the request again while that page is signed in.
+sign-in-failed = Signing in did not work. { $why }
+signed-in-as = Signed in as { $name }
+other-way = Sign in another way
+other-way-open = Open a new private window in your browser and sign in at music.youtube.com.
+other-way-find = Press F12, open “Network” and write “browse” in its filter. Then click “Library” on the page.
+other-way-copy = Right-click a “browse” line and copy it: “Copy as cURL” in Chrome and Edge, “Copy Request Headers” in Firefox.
+other-way-paste = Paste it here. Then close the private window without signing out. Do not use that window again, because two programs with the same sign-in end it.
+paste-here = The copied request
+use-this-sign-in = Use this sign-in
+account-menu = Account
+not-signed-in = Listening without an account
+listen-without-account = Listen without an account
+add-account = Add an account
+manage-accounts = Manage accounts
+private-mode = Private mode
+private = Private
+private-mode-on = Private mode is on. Nothing you play or search is remembered until you turn it off.
+private-mode-off = Private mode is off
+turn-off = Turn off
+use-account = Use { $name }
+sign-in-again-for = { $name }: sign in again
+sign-in-ended = YouTube ended your sign-in. The music goes on without your account.
+sign-in-again = Sign in again
 
 ## Player
 
@@ -180,9 +306,9 @@ mini-cannot-open = The mini player could not open.
 ## First start
 
 welcome = Welcome to { $name }
-welcome-what = It plays the music of YouTube Music. You need no account, and signing in comes with a later version.
+welcome-what = It plays the music of YouTube Music, with your account or without one. You can also sign in later.
 welcome-terms = YouTube and Google did not make or approve this app. YouTube’s terms do not allow unofficial apps, so using it is your own choice and risk.
-start-listening = Start listening
+continue-without-account = Continue without account
 
 ## Problems while playing
 
@@ -190,6 +316,7 @@ cannot-play = “{ $title }” cannot be played. { $why }
 saved-song-damaged = The saved copy of “{ $title }” was damaged and is loaded again.
 stopped-after-failures = Five songs in a row could not be played, so playback stopped.
 nothing-left-to-play = No song in the queue can be played.
+wrong-clock-while-playing = The connection is not secure, so playback stopped. Check the PC’s date and time.
 offline-while-playing = No connection. Playback goes on when it is back.
 too-many-songs = Too many songs in a short time. Playback goes on in { $wait }.
 cannot-keep-songs = Songs cannot be saved on this PC. Check the free space on the disk.
@@ -214,11 +341,16 @@ why-changed = YouTube changed something. Serenade looks for a fix.
 why-slow-down = Try again in { $wait }.
 why-slow-down-a-while = Try again in a few minutes.
 why-not-found = It was removed or the address is wrong.
-why-needs-account = Signing in comes with a later version.
+why-needs-account = Sign in to open it.
+why-account-unused = It needs your account, which is not used while played songs are not remembered.
+why-wrong-clock = Check the PC’s date and time.
+why-not-done = YouTube did not make the change. Try again.
 why-unknown = Try again. If it keeps failing, open it in the browser.
 blocked-gone = It was removed or is private.
 blocked-not-offered = It is not offered in your country.
-blocked-age = It has an age limit and needs an account.
+blocked-age = It has an age limit. Sign in to play it.
+blocked-private = It is private. Sign in with the account it belongs to.
+blocked-for-account = YouTube does not play it for your account.
 blocked-live = It is a live stream, which only YouTube’s player can play.
 
 ## Settings
@@ -251,6 +383,10 @@ device-default = Same as Windows
 device-missing = A device that is not connected
 pause-on-unplug = Pause when headphones are unplugged
 pause-on-unplug-hint = Otherwise the music goes on with the next device.
+skip-disliked = Skip songs you dislike
+skip-disliked-hint = Only when they come up by themselves.
+quality-preparing = Premium sound is being prepared. Until then songs play at about 130 kbit/s.
+quality-failed = Premium sound cannot be prepared right now, so songs play at about 130 kbit/s.
 similar-at-end = Play similar songs at the end
 similar-at-end-hint = When the queue ends, the music goes on with songs like the last one.
 storage = Storage
@@ -263,7 +399,25 @@ gigabytes = { $count } GB
 past-searches = Past searches
 past-searches-hint = The last 50 searches, kept only on this PC.
 searches-cleared = Past searches cleared
+accounts = Accounts
+no-account = No account
+no-account-hint = Sign in for your library, likes and playlists.
+tier-free = Free
+tier-premium = Premium
+in-use = In use
+sign-in-is-over = Has to sign in again
+remove-account = Remove
+remove-account-now = Remove { $name } from this PC
+cannot-remove-account = The account was not removed. { $why }
+another-account = Another account
+another-account-hint = Several accounts and channels can be signed in at the same time.
 privacy = Privacy
+private-mode-hint = Nothing you play or search is remembered or reported, and searches go out without your account. It stays on until you turn it off.
+record-plays = Remember played songs
+record-plays-hint = In the history of your YouTube account, or in a list on this PC when no account is in use.
+local-history = Played songs on this PC
+local-history-hint = What was played without an account.
+history-cleared = Played songs cleared
 lrclib-lyrics = Lyrics from LRCLIB
 lrclib-lyrics-hint = When YouTube has no lyrics that move with the song, this free site is asked. It gets the song’s title, artist, album and length.
 fetch-fixes = Fetch fixes when YouTube changes

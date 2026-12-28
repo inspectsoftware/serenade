@@ -1,4 +1,5 @@
 mod backup;
+mod listener;
 
 use std::{
     fs, iter,
@@ -16,9 +17,9 @@ use serenade_core::{
     queue::{EntryId, Repeat},
     rules::Rules,
     settings::Settings,
-    stream::Why,
+    stream::{Stream, Why},
 };
-use serenade_innertube::{Place, Resolver, Tube};
+use serenade_innertube::{Place, Resolver, SolverKeeper, Tube};
 use serenade_net::Net;
 use serenade_services::{Feed, Keys, feed::signed_as};
 use serenade_testkit::{
@@ -27,7 +28,7 @@ use serenade_testkit::{
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use self::backup::FakeHelper;
+use self::{backup::FakeHelper, listener::FakeListener};
 use crate::{Command, Message, Parts, Player, Position, View, backup::Patience, core::Pace};
 
 const LONGEST: Duration = Duration::from_secs(20);
@@ -42,6 +43,7 @@ struct Rig<P: StreamProvider> {
     settings: Settings,
     feed: Option<Arc<Feed>>,
     helper: FakeHelper,
+    listener: Arc<FakeListener>,
     pace: Pace,
     server: SoundServer,
 }
@@ -100,7 +102,10 @@ impl Rig<FakeProvider> {
 
     fn playable(&self, songs: &[Song]) {
         for song in songs {
-            let stream = self.server.tone("a.webm");
+            let stream = Stream {
+                duration: Duration::from_millis(3_128),
+                ..self.server.tone("a.webm")
+            };
             self.provider.plays(song, stream);
         }
     }
@@ -129,6 +134,7 @@ impl<P: StreamProvider> Rig<P> {
             settings,
             feed: None,
             helper: FakeHelper::default(),
+            listener: Arc::default(),
             pace: quick(),
             server,
         };
@@ -153,6 +159,7 @@ impl<P: StreamProvider> Rig<P> {
             settings: self.settings.clone(),
             feed: self.feed.clone(),
             network: Arc::new(Network::default),
+            listener: self.listener.clone(),
             start_helper: self.helper.starter(),
             consent_title: "YouTube asks".to_owned(),
         };
@@ -374,6 +381,20 @@ fn a_queue_with_nothing_playable_left_says_so() {
     rig.until_state(PlayState::Idle);
     assert_eq!(rig.messages().last(), Some(&Message::NothingLeftToPlay));
     assert_eq!(rig.provider.asked().len(), 3);
+}
+
+#[test]
+fn a_wrong_clock_stops_the_music_without_blaming_the_song() {
+    let mut rig = Rig::new();
+    let songs = songs(1);
+    rig.playable(&songs);
+    rig.provider.fails_once(&songs[0], ResolveError::Untrusted);
+    rig.play(&songs);
+    assert_eq!(rig.message(), Message::Untrusted);
+    rig.until_state(PlayState::Paused);
+    rig.send(Command::Play);
+    rig.until_state(PlayState::Idle);
+    assert_about(rig.heard_frames(), FRAMES_IN_A);
 }
 
 #[test]
@@ -701,8 +722,10 @@ fn with_real_provider(file: &str, devices: FakeDevices) -> Rig<Resolver> {
     let visitor = json!({ "responseContext": { "visitorData": "visitor" } });
     server.file("visitor_id", visitor.to_string().into_bytes());
     Rig::with(server, devices, without_similar(), |server, net| {
+        let solver = Arc::new(SolverKeeper::new(net.clone(), server.folders().solver()));
         let tube = Arc::new(Tube::new(net, Place::default(), None));
-        Resolver::new(tube, server.store().clone(), server.songs().clone())
+        let (store, songs) = (server.store().clone(), server.songs().clone());
+        Resolver::new(tube, store, songs, solver)
     })
 }
 
@@ -752,9 +775,13 @@ fn a_kept_song_plays_without_internet() {
 
     let before = rig.server.asked().len();
     let net = Net::with_stand_in("127.0.0.1:9".parse().unwrap()).unwrap();
+    let solver = Arc::new(SolverKeeper::new(
+        net.clone(),
+        rig.server.folders().solver(),
+    ));
     let tube = Arc::new(Tube::new(net, Place::default(), None));
     let (store, kept) = (rig.server.store().clone(), rig.server.songs().clone());
-    rig.provider = Arc::new(Resolver::new(tube, store, kept));
+    rig.provider = Arc::new(Resolver::new(tube, store, kept, solver));
     rig.restart();
     rig.send(Command::Play);
     rig.until("both rounds are heard", |view| {

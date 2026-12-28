@@ -1,16 +1,22 @@
+use std::ops::Range;
+
 use gpui_kit::{
-    AnyElement, App, Context, FontWeight, Render, Role, SharedString, TestSupportExt, Window,
-    component::tooltip::Tooltip, div, prelude::*,
+    AnyElement, App, Context, Div, ElementId, FontWeight, Render, Role, SharedString, Stateful,
+    TestSupportExt, Window, div, prelude::*, uniform_list,
 };
 
 use crate::{
     desk::Desk,
     frame::Frame,
-    router::{self, Route},
+    household,
+    router::{self, Part, Route},
     texts,
     theme::Look,
-    ui::{Icon, focus_ring, icon, u},
+    ui::{Icon, focus_ring, icon, tip, u},
 };
+
+const ENTRY: f32 = 37.0;
+const PLAYLIST: f32 = 33.0;
 
 pub struct Sidebar;
 
@@ -18,7 +24,33 @@ impl Sidebar {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let router = Desk::of(cx).router.clone();
         cx.observe(&router, |_, _, cx| cx.notify()).detach();
+        let household = Desk::of(cx).household.clone();
+        cx.observe(&household, |_, _, cx| cx.notify()).detach();
         Self
+    }
+
+    fn playlists(
+        &mut self,
+        range: Range<usize>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let now = Desk::of(cx).router.read(cx).route();
+        let playlists = household::of(cx).playlists().get(range.clone());
+        let playlists = range.zip(playlists.unwrap_or_default());
+        playlists
+            .map(|(number, playlist)| {
+                let route = Route::from(playlist.link.clone());
+                let is_on = now == Some(&route);
+                let title = playlist.title.clone().into();
+                let label: SharedString = title;
+                let line = line(("playlist", number), label.clone(), route, is_on, cx);
+                line.h(u(PLAYLIST))
+                    .child(div().truncate().child(label))
+                    .test_support()
+                    .into_any_element()
+            })
+            .collect()
     }
 }
 
@@ -28,9 +60,38 @@ impl Render for Sidebar {
         let is_wide = frame.has_wide_sidebar;
         let now = Desk::of(cx).router.read(cx).route().cloned();
         let entry = |name, picture, label, route: Route, cx: &App| {
-            let is_on = now.as_ref() == Some(&route);
+            let is_on = match (&now, &route) {
+                (Some(Route::Library(_)), Route::Library(_)) => true,
+                (now, route) => now.as_ref() == Some(route),
+            };
             entry(name, picture, label, route, is_on, is_wide, cx)
         };
+        let library = Route::Library(Part::Playlists);
+        let count = household::of(cx).playlists().len();
+        let muted = Look::of(cx).muted;
+        let playlists = (is_wide && count > 0).then(|| {
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .mt(u(16.0))
+                        .mx(u(12.0))
+                        .mb(u(6.0))
+                        .text_size(u(13.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(muted)
+                        .child(texts::playlists()),
+                )
+                .child(
+                    uniform_list("playlists", count, cx.processor(Self::playlists))
+                        .flex_1()
+                        .min_h_0(),
+                )
+        });
+        let has_playlists = playlists.is_some();
         div()
             .id("sidebar")
             .role(Role::Navigation)
@@ -53,27 +114,21 @@ impl Render for Sidebar {
                 cx,
             ))
             .child(entry(
-                "charts",
-                Icon::Charts,
-                texts::charts(),
-                Route::Charts,
+                "library",
+                Icon::Library,
+                texts::library(),
+                library,
                 cx,
             ))
             .child(entry(
-                "moods",
-                Icon::Moods,
-                texts::moods(),
-                Route::Moods,
+                "liked-songs",
+                Icon::Like,
+                texts::liked_songs(),
+                Route::Liked,
                 cx,
             ))
-            .child(entry(
-                "new-releases",
-                Icon::Album,
-                texts::new_releases(),
-                Route::NewReleases,
-                cx,
-            ))
-            .child(div().flex_1())
+            .children(playlists)
+            .when(!has_playlists, |sidebar| sidebar.child(div().flex_1()))
             .child(entry(
                 "settings",
                 Icon::Settings,
@@ -94,19 +149,38 @@ fn entry(
     cx: &App,
 ) -> AnyElement {
     let look = Look::of(cx);
-    let (raised, accent, muted) = (look.raised, look.accent, look.muted);
+    let (accent, muted) = (look.accent, look.muted);
     let picture = icon(picture, 19.0).text_color(if is_on { accent } else { muted });
-    let tip = label.clone();
-    div()
-        .id(name)
-        .role(Role::Link)
-        .aria_label(label.clone())
-        .aria_selected(is_on)
+    let line = line(name, label.clone(), route, is_on, cx)
+        .h(u(ENTRY))
+        .child(picture);
+    if is_wide {
+        let line = line.child(div().truncate().child(label));
+        return line.test_support().into_any_element();
+    }
+    line.px(u(10.0))
+        .tooltip(tip(label))
         .test_support()
+        .into_any_element()
+}
+
+fn line(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    route: Route,
+    is_on: bool,
+    cx: &App,
+) -> Stateful<Div> {
+    let look = Look::of(cx);
+    let raised = look.raised;
+    div()
+        .id(id)
+        .role(Role::Link)
+        .aria_label(label)
+        .aria_selected(is_on)
         .tab_index(0)
-        .h(u(37.0))
         .flex_none()
-        .px(u(if is_wide { 12.0 } else { 10.0 }))
+        .px(u(12.0))
         .flex()
         .items_center()
         .gap(u(14.0))
@@ -121,13 +195,4 @@ fn entry(
         .active(move |entry| entry.bg(raised.opacity(0.85)))
         .focus_visible(focus_ring(cx))
         .on_click(move |_, _, cx| router::open(route.clone(), cx))
-        .child(picture)
-        .map(|entry| {
-            if is_wide {
-                entry.child(div().truncate().child(label))
-            } else {
-                entry.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-            }
-        })
-        .into_any_element()
 }

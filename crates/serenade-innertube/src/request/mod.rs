@@ -1,9 +1,14 @@
 pub mod catalogue;
+mod own;
 mod player;
+mod signed;
 
 use std::{
-    sync::{Arc, Mutex, PoisonError},
-    time::SystemTime,
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
 };
 
 use serde_json::{Value, json};
@@ -11,15 +16,17 @@ use serenade_core::{
     PageId, Token,
     rules::{Client, Rules},
 };
-use serenade_net::{Answer, BROWSER, Call, Net};
-use tokio::sync::OnceCell;
+use serenade_net::{BROWSER, Call, Net};
+use tokio::sync::{Notify, OnceCell};
 use url::Url;
 
+pub use self::own::{Added, NewPlaylist, PlaylistEdit};
 use crate::{Session, TubeError};
 
 pub const ORIGIN: &str = "https://music.youtube.com";
 const YOUTUBE: &str = "https://www.youtube.com";
 const REASONS_IN: &str = "en";
+const NEW_LIST_MAY_HIDE_FOR: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
@@ -39,10 +46,13 @@ impl Default for Place {
 pub struct Tube {
     net: Net,
     place: Place,
-    session: Option<Session>,
+    session: Mutex<Option<Session>>,
+    is_private: AtomicBool,
     visitor: OnceCell<Token>,
     listener: Mutex<Option<Token>>,
     rules: Mutex<Arc<Rules>>,
+    tier_doubt: Notify,
+    newest_list: Mutex<Option<(PageId, Instant)>>,
 }
 
 impl Tube {
@@ -50,45 +60,60 @@ impl Tube {
         Self {
             net,
             place,
-            session,
+            session: Mutex::new(session),
+            is_private: AtomicBool::new(false),
             visitor: OnceCell::new(),
             listener: Mutex::default(),
             rules: Mutex::new(Arc::new(Rules::built_in())),
+            tier_doubt: Notify::new(),
+            newest_list: Mutex::default(),
         }
     }
 
     pub fn rules(&self) -> Arc<Rules> {
-        self.rules
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        lock(&self.rules).clone()
     }
 
     pub fn use_rules(&self, rules: Rules) {
-        *self.rules.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(rules);
+        *lock(&self.rules) = Arc::new(rules);
     }
 
     pub fn net(&self) -> &Net {
         &self.net
     }
 
-    fn session(&self) -> Result<&Session, TubeError> {
-        self.session.as_ref().ok_or(TubeError::SignedOut)
+    pub fn session(&self) -> Option<Session> {
+        lock(&self.session).clone()
+    }
+
+    pub fn use_session(&self, session: Option<Session>) {
+        *lock(&self.session) = session;
+    }
+
+    /// While this is on, searches are sent without the account.
+    pub fn be_private(&self, is_private: bool) {
+        self.is_private.store(is_private, Ordering::Release);
+    }
+
+    fn may_still_hide(&self, page: &PageId) -> bool {
+        let newest = lock(&self.newest_list);
+        newest.as_ref().is_some_and(|(newest, made_at)| {
+            newest == page && made_at.elapsed() < NEW_LIST_MAY_HIDE_FOR
+        })
+    }
+
+    fn own_session(&self) -> Result<Session, TubeError> {
+        self.session().ok_or(TubeError::SignedOut)
     }
 
     pub async fn change_listener(&self) -> Result<(), TubeError> {
         let fresh = self.new_visitor().await?;
-        let mut listener = self.listener.lock().unwrap_or_else(PoisonError::into_inner);
-        *listener = Some(fresh);
+        *lock(&self.listener) = Some(fresh);
         Ok(())
     }
 
     async fn listener(&self) -> Result<Token, TubeError> {
-        let changed = self
-            .listener
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
+        let changed = lock(&self.listener).clone();
         match changed {
             Some(listener) => Ok(listener),
             None => Ok(self.visitor().await?.clone()),
@@ -111,33 +136,64 @@ impl Tube {
             .ok_or(TubeError::Changed("the visitor id is missing"))
     }
 
+    /// Asks as the signed-in account, or as a guest without one. A page that a guest can see
+    /// too still comes when the sign-in has just ended.
     async fn ask(&self, name: &str, body: Value) -> Result<Value, TubeError> {
-        self.ask_in(&self.place.language, name, body).await
+        let Some(session) = self.session() else {
+            return self.ask_as_guest(name, body).await;
+        };
+        match self.ask_as(&session, name, body.clone()).await {
+            Err(TubeError::Expired) => self.ask_as_guest(name, body).await,
+            answer => answer,
+        }
+    }
+
+    async fn search_for(&self, name: &str, body: Value) -> Result<Value, TubeError> {
+        if self.is_private.load(Ordering::Acquire) {
+            self.ask_as_guest(name, body).await
+        } else {
+            self.ask(name, body).await
+        }
+    }
+
+    async fn ask_as_guest(&self, name: &str, body: Value) -> Result<Value, TubeError> {
+        let rules = self.rules();
+        let client = rules.catalogue_client();
+        let call = self
+            .question(client, &self.place.language, name, body)?
+            .secret_header("x-goog-visitor-id", self.visitor().await?.expose())?
+            .header("origin", ORIGIN)?
+            .header("user-agent", user_agent(client))?;
+        Ok(self.net.send(call).await?.json()?)
+    }
+
+    async fn ask_as(&self, session: &Session, name: &str, body: Value) -> Result<Value, TubeError> {
+        self.ask_in(&self.place.language, session, name, body).await
     }
 
     async fn ask_in(
         &self,
         language: &str,
+        session: &Session,
         name: &str,
-        mut body: Value,
+        body: Value,
     ) -> Result<Value, TubeError> {
         let rules = self.rules();
-        let client = rules.catalogue_client();
+        let call = self.question(rules.catalogue_client(), language, name, body)?;
+        Ok(self.send_as(session, call).await?.json()?)
+    }
+
+    fn question(
+        &self,
+        client: &Client,
+        language: &str,
+        name: &str,
+        mut body: Value,
+    ) -> Result<Call, TubeError> {
         body["context"] = json!({ "client": self.introduce(client, language) });
-        let call = Call::post_json(endpoint(ORIGIN, name), &body)
+        Ok(Call::post_json(endpoint(ORIGIN, name), &body)
             .header("x-youtube-client-name", &client.id.to_string())?
-            .header("x-youtube-client-version", &client.version)?;
-        let answer = match &self.session {
-            Some(session) => self.send_signed(session, call).await?,
-            None => {
-                let call = call
-                    .secret_header("x-goog-visitor-id", self.visitor().await?.expose())?
-                    .header("origin", ORIGIN)?
-                    .header("user-agent", user_agent(client))?;
-                self.net.send(call).await?
-            }
-        };
-        Ok(answer.json()?)
+            .header("x-youtube-client-version", &client.version)?)
     }
 
     async fn ask_for_lyrics(&self, page: &PageId) -> Result<Value, TubeError> {
@@ -155,17 +211,6 @@ impl Tube {
         Ok(self.net.send(call).await?.json()?)
     }
 
-    async fn send_signed(&self, session: &Session, call: Call) -> Result<Answer, TubeError> {
-        let call = session
-            .sign(call, SystemTime::now())?
-            .header("user-agent", user_agent(self.rules().catalogue_client()))?;
-        Ok(self.net.send(call).await?)
-    }
-
-    pub(crate) async fn send_own(&self, call: Call) -> Result<Answer, TubeError> {
-        self.send_signed(self.session()?, call).await
-    }
-
     fn introduce(&self, client: &Client, language: &str) -> Value {
         let mut context = Value::Object(client.context.clone());
         context["clientName"] = client.name.as_str().into();
@@ -174,6 +219,10 @@ impl Tube {
         context["gl"] = self.place.country.as_str().into();
         context
     }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn user_agent(client: &Client) -> &str {

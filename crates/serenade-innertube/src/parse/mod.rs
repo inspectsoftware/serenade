@@ -1,23 +1,33 @@
+mod channels;
 mod item;
 mod lyrics;
-mod menu;
 mod page;
 mod player;
 mod queue;
 mod text;
+mod ties;
 
 use serde_json::Value;
 
+pub use channels::{active_channel, channels};
 pub use lyrics::{lyrics, lyrics_page};
-pub use menu::is_signed_in;
 pub use page::{has_videos, page, prefer_songs, resolved_page, search, suggestions};
 pub use player::{AudioFormat, LockedUrl, PlayerAnswer};
 pub use queue::up_next;
+pub use ties::opinion_of;
 
 pub(crate) fn find_all<'a>(value: &'a Value, key: &str) -> Vec<&'a Value> {
     let mut found = Vec::new();
     collect(value, key, &mut found);
     found
+}
+
+/// The first text a person was meant to read, such as the reason of a refusal.
+pub(crate) fn first_text(answer: &Value) -> Option<String> {
+    ["responseText", "text", "dialogMessages"]
+        .into_iter()
+        .flat_map(|name| find_all(answer, name))
+        .find_map(|found| text::plain(found).or_else(|| text::plain(&found[0])))
 }
 
 fn collect<'a>(value: &'a Value, key: &str, found: &mut Vec<&'a Value>) {

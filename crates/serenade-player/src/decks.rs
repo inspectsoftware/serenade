@@ -55,9 +55,9 @@ impl Decks {
                     play,
                 });
             }
-            Playable::Official => {
+            Playable::Official(guise) => {
                 self.engine.send(Command::Stop);
-                self.backup.load(load, song, start, play);
+                self.backup.load(load, song, start, play, guise);
             }
         }
     }
@@ -123,7 +123,8 @@ impl Decks {
             events,
             backup,
         } = self;
-        drop((events, backup));
+        drop(events);
+        backup.close().await;
         let _ = spawn_blocking(move || drop(engine)).await;
     }
 }

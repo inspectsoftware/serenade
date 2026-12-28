@@ -1,4 +1,7 @@
+mod keeper;
+
 use std::{
+    borrow::Cow,
     sync::Arc,
     thread,
     time::{Duration, Instant},
@@ -11,10 +14,12 @@ use serenade_net::{Call, Net};
 use tokio::sync::oneshot;
 use url::Url;
 
+pub use self::keeper::{SolverKeeper, SolverState};
 use crate::TubeError;
 
-const LIBRARY: &str = include_str!("../../../assets/solver/yt.solver.lib.min.js");
-const CORE: &str = include_str!("../../../assets/solver/yt.solver.core.min.js");
+const VERSION: &str = "0.9.0";
+const LIBRARY: &str = include_str!("../../../../assets/solver/yt.solver.lib.min.js");
+const CORE: &str = include_str!("../../../../assets/solver/yt.solver.core.min.js");
 const BEFORE_LIBRARY: &str = "globalThis.structuredClone ??= (x) => JSON.parse(JSON.stringify(x));";
 const AFTER_LIBRARY: &str = "globalThis.require = (name) => (lib?.lib ?? lib)[name];";
 const RUN: &str = "JSON.stringify(jsc.default(JSON.parse(input)))";
@@ -41,25 +46,37 @@ pub struct PlayerScript {
     source: String,
 }
 
+/// The two files that find the answers in YouTube's player script.
+pub struct Scripts {
+    pub version: String,
+    library: Cow<'static, str>,
+    core: Cow<'static, str>,
+}
+
 #[derive(Clone)]
 pub struct Solver {
     pub version: String,
     pub signature_timestamp: u32,
     prepared: Arc<str>,
+    scripts: Arc<Scripts>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Challenges {
     pub n: Option<Token>,
     pub signature: Option<Token>,
 }
 
 impl PlayerScript {
-    pub async fn fetch(net: &Net) -> Result<Self, TubeError> {
+    pub async fn newest_version(net: &Net) -> Result<String, TubeError> {
         let page = net.send(Call::get(address(VERSION_PAGE))).await?;
-        let version = find_version(page.text()?)
-            .ok_or(TubeError::Changed("the player version is missing"))?
-            .to_owned();
+        let version = find_version(page.text()?);
+        version
+            .map(str::to_owned)
+            .ok_or(TubeError::Changed("the player version is missing"))
+    }
+
+    pub async fn fetch(net: &Net, version: String) -> Result<Self, TubeError> {
         let script =
             format!("https://www.youtube.com/s/player/{version}/player_ias.vflset/en_US/base.js");
         let source = net
@@ -77,15 +94,25 @@ impl PlayerScript {
     }
 }
 
+impl Scripts {
+    pub fn built_in() -> Arc<Self> {
+        Arc::new(Self {
+            version: VERSION.to_owned(),
+            library: LIBRARY.into(),
+            core: CORE.into(),
+        })
+    }
+}
+
 impl Solver {
-    pub async fn prepare(script: PlayerScript) -> Result<Self, TubeError> {
+    pub async fn prepare(script: PlayerScript, scripts: Arc<Scripts>) -> Result<Self, TubeError> {
         let input = json!({
             "type": "player",
             "player": script.source,
             "requests": [],
             "output_preprocessed": true,
         });
-        let output = run(input).await?;
+        let output = run(input, scripts.clone()).await?;
         let prepared = output["preprocessed_player"]
             .as_str()
             .ok_or(SolverError::NoAnswer)?;
@@ -93,6 +120,7 @@ impl Solver {
             version: script.version,
             signature_timestamp: script.signature_timestamp,
             prepared: prepared.into(),
+            scripts,
         })
     }
 
@@ -112,7 +140,7 @@ impl Solver {
             "preprocessed_player": &*self.prepared,
             "requests": requests,
         });
-        let output = run(input).await?;
+        let output = run(input, self.scripts.clone()).await?;
         let mut answers = output["responses"].as_array().into_iter().flatten();
         let mut open = |challenge: Option<Token>| match challenge {
             Some(challenge) => answer_to(answers.next(), &challenge).map(Some),
@@ -133,19 +161,19 @@ fn answer_to(response: Option<&Value>, challenge: &Token) -> Result<Token, Solve
         .ok_or(SolverError::NoAnswer)
 }
 
-async fn run(input: Value) -> Result<Value, SolverError> {
+async fn run(input: Value, scripts: Arc<Scripts>) -> Result<Value, SolverError> {
     let (done, result) = oneshot::channel();
     thread::Builder::new()
         .name("solver".to_owned())
         .stack_size(THREAD_STACK)
         .spawn(move || {
-            let _ = done.send(run_here(&input));
+            let _ = done.send(run_here(&input, &scripts));
         })
         .map_err(|error| SolverError::Script(error.to_string()))?;
     result.await.unwrap_or(Err(SolverError::NoAnswer))
 }
 
-fn run_here(input: &Value) -> Result<Value, SolverError> {
+fn run_here(input: &Value, scripts: &Scripts) -> Result<Value, SolverError> {
     let failed = |error: rquickjs::Error| SolverError::Script(error.to_string());
     let runtime = Runtime::new().map_err(failed)?;
     runtime.set_max_stack_size(SCRIPT_STACK);
@@ -154,7 +182,8 @@ fn run_here(input: &Value) -> Result<Value, SolverError> {
     runtime.set_interrupt_handler(Some(Box::new(move || started.elapsed() > TIME_LIMIT)));
     let context = Context::full(&runtime).map_err(failed)?;
     context.with(|ctx| {
-        for part in [BEFORE_LIBRARY, LIBRARY, AFTER_LIBRARY, CORE] {
+        let (library, core) = (&scripts.library, &scripts.core);
+        for part in [BEFORE_LIBRARY, library, AFTER_LIBRARY, core] {
             evaluate::<()>(&ctx, part)?;
         }
         ctx.globals()
@@ -255,7 +284,7 @@ mod tests {
             signature_timestamp: 1,
             source: "var nothing = 1;".into(),
         };
-        let outcome = match Solver::prepare(script).await {
+        let outcome = match Solver::prepare(script, Scripts::built_in()).await {
             Ok(solver) => {
                 let n = Some(Token::new("locked"));
                 solver

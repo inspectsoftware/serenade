@@ -52,30 +52,30 @@ impl FakeHelper {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn starts(&self) -> usize {
+    pub(super) fn starts(&self) -> usize {
         self.lock().starts
     }
 
-    fn is_running(&self) -> bool {
+    pub(super) fn is_running(&self) -> bool {
         let state = self.lock();
         state.orders.as_ref().is_some_and(|it| !it.is_closed())
     }
 
-    fn crash(&self) {
+    pub(super) fn crash(&self) {
         let mut state = self.lock();
         (state.orders, state.news) = (None, None);
     }
 
-    fn tell(&self, message: FromHelper) {
+    pub(super) fn tell(&self, message: FromHelper) {
         let state = self.lock();
         state.news.as_ref().unwrap().send(message).unwrap();
     }
 
-    fn report(&self, load: LoadId, report: PlayerReport) {
+    pub(super) fn report(&self, load: LoadId, report: PlayerReport) {
         self.tell(FromHelper::Player(PlayerNews { load, report }));
     }
 
-    fn sound(&self, load: LoadId, doing: Doing, at_ms: u64) {
+    pub(super) fn sound(&self, load: LoadId, doing: Doing, at_ms: u64) {
         let length_ms = LENGTH;
         self.report(
             load,
@@ -87,7 +87,7 @@ impl FakeHelper {
         );
     }
 
-    fn next_order(&self) -> ToHelper {
+    pub(super) fn next_order(&self) -> ToHelper {
         let deadline = Instant::now() + LONGEST;
         loop {
             let order = self
@@ -103,7 +103,7 @@ impl FakeHelper {
         }
     }
 
-    fn order_that<T>(&self, is_it: impl Fn(ToHelper) -> Option<T>) -> T {
+    pub(super) fn order_that<T>(&self, is_it: impl Fn(ToHelper) -> Option<T>) -> T {
         loop {
             if let Some(it) = is_it(self.next_order()) {
                 return it;
@@ -111,7 +111,7 @@ impl FakeHelper {
         }
     }
 
-    fn loaded(&self) -> (LoadId, String, u64) {
+    pub(super) fn loaded(&self) -> (LoadId, String, u64) {
         self.order_that(|order| match order {
             ToHelper::Load {
                 load,
@@ -123,7 +123,7 @@ impl FakeHelper {
         })
     }
 
-    fn opened_video(&self) -> LoadId {
+    pub(super) fn opened_video(&self) -> LoadId {
         self.order_that(|order| match order {
             ToHelper::OpenVideo { load, .. } => Some(load),
             _ => None,
@@ -132,7 +132,7 @@ impl FakeHelper {
 }
 
 impl Rig<FakeProvider> {
-    fn until_helper(&self, what: &str, is_so: impl Fn(&FakeHelper) -> bool) {
+    pub(super) fn until_helper(&self, what: &str, is_so: impl Fn(&FakeHelper) -> bool) {
         let deadline = Instant::now() + LONGEST;
         while !is_so(&self.helper) {
             assert!(Instant::now() < deadline, "never: {what}");
@@ -140,7 +140,7 @@ impl Rig<FakeProvider> {
         }
     }
 
-    fn play_officially(&self, songs: &[Song]) -> LoadId {
+    pub(super) fn play_officially(&self, songs: &[Song]) -> LoadId {
         self.provider.plays_officially(&songs[0]);
         self.play(songs);
         let (load, song, start) = self.helper.loaded();
@@ -148,11 +148,11 @@ impl Rig<FakeProvider> {
         load
     }
 
-    fn until_at(&self, wanted: Duration) {
+    pub(super) fn until_at(&self, wanted: Duration) {
         self.until(&format!("{wanted:?}"), |_| self.position().at == wanted);
     }
 
-    fn open_video(&self) -> LoadId {
+    pub(super) fn open_video(&self) -> LoadId {
         self.send(Command::OpenVideo {
             video: VideoId::parse("K0HSD_i2DvA").unwrap(),
             from: Duration::ZERO,
@@ -196,6 +196,8 @@ fn an_ad_is_counted_down_and_cannot_be_moved() {
     assert_eq!(view.now.ad, Some(Duration::from_secs(12)));
     assert_eq!(view.now.state, PlayState::Playing);
     rig.send(Command::Seek(Duration::from_secs(30)));
+    rig.send(Command::SetVolume(Volume::from(9)));
+    rig.until("both were heard", |view| view.now.volume == Volume::from(9));
     rig.helper.sound(load, Doing::Playing, 10);
     rig.until("no ad", |view| view.now.ad.is_none());
     rig.until_at(Duration::from_millis(10));

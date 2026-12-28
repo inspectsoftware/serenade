@@ -1,29 +1,45 @@
+mod account;
 mod backup;
 mod browse;
+mod changes;
+mod library;
 
 use std::{
     path::PathBuf,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
-use clap::ValueEnum;
-use serenade_core::{SecretUrl, VideoId};
+use clap::{Args, ValueEnum};
+use serenade_core::SecretUrl;
 use serenade_innertube::{
-    CookieJar, Place, Session, Tube, TubeError, history, parse,
-    parse::{AudioFormat, PlayerAnswer},
-    solver::{Challenges, PlayerScript, Solver},
+    Place, Tube, TubeError,
+    solver::{Challenges, PlayerScript, Scripts, Solver},
 };
 use serenade_net::{Net, piece};
+use serenade_store::{Folders, Secrets};
 use tokio::runtime::Runtime;
 
 use crate::{Failure, helper::Helper};
 
 const TEST_SONG: &str = "gAjR4_CbPpQ";
 const PIECE: u64 = 1 << 20;
-const PREMIUM_ITAGS: [u16; 2] = [774, 141];
 const NORMAL_ITAGS: [u16; 2] = [251, 140];
-const HISTORY_CHECKS: u32 = 6;
-const HISTORY_WAIT: Duration = Duration::from_secs(5);
+
+#[derive(Args)]
+pub struct Questions {
+    #[arg(required = true)]
+    questions: Vec<Question>,
+    /// Where the sign-ins for tests are kept, encrypted for this Windows user
+    #[arg(long, default_value = "target/probe")]
+    folder: PathBuf,
+    /// The number of the account to ask with; the one that listens when it is left out
+    #[arg(long)]
+    account: Option<u64>,
+    /// Keeps YouTube's answers here as they are, with everything personal in them
+    #[arg(long)]
+    save: Option<PathBuf>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Question {
@@ -33,65 +49,60 @@ pub enum Question {
     Solver,
     /// Does YouTube's own player play in the helper process? Needs no account
     Backup,
-    /// Does Google accept the sign-in window? (U1)
+    /// Does Google accept the sign-in window? Keeps the account for the other questions
     Signin,
-    /// Do the 256 kbit/s streams play? (U2)
+    /// Which accounts are kept, and do their sign-ins still work?
+    Accounts,
+    /// Do the pages of the library open?
+    Library,
+    /// Does every change to the library arrive? Undoes them all
+    Changes,
+    /// Do the 256 kbit/s streams play?
     Premium,
-    /// Where do the streams of a free account stop? (U3)
+    /// Where do the streams of a free account stop?
     FreeAccount,
-    /// Does a play reach the account's history? (U4)
+    /// Does a play reach the account's history, and leave it again?
     History,
 }
 
-struct Signed {
-    tube: Tube,
-    solver: Solver,
+impl Question {
+    fn needs_account(self) -> bool {
+        !matches!(self, Self::Browse | Self::Solver | Self::Backup)
+    }
 }
 
-pub fn run(questions: &[Question]) -> Result<(), Failure> {
-    let asks = |wanted: &[Question]| questions.iter().any(|it| wanted.contains(it));
+pub fn run(wanted: &Questions) -> Result<(), Failure> {
+    let asks = |question: Question| wanted.questions.contains(&question);
+    let folders = Folders::under(&wanted.folder);
     let net = Net::new()?;
     let runtime = Runtime::new()?;
-    let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/probe");
-    if asks(&[Question::Browse]) {
+    if asks(Question::Browse) {
         runtime.block_on(browse::ask(net.clone()))?;
     }
-    if asks(&[Question::Backup]) {
-        backup::ask(&data)?;
+    if asks(Question::Backup) {
+        backup::ask(folders.data())?;
     }
-    let needs_account = asks(&[
-        Question::Signin,
-        Question::Premium,
-        Question::FreeAccount,
-        Question::History,
-    ]);
-    if !needs_account && !asks(&[Question::Solver]) {
+    if asks(Question::Solver) {
+        runtime.block_on(ask_solver(&net))?;
+    }
+    if !wanted.questions.iter().any(|it| it.needs_account()) {
         return Ok(());
     }
-    let solver = runtime.block_on(prepare(&net))?;
-    if asks(&[Question::Solver]) {
-        runtime.block_on(ask_solver(&solver))?;
+    let secrets = Secrets::new(folders.secrets());
+    if asks(Question::Signin) {
+        println!("sign in with the account to test; the window closes by itself");
+        let cookies = Helper::start(folders.data())?.sign_in()?;
+        account::put_aside(&secrets, &cookies)?;
     }
-    if !needs_account {
-        return Ok(());
-    }
-    println!("sign in with the account to test; the window closes by itself");
-    let jar = CookieJar::new(Helper::start(&data)?.sign_in()?);
-    println!(
-        "cookies: signed in {}, LOGIN_INFO {}",
-        jar.is_signed_in(),
-        jar.has("LOGIN_INFO")
-    );
-    let signed = Signed {
-        tube: Tube::new(net, Place::default(), Some(Session::new(jar))),
-        solver,
-    };
-    runtime.block_on(signed.answer(questions))
+    let tube = Arc::new(Tube::new(net.clone(), Place::default(), None));
+    runtime.block_on(account::ask(wanted, &folders, net, tube, &secrets))
 }
 
 async fn prepare(net: &Net) -> Result<Solver, TubeError> {
     let started = Instant::now();
-    let solver = Solver::prepare(PlayerScript::fetch(net).await?).await?;
+    let version = PlayerScript::newest_version(net).await?;
+    let script = PlayerScript::fetch(net, version).await?;
+    let solver = Solver::prepare(script, Scripts::built_in()).await?;
     println!(
         "solver: player {} with timestamp {}, prepared in {:.1} s",
         solver.version,
@@ -101,7 +112,8 @@ async fn prepare(net: &Net) -> Result<Solver, TubeError> {
     Ok(solver)
 }
 
-async fn ask_solver(solver: &Solver) -> Result<(), TubeError> {
+async fn ask_solver(net: &Net) -> Result<(), TubeError> {
+    let solver = prepare(net).await?;
     let started = Instant::now();
     let signature: String = (b'!'..=b'~').chain(b'0'..=b'9').map(char::from).collect();
     let open = solver
@@ -117,28 +129,6 @@ async fn ask_solver(solver: &Solver) -> Result<(), TubeError> {
         started.elapsed().as_secs_f32()
     );
     Ok(())
-}
-
-fn describe(player: &PlayerAnswer) {
-    println!(
-        "player: {} {}",
-        player.status,
-        player.reason.as_deref().unwrap_or_default()
-    );
-    println!(
-        "audio streams without an address: {}",
-        player.audio_without_address
-    );
-    for format in &player.audio {
-        println!(
-            "  itag {:3}  {:>4} kbit/s  {:>9} bytes  signature {}  {}",
-            format.itag,
-            format.bitrate / 1000,
-            format.length.unwrap_or_default(),
-            format.url.signature.is_some(),
-            format.mime
-        );
-    }
 }
 
 async fn load_all(net: &Net, url: &SecretUrl, total: u64) -> String {
@@ -162,81 +152,33 @@ async fn load_all(net: &Net, url: &SecretUrl, total: u64) -> String {
     )
 }
 
-impl Signed {
-    async fn answer(&self, questions: &[Question]) -> Result<(), Failure> {
-        match self.sees_account().await {
-            Ok(seen) => println!("U1: YouTube Music sees a signed-in account: {seen}"),
-            Err(error) => println!("U1: no answer: {error}"),
-        }
-        let song = VideoId::parse(TEST_SONG).ok_or("the test song has a wrong id")?;
-        let player = self
-            .tube
-            .account_player(&song, self.solver.signature_timestamp)
-            .await?;
-        describe(&player);
-        if questions.contains(&Question::Premium) {
-            self.play_all("U2", &player, &PREMIUM_ITAGS).await;
-        }
-        if questions.contains(&Question::FreeAccount) {
-            self.play_all("U3", &player, &NORMAL_ITAGS).await;
-        }
-        if questions.contains(&Question::History)
-            && let Err(error) = self.check_history(&song, &player).await
-        {
-            println!("U4: no answer: {error}");
-        }
-        Ok(())
+fn report(name: &str, outcome: Result<String, Failure>) -> bool {
+    match &outcome {
+        Ok(text) => println!("{name:15} {text}"),
+        Err(error) => println!("{name:15} FAILED: {error}"),
     }
+    outcome.is_ok()
+}
 
-    async fn sees_account(&self) -> Result<bool, TubeError> {
-        parse::is_signed_in(&self.tube.account_menu().await?)
+fn verdict(failed: usize) -> Result<(), Failure> {
+    match failed {
+        0 => Ok(()),
+        _ => Err(format!("{failed} of the checks failed").into()),
     }
+}
 
-    async fn play_all(&self, question: &str, player: &PlayerAnswer, itags: &[u16]) {
-        for itag in itags {
-            let result = match player.format(*itag) {
-                Some(format) => self
-                    .load(format)
-                    .await
-                    .unwrap_or_else(|error| format!("no answer: {error}")),
-                None => "is not offered".to_owned(),
-            };
-            println!("{question}: itag {itag} {result}");
-        }
-    }
-
-    async fn load(&self, format: &AudioFormat) -> Result<String, Failure> {
-        let total = format.length.ok_or("the stream has no length")?;
-        let open = self
-            .solver
-            .solve(Challenges {
-                n: format.url.n.clone(),
-                signature: format.url.signature.clone(),
-            })
-            .await?;
-        let url = format.url.unlock(open.n.as_ref(), open.signature.as_ref());
-        Ok(load_all(self.tube.net(), &url, total).await)
-    }
-
-    async fn check_history(&self, song: &VideoId, player: &PlayerAnswer) -> Result<(), Failure> {
-        let newest = history::recent(&self.tube).await?.into_iter().next();
-        if newest.as_ref() == Some(song) {
-            println!("U4: the test song is already the newest entry, play something else first");
+/// YouTube shows a change a moment after it accepted it.
+async fn sooner_or_later<F>(what: &str, mut is_so: impl FnMut() -> F) -> Result<(), Failure>
+where
+    F: Future<Output = Result<bool, Failure>>,
+{
+    const CHECKS: u32 = 10;
+    const WAIT: Duration = Duration::from_secs(3);
+    for _ in 0..CHECKS {
+        if is_so().await? {
             return Ok(());
         }
-        let url = player
-            .history_url
-            .as_ref()
-            .ok_or("the player answer has no history address")?;
-        history::record(&self.tube, url).await?;
-        for _ in 0..HISTORY_CHECKS {
-            tokio::time::sleep(HISTORY_WAIT).await;
-            if history::recent(&self.tube).await?.first() == Some(song) {
-                println!("U4: the play is the newest entry in the account's history");
-                return Ok(());
-            }
-        }
-        println!("U4: the play did NOT reach the history within 30 s");
-        Ok(())
+        tokio::time::sleep(WAIT).await;
     }
+    Err(format!("{what}: not within {:?}", WAIT * CHECKS).into())
 }

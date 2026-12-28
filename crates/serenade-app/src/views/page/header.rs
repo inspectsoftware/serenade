@@ -3,6 +3,7 @@ use gpui_kit::{
     font, prelude::*, px,
 };
 use serenade_core::{
+    account::Wish,
     catalogue::{Header, Named, PageLink},
     settings::{ListKind, WHOLE_WORLD},
 };
@@ -11,17 +12,19 @@ use serenade_innertube::request::catalogue::SearchFilter;
 use super::{
     COLLAPSED_ABOUT, Content, PageView,
     content::{Layout, Section},
-    plan::{ABOUT_LINE, header_cover},
+    plan::{ABOUT_LINE, PLAIN_HEADER, header_cover},
 };
 use crate::{
     catalogue::Trouble,
     desk::Desk,
+    household::{self, owned},
     menus,
     playing::{How, Rest, describe},
-    router::{self, Route},
+    router::{self, Part, Route},
     texts,
     theme::Look,
     ui::{Button, Icon, IconButton, chip, cover, icon, link_text, u},
+    views::playlist_form,
 };
 
 const ABOUT_TEXT: f32 = 14.0;
@@ -63,7 +66,19 @@ impl PageView {
             .line_clamp(2)
             .child(header.title.clone());
         let Some(picture) = &header.cover else {
+            let is_of_songs = matches!(
+                self.route,
+                Route::Liked | Route::Library(Part::Songs | Part::UploadedSongs)
+            );
+            let play = if is_of_songs {
+                self.play_buttons(&header, false, cx)
+            } else {
+                Vec::new()
+            };
+            let has_chips = self.planned_for.is_some_and(|(room, _)| room.has_chips);
+            let compact = self.compact_button(cx).filter(|_| !has_chips);
             return div()
+                .h(u(PLAIN_HEADER))
                 .flex()
                 .items_center()
                 .justify_between()
@@ -76,7 +91,9 @@ impl PageView {
                         .when(!countries.is_empty(), |tools| {
                             tools.child(self.country_button(countries, cx))
                         })
-                        .children(self.compact_button(cx)),
+                        .children(play)
+                        .children(self.new_playlist_button(cx))
+                        .children(compact),
                 )
                 .into_any_element();
         };
@@ -118,6 +135,7 @@ impl PageView {
                             .items_center()
                             .gap(u(8.0))
                             .children(self.play_buttons(&header, is_artist, cx))
+                            .children(self.tie_button(&header, cx))
                             .child(self.more_button(cx))
                             .children(self.compact_button(cx)),
                     ),
@@ -160,6 +178,44 @@ impl PageView {
         buttons
     }
 
+    /// What the account can do with this page: save it, follow it or edit it.
+    fn tie_button(&self, header: &Header, cx: &App) -> Option<AnyElement> {
+        let tie = header.tie.as_ref()?;
+        let Some((_, _, wish)) = menus::turned(tie, cx) else {
+            owned(Some(tie))?;
+            household::of(cx).signed_in()?;
+            let header = header.clone();
+            let edit = move |event: &ClickEvent, window: &mut Window, cx: &mut App| {
+                playlist_form::edit(event.position(), &header, window, cx);
+            };
+            let button = IconButton::new("edit", Icon::Edit, texts::edit_playlist()).press(edit);
+            return Some(button.into_any_element());
+        };
+        let about = menus::collection_of(header, &self.route.link()?);
+        let wanted = wish.clone();
+        let act = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            let wish = wanted.clone();
+            household::with(cx, |household, cx| household.wish(wish, Some(&about), cx));
+        };
+        Some(match wish {
+            Wish::Follow { is_followed, .. } => {
+                let (icon, label) = if is_followed {
+                    (Icon::Follow, texts::follow())
+                } else {
+                    (Icon::Followed, texts::following())
+                };
+                let button = Button::new("follow", label).icon(icon).press(act);
+                button.into_any_element()
+            }
+            wish => {
+                let is_saved = matches!(wish, Wish::Save { is_saved, .. } if !is_saved);
+                let icon = if is_saved { Icon::Saved } else { Icon::Save };
+                let button = IconButton::new("save", icon, texts::save()).on(is_saved);
+                button.press(act).into_any_element()
+            }
+        })
+    }
+
     fn first_rows(&self) -> Option<&Section> {
         let sections = &self.content()?.sections;
         let rows = sections
@@ -191,8 +247,8 @@ impl PageView {
             |page, event: &ClickEvent, window, cx| {
                 let header = page.content().and_then(|content| content.header.clone());
                 if let (Some(header), Some(link)) = (header, page.route.link()) {
-                    menus::show(event.position(), window, cx, |menu| {
-                        menus::for_header(menu, &header, &link)
+                    menus::show(event.position(), window, cx, |menu, _, cx| {
+                        menus::for_header(menu, &header, &link, cx)
                     });
                 }
             },
@@ -226,7 +282,7 @@ impl PageView {
                     .collect();
                 names.sort_by_key(|(name, code)| (code != WHOLE_WORLD, name.to_lowercase()));
                 let chosen = chosen.clone();
-                menus::show(event.position(), window, cx, move |menu| {
+                menus::show(event.position(), window, cx, move |menu, _, _| {
                     let menu = menu.scrollable(true).max_h(px(420.0));
                     names.into_iter().fold(menu, |menu, (name, code)| {
                         let page = page.clone();
@@ -288,7 +344,15 @@ impl PageView {
     }
 
     pub(super) fn chips(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let chips: Vec<_> = if let Route::Search { text, filter } = &self.route {
+        let chips: Vec<_> = if let Route::Library(part) = self.route {
+            self.library_chips(part, cx)
+        } else if let Route::Search { text, filter } = &self.route {
+            let is_private = Desk::of(cx).preferences.read(cx).settings().is_private;
+            let has_library = household::of(cx).signed_in().is_some() && !is_private;
+            let own = [
+                (Some(SearchFilter::Library), texts::filter_library()),
+                (Some(SearchFilter::Uploads), texts::filter_uploads()),
+            ];
             let kinds = [
                 (None, texts::all()),
                 (Some(SearchFilter::Songs), texts::filter_songs()),
@@ -299,7 +363,8 @@ impl PageView {
                 (Some(SearchFilter::Podcasts), texts::filter_podcasts()),
                 (Some(SearchFilter::Episodes), texts::filter_episodes()),
             ];
-            let kinds = kinds.into_iter().enumerate();
+            let own = own.into_iter().filter(|_| has_library);
+            let kinds = kinds.into_iter().chain(own).enumerate();
             kinds
                 .map(|(number, (kind, label))| {
                     let route = Route::Search {
@@ -374,12 +439,23 @@ impl PageView {
     }
 
     pub(super) fn nothing_here(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let (title, hint) = match &self.route {
+        let (picture, title, hint) = match &self.route {
+            Route::Library(part) => return self.empty_library(*part, cx),
+            Route::Liked => (
+                Icon::Like,
+                texts::no_liked_songs(),
+                texts::no_liked_songs_hint(),
+            ),
             Route::Search { text, .. } => {
                 let shown: String = text.chars().take(80).collect();
-                (texts::nothing_found(shown), texts::nothing_found_hint())
+                let title = texts::nothing_found(shown);
+                (Icon::Search, title, texts::nothing_found_hint())
             }
-            _ => (texts::nothing_here(), texts::nothing_here_hint()),
+            _ => (
+                Icon::Search,
+                texts::nothing_here(),
+                texts::nothing_here_hint(),
+            ),
         };
         let is_filtered = matches!(
             self.route,
@@ -388,16 +464,20 @@ impl PageView {
                 ..
             }
         );
-        let chips = matches!(self.route, Route::Search { .. }).then(|| self.chips(cx));
+        let top = match self.route {
+            Route::Search { .. } => Some(self.chips(cx)),
+            Route::Liked => Some(self.own_top(cx)),
+            _ => None,
+        };
         div()
             .size_full()
             .flex()
             .flex_col()
             .pt(u(22.0))
             .px(u(24.0))
-            .children(chips)
+            .children(top)
             .child(
-                message(Icon::Search, title, hint, cx).when(is_filtered, |message| {
+                message(picture, title, hint, cx).when(is_filtered, |message| {
                     message.child(Button::new("all", texts::search_everything()).press(
                         cx.listener(|page, _, _, cx| {
                             if let Route::Search { text, .. } = &page.route {
@@ -417,7 +497,9 @@ impl PageView {
             Trouble::SlowDown { .. } => (texts::page_slow_down(), None),
             Trouble::Changed(what) => (texts::page_changed(), Some(what.clone())),
             Trouble::NotFound => (texts::page_not_found(), None),
-            Trouble::NeedsAccount => (texts::page_needs_account(), None),
+            Trouble::NeedsAccount => return self.asks_for_account(cx),
+            Trouble::WrongClock => (texts::page_wrong_clock(), None),
+            Trouble::NotDone | Trouble::Refused(_) => (texts::page_failed(), None),
             Trouble::Other(what) => (texts::page_failed(), Some(what.clone())),
         };
         let hint = describe(trouble);
@@ -460,7 +542,12 @@ impl PageView {
     }
 }
 
-fn message(icon_name: Icon, title: SharedString, hint: SharedString, cx: &App) -> gpui_kit::Div {
+pub(super) fn message(
+    icon_name: Icon,
+    title: SharedString,
+    hint: SharedString,
+    cx: &App,
+) -> gpui_kit::Div {
     let muted = Look::of(cx).muted;
     div()
         .size_full()

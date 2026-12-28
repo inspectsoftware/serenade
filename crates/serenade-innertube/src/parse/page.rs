@@ -11,6 +11,7 @@ use super::{
     find_all,
     item::{FirstNote, Look, best_result, item, playlist, podcast_playlist, song},
     text::{Details, browse, cover, is_explicit, named, plain},
+    ties,
 };
 use crate::TubeError;
 
@@ -181,9 +182,11 @@ impl Reader {
         .find_map(|name| contents.get(name))
         .unwrap_or(&Value::Null);
         let tabs = || list(&columns["tabs"]).map(|tab| &tab["tabRenderer"]);
+        let is_filled = |tab: &&Value| tab["content"].get("sectionListRenderer").is_some();
         let tab = tabs()
+            .filter(is_filled)
             .find(|tab| tab["selected"] == true)
-            .or_else(|| tabs().next())
+            .or_else(|| tabs().find(is_filled))
             .unwrap_or(&Value::Null);
         let lists = [
             contents.get("sectionListRenderer"),
@@ -251,7 +254,7 @@ impl Reader {
             "showingResultsForRenderer" | "didYouMeanRenderer" => {
                 self.corrected = plain(&inner["correctedQuery"]);
             }
-            "messageRenderer" => {}
+            "messageRenderer" | "musicNotifierShelfRenderer" => {}
             "musicResponsiveHeaderRenderer" | "musicEditablePlaylistDetailHeaderRenderer" => {
                 self.header(block);
             }
@@ -333,7 +336,12 @@ impl Reader {
             return;
         };
         if let Some(nested) = inner.get("header").filter(|_| name.contains("Editable")) {
-            return self.header(nested);
+            self.header(nested);
+            if let Some(header) = &mut self.header {
+                header.tie = ties::owning(inner);
+                header.description = header.description.take().or(ties::description(inner));
+            }
+            return;
         }
         if let Some(header) = header(inner) {
             self.header = Some(header);
@@ -370,6 +378,7 @@ fn header(inner: &Value) -> Option<Header> {
         explicit: is_explicit(&inner["subtitleBadge"]) || is_explicit(&inner["subtitleBadges"]),
         plays: header_plays(inner),
         radio: button_list(&inner["startRadioButton"]),
+        tie: ties::tie(inner),
     })
 }
 

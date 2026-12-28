@@ -9,15 +9,20 @@ use gpui_kit::{
     prelude::*,
 };
 use serenade_core::{
+    account::Tier,
     brand,
     provider::QualityChoice,
     settings::{Settings, ThemeChoice},
 };
 
+use serenade_innertube::SolverState;
+
+use super::account::set_private;
 use crate::{
     desk::Desk,
-    menus,
+    household, menus,
     notices::Notice,
+    router::{self, Route},
     texts,
     theme::{Look, ThemeFile},
     ui::{Button, Icon, Track, TrackEvent, icon, u},
@@ -47,6 +52,8 @@ impl SettingsView {
         cx.observe(&preferences, |view, _, cx| view.follow(cx))
             .detach();
         cx.observe(&playing, |_, _, cx| cx.notify()).detach();
+        let household = Desk::of(cx).household.clone();
+        cx.observe(&household, |_, _, cx| cx.notify()).detach();
         let tint = cx.new(|cx| {
             Track::new(
                 "tint",
@@ -80,6 +87,57 @@ impl SettingsView {
             track.show(f32::from(percent) / TINT_STEPS, cx);
         });
         cx.notify();
+    }
+
+    fn accounts(cx: &App) -> Vec<Row> {
+        let household = household::of(cx);
+        let active = household.active().map(|account| account.id);
+        let sign_in = |label: SharedString| {
+            Button::new("add-account", label)
+                .icon(Icon::SignIn)
+                .press(|_, _, cx| router::open(Route::SignIn, cx))
+        };
+        if household.accounts().is_empty() {
+            let sign_in = sign_in(texts::sign_in());
+            return vec![row(texts::no_account(), texts::no_account_hint(), sign_in)];
+        }
+        let rows = household.accounts().iter().map(|account| {
+            let (id, name) = (account.id, account.channel.name.clone());
+            let tier = match account.tier {
+                Tier::Free => texts::tier_free(),
+                Tier::Premium => texts::tier_premium(),
+            };
+            let state = match active {
+                _ if account.is_over => Some(texts::sign_in_is_over()),
+                Some(active) if active == id => Some(texts::in_use()),
+                _ => None,
+            };
+            let about = account.channel.handle.clone().map(SharedString::from);
+            let hint: Vec<_> = about.into_iter().chain([tier]).chain(state).collect();
+            let remove_it = {
+                let name = name.clone();
+                move |event: &ClickEvent, window: &mut Window, cx: &mut App| {
+                    let label = texts::remove_account_now(name.clone());
+                    menus::show(event.position(), window, cx, move |menu, _, _| {
+                        menu.item(menus::entry(Icon::Clear, label, move |_, cx| {
+                            household::with(cx, |household, cx| household.remove(id, cx));
+                        }))
+                    });
+                }
+            };
+            let remove = Button::new(("remove-account", id.0), texts::remove_account());
+            row(
+                name.into(),
+                hint.join(" · ").into(),
+                remove.press(remove_it),
+            )
+        });
+        let another = row(
+            texts::another_account(),
+            texts::another_account_hint(),
+            sign_in(texts::add_account()),
+        );
+        rows.chain([another]).collect()
     }
 
     fn appearance(&self, settings: &Settings, cx: &mut Context<Self>) -> Vec<Row> {
@@ -165,7 +223,7 @@ impl SettingsView {
             |settings, device| settings.output_device = device,
         );
         vec![
-            row(texts::quality(), texts::quality_hint(), quality),
+            row(texts::quality(), quality_hint(cx), quality),
             row(texts::device(), texts::device_hint(), device),
             row(
                 texts::pause_on_unplug(),
@@ -175,6 +233,16 @@ impl SettingsView {
                     texts::pause_on_unplug(),
                     settings.pause_on_unplug,
                     |settings, is_on| settings.pause_on_unplug = is_on,
+                ),
+            ),
+            row(
+                texts::skip_disliked(),
+                texts::skip_disliked_hint(),
+                switch(
+                    "skip-disliked",
+                    texts::skip_disliked(),
+                    settings.skip_disliked,
+                    |settings, is_on| settings.skip_disliked = is_on,
                 ),
             ),
             row(
@@ -230,7 +298,31 @@ impl SettingsView {
                 cx.reveal_path(logs);
             }
         });
+        let forget = Button::new("forget-plays", texts::clear()).press(|_, _, cx| {
+            household::of(cx).registry.forget_local_plays();
+            Notice::news(texts::history_cleared()).show(cx);
+        });
+        let private_mode = Switch::new("private-mode")
+            .checked(settings.is_private)
+            .accessibility_label(texts::private_mode())
+            .on_click(|is_on, _, cx| set_private(*is_on, cx));
         vec![
+            row(
+                texts::private_mode(),
+                texts::private_mode_hint(),
+                private_mode,
+            ),
+            row(
+                texts::record_plays(),
+                texts::record_plays_hint(),
+                switch(
+                    "record-plays",
+                    texts::record_plays(),
+                    settings.record_plays,
+                    |settings, is_on| settings.record_plays = is_on,
+                ),
+            ),
+            row(texts::local_history(), texts::local_history_hint(), forget),
             row(
                 texts::fetch_fixes(),
                 texts::fetch_fixes_hint(),
@@ -294,6 +386,7 @@ impl Render for SettingsView {
         let wanted = search.read(cx).value().trim().to_lowercase();
         let settings = Desk::of(cx).preferences.read(cx).settings().clone();
         let groups = [
+            (texts::accounts(), Self::accounts(cx)),
             (texts::appearance(), self.appearance(&settings, cx)),
             (texts::playback(), self.playback(&settings, cx)),
             (texts::storage(), Self::storage(&settings, cx)),
@@ -414,6 +507,17 @@ fn row(label: SharedString, hint: SharedString, control: impl IntoElement) -> Ro
     }
 }
 
+fn quality_hint(cx: &App) -> SharedString {
+    let household = household::of(cx);
+    let account = household.signed_in();
+    let is_premium = account.is_some_and(|account| account.tier == Tier::Premium);
+    match household.solver() {
+        SolverState::Preparing if is_premium => texts::quality_preparing(),
+        SolverState::Failed if is_premium => texts::quality_failed(),
+        _ => texts::quality_hint(),
+    }
+}
+
 fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
     let preferences = Desk::of(cx).preferences.clone();
     preferences.update(cx, |preferences, cx| preferences.change(cx, change));
@@ -434,7 +538,7 @@ fn menu_button<T: Clone + PartialEq + 'static>(
         .icon(Icon::Down)
         .press(move |event: &ClickEvent, window, cx| {
             let (choices, chosen) = (choices.clone(), chosen.clone());
-            menus::show(event.position(), window, cx, move |menu| {
+            menus::show(event.position(), window, cx, move |menu, _, _| {
                 choices.into_iter().fold(menu, |menu, (value, label)| {
                     let is_chosen = value == chosen;
                     menu.item(menus::choice(label, is_chosen, move |_, cx| {

@@ -1,4 +1,8 @@
+mod accounts;
+mod clerk;
+
 use std::{
+    collections::HashMap,
     sync::{Arc, Mutex, atomic::AtomicBool, atomic::Ordering::Relaxed},
     time::Duration,
 };
@@ -23,8 +27,8 @@ use serenade_core::{
     stream::WayId,
 };
 use serenade_innertube::{
-    parse,
-    request::catalogue::{EXPLORE, HOME, MOODS, NEW_RELEASES, SearchFilter},
+    SolverState, parse,
+    request::catalogue::{EXPLORE, HOME, MOODS, NEW_RELEASES, OWN_PLAYLISTS, SearchFilter},
 };
 use serenade_player::{Command, Message, Now, Position, View};
 use serenade_services::{LyricsMatch, SongLyrics};
@@ -37,13 +41,15 @@ use tokio::sync::{
 };
 use url::Url;
 
+use self::clerk::Clerk;
 use crate::{
     arrangement::{Arrangement, Mini},
     catalogue::{Answer, Catalogue, Trouble},
     desk::{Backstage, Desk, Shown},
     keys,
     playing::Remote,
-    router::{self, Route},
+    registry::Reception,
+    router::{self, Part, Route},
     songbook::Songbook,
     theme::{Hues, Look, WindowsLook, Wishes},
     views::{mini, shell::Shell},
@@ -60,6 +66,8 @@ const HALF_A_SECOND: Duration = Duration::from_millis(500);
 struct Recorded {
     has_changed: AtomicBool,
     asked_for_more: Mutex<usize>,
+    pages: Mutex<HashMap<String, Page>>,
+    asked_pages: Mutex<Vec<String>>,
 }
 
 impl Recorded {
@@ -82,12 +90,18 @@ fn recorded_page(name: &'static str, link: Option<PageLink>) -> Page {
 impl Catalogue for Recorded {
     fn page(&self, link: &PageLink) -> Answer<Page> {
         let link = link.clone();
+        let id = link.id.as_str().to_owned();
+        self.asked_pages.lock().unwrap().push(id.clone());
+        if let Some(page) = self.pages.lock().unwrap().get(&id).cloned() {
+            return self.answer(|| page);
+        }
         let name = match link.id.as_str() {
             HOME => "home",
             EXPLORE => "explore",
             MOODS => "moods",
             NEW_RELEASES => "new_releases",
             LONG_PLAYLIST => "long_playlist",
+            OWN_PLAYLISTS => "long_playlist_more",
             id if id.starts_with("UC") => "artist",
             id if id.starts_with("MPRE") => "album",
             _ => "playlist",
@@ -206,6 +220,8 @@ struct Stand {
     window: AnyWindowHandle,
     catalogue: Arc<Recorded>,
     lyricist: Arc<Lyricist>,
+    clerk: Arc<Clerk>,
+    solver: watch::Sender<SolverState>,
     sent: Arc<Mutex<Vec<Command>>>,
     view: watch::Sender<View>,
     messages: UnboundedSender<Message>,
@@ -231,6 +247,9 @@ impl Stand {
         };
         settings.save(&known).unwrap();
         let lyricist = Arc::new(Lyricist::default());
+        let clerk = Arc::new(Clerk::default());
+        let (_, no_news) = unbounded_channel();
+        let (solver, solver_state) = watch::channel(SolverState::Off);
         let catalogue = Arc::new(Recorded::default());
         let sent = Arc::new(Mutex::new(Vec::new()));
         let (view, seen_view) = watch::channel(playing_nothing());
@@ -257,6 +276,12 @@ impl Stand {
                     settings,
                     folders: Shown::default(),
                     songbook: Box::new(lyricist.clone()),
+                    reception: Reception {
+                        registry: clerk.clone(),
+                        accounts: clerk.accounts.subscribe(),
+                        news: no_news,
+                        solver: solver_state,
+                    },
                     arrangement: Arrangement::default(),
                 },
                 cx,
@@ -291,6 +316,8 @@ impl Stand {
             window,
             catalogue,
             lyricist,
+            clerk,
+            solver,
             sent,
             view,
             messages,
@@ -488,13 +515,23 @@ async fn every_control_on_every_page_has_a_name(cx: &mut TestAppContext) {
         Route::Page(page_link(LONG_PLAYLIST)),
         search("queen"),
         search("nothing"),
+        Route::Library(Part::Playlists),
+        Route::Library(Part::History),
+        Route::Liked,
+        Route::SignIn,
         Route::Settings,
     ];
-    for route in routes {
-        stand.open(route.clone(), cx).await;
-        let (count, unnamed) = stand.unnamed_controls(cx);
-        assert!(count > 12, "{route:?}: {count}");
-        assert_eq!(unnamed, Vec::<String>::new(), "{route:?}");
+    for is_signed_in in [false, true] {
+        if is_signed_in {
+            stand.clerk.sign_in_someone();
+            cx.run_until_parked();
+        }
+        for route in &routes {
+            stand.open(route.clone(), cx).await;
+            let (count, unnamed) = stand.unnamed_controls(cx);
+            assert!(count > 12, "{route:?}: {count}");
+            assert_eq!(unnamed, Vec::<String>::new(), "{route:?}");
+        }
     }
 }
 

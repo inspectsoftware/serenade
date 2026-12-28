@@ -11,7 +11,7 @@ use serenade_core::{
         Advice, Failed, Next, ResolveError, Resolved, SimilarTo, StreamProvider, Tried, Want,
     },
     rules::Rules,
-    stream::{Playable, Stream, WayId, Why},
+    stream::{Guise, Playable, Stream, WayId, Why},
 };
 
 #[derive(Default)]
@@ -35,7 +35,11 @@ impl FakeProvider {
     }
 
     pub fn plays_officially(&self, song: &Song) {
-        self.set(song, Playable::Official);
+        self.set(song, Playable::Official(Guise::Guest));
+    }
+
+    pub fn plays_officially_as_account(&self, song: &Song) {
+        self.set(song, Playable::Official(Guise::Account));
     }
 
     fn set(&self, song: &Song, playable: Playable) {
@@ -81,7 +85,7 @@ impl FakeProvider {
 }
 
 impl StreamProvider for FakeProvider {
-    async fn resolve(&self, song: &Song, _: &Want, skip: &[WayId]) -> Result<Resolved, Failed> {
+    async fn resolve(&self, song: &Song, want: &Want, skip: &[WayId]) -> Result<Resolved, Failed> {
         let takes = {
             let mut state = self.lock();
             state.asked.push(song.id.as_str().to_owned());
@@ -95,8 +99,12 @@ impl StreamProvider for FakeProvider {
             .and_then(VecDeque::pop_front)
             .or_else(|| state.always.get(&song.id).cloned());
         let playable = state.playable.get(&song.id);
+        let error = error.or_else(|| {
+            let is_unused = playable == Some(&Playable::Official(Guise::Account));
+            (is_unused && !want.may_be_recorded).then_some(ResolveError::AccountUnused)
+        });
         let is_skipped = |playable: &&Playable| {
-            **playable == Playable::Official && skip.contains(&WayId::Official)
+            playable.way() == &WayId::Official && skip.contains(&WayId::Official)
         };
         match (error, playable.filter(|playable| !is_skipped(playable))) {
             (None, Some(playable)) => Ok(Resolved {

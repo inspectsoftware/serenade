@@ -14,6 +14,12 @@ pub enum TubeError {
     NotFound,
     #[error("this needs a signed-in account")]
     SignedOut,
+    #[error("the sign-in has ended")]
+    Expired,
+    #[error("YouTube did not make the change")]
+    NotDone,
+    #[error("YouTube refused the change: {0}")]
+    Refused(String),
     #[error("cookies must not be sent to {0}")]
     CookiesRefused(String),
 }

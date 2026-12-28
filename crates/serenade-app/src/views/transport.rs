@@ -3,7 +3,11 @@ use serenade_player::Command;
 
 use crate::{
     desk::Desk,
-    keys::{Louder, Mute, NextSong, PreviousSong, Quieter, SeekBack, SeekForward, TogglePlay},
+    household,
+    keys::{
+        Louder, Mute, NextSong, PreviousSong, Quieter, SeekBack, SeekForward, ToggleLike,
+        TogglePlay,
+    },
     texts,
     ui::{Icon, IconButton},
 };
@@ -46,6 +50,11 @@ pub fn with_keys(window_root: Stateful<Div>) -> Stateful<Div> {
         .on_action(|_: &Mute, _, cx| {
             let is_muted = Desk::of(cx).playing.read(cx).now().is_muted;
             Desk::play(cx, Command::Mute(!is_muted));
+        })
+        .on_action(|_: &ToggleLike, _, cx| {
+            if let Some(song) = Desk::of(cx).playing.read(cx).song().cloned() {
+                household::with(cx, |household, cx| household.toggle_like(&song, cx));
+            }
         })
 }
 

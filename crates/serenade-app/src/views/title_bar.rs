@@ -4,7 +4,10 @@ use gpui_kit::{
 };
 use serenade_core::brand;
 
-use super::search::SearchBox;
+use super::{
+    account::{account_button, private_chip},
+    search::SearchBox,
+};
 use crate::{
     desk::Desk,
     frame::{Frame, SIDEBAR, TITLE_BAR},
@@ -22,6 +25,10 @@ impl TopBar {
         cx.observe(&router, |_, _, cx| cx.notify()).detach();
         let arrangement = Desk::of(cx).arrangement.clone();
         cx.observe(&arrangement, |_, _, cx| cx.notify()).detach();
+        let household = Desk::of(cx).household.clone();
+        cx.observe(&household, |_, _, cx| cx.notify()).detach();
+        let preferences = Desk::of(cx).preferences.clone();
+        cx.observe(&preferences, |_, _, cx| cx.notify()).detach();
         Self {
             search: cx.new(|cx| SearchBox::new(window, cx)),
         }
@@ -72,6 +79,15 @@ impl Render for TopBar {
                         router.update(cx, |router, cx| router.forward(cx));
                     }),
             );
+        let end = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(u(10.0))
+            .pr(u(10.0))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .children(private_chip(cx))
+            .child(account_button(window, cx));
         bare_bar().child(
             div()
                 .flex()
@@ -80,7 +96,9 @@ impl Render for TopBar {
                 .items_center()
                 .gap(u(10.0))
                 .child(start.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()))
-                .child(self.search.clone()),
+                .child(self.search.clone())
+                .child(div().flex_1())
+                .child(end),
         )
     }
 }

@@ -1,4 +1,11 @@
-use std::{io, path::PathBuf, process::Stdio, sync::Arc, time::Duration};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::Arc,
+    thread,
+    time::Duration,
+};
 
 use serenade_core::helper::{FromHelper, PROTOCOL, ToHelper, from_line, to_line};
 use serenade_win::Job;
@@ -22,6 +29,8 @@ pub struct Link {
 pub type StartHelper = Arc<dyn Fn() -> io::Result<Link> + Send + Sync>;
 
 pub fn helper_beside_this_app(data: PathBuf) -> StartHelper {
+    let web = data.join("web");
+    thread::spawn(move || remove_signed_in_profiles(&web));
     Arc::new(move || {
         let program = std::env::current_exe()?.with_file_name(PROGRAM);
         let mut process = Command::new(program)
@@ -50,6 +59,21 @@ pub fn helper_beside_this_app(data: PathBuf) -> StartHelper {
     })
 }
 
+/// A helper that was killed leaves the browser profile of a sign-in behind.
+fn remove_signed_in_profiles(web: &Path) {
+    let folders = fs::read_dir(web).into_iter().flatten().flatten();
+    for folder in folders {
+        let name = folder.file_name();
+        let name = name.to_string_lossy();
+        let unused = web.join(format!("leftover-{name}"));
+        if name.starts_with("session-") && fs::rename(folder.path(), &unused).is_ok() {
+            let _ = fs::remove_dir_all(unused);
+        } else if name.starts_with("leftover-") {
+            let _ = fs::remove_dir_all(folder.path());
+        }
+    }
+}
+
 async fn talk(
     process: &mut Child,
     mut input: ChildStdin,
@@ -61,19 +85,26 @@ async fn talk(
     let mut output = BufReader::new(output).lines();
     let mut complaints = BufReader::new(complaints).lines();
     let mut complains = true;
+    let mut is_leaving = false;
+    let mut gives_up = Box::pin(sleep(Duration::MAX));
     loop {
         tokio::select! {
-            order = orders.recv() => {
-                let is_last = order.is_none();
+            order = orders.recv(), if !is_leaving => {
                 let order = order.unwrap_or(ToHelper::Quit);
-                input.write_all(to_line(&order).as_bytes()).await?;
-                if is_last {
-                    return Ok(());
+                if order == ToHelper::Quit {
+                    is_leaving = true;
+                    gives_up.as_mut().reset(Instant::now() + TIME_TO_END);
                 }
+                input.write_all(to_line(&order).as_bytes()).await?;
             }
+            () = &mut gives_up => return Ok(()),
             line = output.next_line() => {
                 let Some(line) = line? else {
-                    return Err(io::ErrorKind::UnexpectedEof.into());
+                    return if is_leaving {
+                        Ok(())
+                    } else {
+                        Err(io::ErrorKind::UnexpectedEof.into())
+                    };
                 };
                 match from_line(&line) {
                     Ok(FromHelper::Hello(PROTOCOL)) => {}

@@ -1,8 +1,9 @@
 use std::ops::Range;
 
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, Div, ElementId, FontWeight, MouseButton, MouseDownEvent, Role,
-    ScrollHandle, SharedString, Stateful, TestSupportExt, Window, div, prelude::*, px, relative,
+    AnyElement, ClickEvent, Context, Div, DragMoveEvent, ElementId, EmptyView, FontWeight,
+    MouseButton, MouseDownEvent, Role, ScrollHandle, SharedString, Stateful, TestSupportExt,
+    Window, div, prelude::*, px, relative,
 };
 use serenade_core::{
     catalogue::{Collection, CollectionKind, Cover, Item, Named, Song},
@@ -13,6 +14,7 @@ use super::{
     PageView,
     content::{Column, Section, Sort, is_round},
     header::names,
+    own::DraggedRow,
     plan::{
         At, Columns, GAP, HEADER_COVER, PICK_GAP, PICKS_IN_COLUMN, ROW, TILE, TILE_GAP,
         card_columns, cell, pick_columns, tile_columns,
@@ -25,12 +27,15 @@ use crate::{
     texts,
     theme::Look,
     ui::{Button, Icon, IconButton, cover, focus_ring, icon, link_text, u, wide_cover},
+    views::heart::heart,
 };
 
 const NUMBER: f32 = 36.0;
 const PLAYS: f32 = 110.0;
 const LENGTH: f32 = 56.0;
 const MORE: f32 = 32.0;
+const HEART: f32 = 30.0;
+const SMALL_HEART: f32 = 24.0;
 
 struct Words {
     title: SharedString,
@@ -235,8 +240,78 @@ impl PageView {
                     page.open_menu(at, event.position, window, cx);
                 }),
             )
+            .when(self.can_arrange(at, cx), |row| {
+                self.arrangeable(row, at, cx)
+            })
             .test_support()
             .into_any_element()
+    }
+
+    fn arrangeable(&self, row: Stateful<Div>, at: At, cx: &mut Context<Self>) -> Stateful<Div> {
+        let accent = Look::of(cx).accent;
+        let below = At {
+            item: at.item + 1,
+            ..at
+        };
+        let is_last = self.item(below).is_none();
+        let line = || {
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .h(u(2.0))
+                .rounded_full()
+                .bg(accent)
+        };
+        row.relative()
+            .on_drag(DraggedRow(at), |_, _, _, cx| cx.new(|_| EmptyView))
+            .on_drag_move(
+                cx.listener(move |page, event: &DragMoveEvent<DraggedRow>, _, cx| {
+                    let (bounds, mouse) = (event.bounds, event.event.position);
+                    if !bounds.contains(&mouse) {
+                        return;
+                    }
+                    let is_below = mouse.y > bounds.center().y;
+                    let target = Some(if is_below { below } else { at });
+                    if page.target != target {
+                        page.target = target;
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_drop(cx.listener(move |page, dragged: &DraggedRow, _, cx| {
+                let target = page.target.take().unwrap_or(at);
+                if target.section == dragged.0.section {
+                    page.move_row(dragged.0, target.item, cx);
+                }
+                cx.notify();
+            }))
+            .when(self.target == Some(at), |row| {
+                row.child(line().top(u(-1.0)))
+            })
+            .when(is_last && self.target == Some(below), |row| {
+                row.child(line().bottom(u(-1.0)))
+            })
+    }
+
+    fn heart_cell(
+        &self,
+        at: At,
+        song: Option<&Song>,
+        [picture, room]: [f32; 2],
+        group: &SharedString,
+        cx: &Context<Self>,
+    ) -> Div {
+        let cell = div().flex_none().w(u(room));
+        let Some(song) = song else {
+            return cell;
+        };
+        let (button, is_liked) = heart(id_of("like", at), song, cx);
+        cell.when(!is_liked, |cell| {
+            cell.invisible()
+                .group_hover(group.clone(), |cell| cell.visible())
+        })
+        .child(button.size(picture, room).without_tab_stop())
     }
 
     fn card(
@@ -478,6 +553,7 @@ impl PageView {
                     }),
             )
             .when_some(columns, |row, columns| {
+                let heart = self.heart_cell(at, song, [16.0, HEART], &group, cx);
                 let song = song.cloned();
                 row.when(columns.album, |row| {
                     let album = song.as_ref().and_then(|song| song.album.clone());
@@ -499,6 +575,7 @@ impl PageView {
                     let length = length_of(song.as_ref()).unwrap_or_default();
                     row.child(end_cell(LENGTH, length).text_color(muted))
                 })
+                .child(heart)
             })
             .child(
                 div()
@@ -525,7 +602,10 @@ impl PageView {
             .map_or(words.second.clone(), |song| all_names(&song.artists));
         let album = song.as_ref().and_then(|song| song.album.as_ref());
         let album = album.map_or_else(dash, |album| album.name.clone().into());
+        let group = SharedString::from(format!("row-{}-{}", at.section, at.item));
+        let heart = self.heart_cell(at, song.as_ref(), [13.0, SMALL_HEART], &group, cx);
         let element = div()
+            .group(group)
             .h(u(super::plan::COMPACT_ROW))
             .px(u(8.0))
             .flex()
@@ -555,7 +635,8 @@ impl PageView {
             .when(columns.length, |row| {
                 let length = length_of(song.as_ref()).unwrap_or_else(dash);
                 row.child(end_cell(LENGTH, length).text_color(muted))
-            });
+            })
+            .child(heart);
         self.pressable(element, "row", at, words.label, cx)
     }
 
@@ -598,6 +679,7 @@ impl PageView {
                 let head = head(Column::Length, texts::column_length(), cx);
                 row.child(fixed(LENGTH).justify_end().child(head))
             })
+            .child(fixed(SMALL_HEART))
             .into_any_element()
     }
 
@@ -738,7 +820,7 @@ impl PageView {
                     )
             })
         };
-        if self.kind == Some(ListKind::Search) {
+        if matches!(self.kind, Some(ListKind::Search | ListKind::Library)) {
             return page
                 .child(shape(width, 32.0, 8.0).mb(u(20.0)))
                 .children(rows(12))
@@ -792,7 +874,7 @@ fn id_of(name: &'static str, at: At) -> ElementId {
     ElementId::Name(format!("{name}-{}-{}", at.section, at.item).into())
 }
 
-fn as_song(item: &Item) -> Option<&Song> {
+pub(super) fn as_song(item: &Item) -> Option<&Song> {
     match item {
         Item::Song(song) => Some(song),
         _ => None,

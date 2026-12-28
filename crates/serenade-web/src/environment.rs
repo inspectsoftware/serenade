@@ -133,6 +133,42 @@ pub fn read_cookies(
     }
 }
 
+pub fn wait_for_cookies(webview: &WebView, url: &str) -> Result<StoredCookies, OpenError> {
+    let (done, cookies) = mpsc::channel();
+    read_cookies(webview, url, move |cookies| {
+        let _ = done.send(cookies);
+    })?;
+    wait_with_pump(cookies).map_err(OpenError::Webview)
+}
+
+/// `wry` cuts the leading dot off a cookie's domain, and YouTube's cookies need it.
+pub fn set_cookies(webview: &WebView, cookies: &[Cookie]) -> windows_core::Result<()> {
+    let manager = unsafe {
+        let page = webview.controller().CoreWebView2()?;
+        page.cast::<ICoreWebView2_2>()?.CookieManager()?
+    };
+    for cookie in cookies {
+        let parts = [
+            &cookie.name,
+            cookie.value.expose(),
+            &cookie.domain,
+            &cookie.path,
+        ];
+        let [name, value, domain, path] = parts.map(CoTaskMemPWSTR::from);
+        unsafe {
+            let cookie = manager.CreateCookie(
+                *name.as_ref().as_pcwstr(),
+                *value.as_ref().as_pcwstr(),
+                *domain.as_ref().as_pcwstr(),
+                *path.as_ref().as_pcwstr(),
+            )?;
+            cookie.SetIsSecure(true)?;
+            manager.AddOrUpdateCookie(&cookie)?;
+        }
+    }
+    Ok(())
+}
+
 fn collect(list: ICoreWebView2CookieList) -> windows_core::Result<StoredCookies> {
     let mut count = 0;
     unsafe { list.Count(&mut count)? };

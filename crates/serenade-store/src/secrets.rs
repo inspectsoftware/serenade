@@ -2,6 +2,7 @@ use std::{io, path::PathBuf};
 
 use crate::{StoreError, seal::random, whole_file};
 
+#[derive(Clone)]
 pub struct Secrets(PathBuf);
 
 impl Secrets {
@@ -22,6 +23,10 @@ impl Secrets {
     pub fn write(&self, name: &str, secret: &[u8]) -> Result<(), StoreError> {
         let protected = serenade_win::protect(secret).map_err(io::Error::other)?;
         Ok(whole_file::write(&self.0.join(name), &protected)?)
+    }
+
+    pub fn remove(&self, name: &str) -> Result<(), StoreError> {
+        Ok(whole_file::remove(&self.0.join(name))?)
     }
 
     pub fn key(&self, name: &str) -> Result<[u8; 32], StoreError> {
@@ -58,6 +63,9 @@ mod tests {
         assert_eq!(secrets.read("jar").unwrap().unwrap(), b"planted-secret");
         let file = fs::read(folder.path().join("jar")).unwrap();
         assert!(!file.windows(7).any(|part| part == b"planted"));
+        secrets.remove("jar").unwrap();
+        secrets.remove("jar").unwrap();
+        assert!(secrets.read("jar").unwrap().is_none());
     }
 
     #[test]

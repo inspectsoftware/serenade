@@ -1,16 +1,22 @@
 use gpui_kit::Context;
-use serenade_core::catalogue::{Continuation, Item, Page, Shelf};
+use jiff::ZonedDateTime;
+use serenade_core::{
+    account::AccountId,
+    catalogue::{Continuation, Header, Item, Page, Shelf},
+};
 
 use super::{
     Content, PageView, SHAPES_AFTER, State,
     content::{Sort, list_kind},
+    library::{days_of, own_page, plain_header, shelf_of},
 };
 use crate::{
     catalogue::{Answer, Trouble},
     desk::Desk,
+    household::{self, is_liked_music},
     notices::Notice,
     playing::describe,
-    router::Route,
+    router::{Part, Route},
     texts,
 };
 
@@ -54,9 +60,10 @@ impl PageView {
         let kept = (self.is_plain_home() && self.content().is_none())
             .then(|| Desk::of(cx).store.clone())
             .flatten();
+        let listener = listener(cx);
         self.loading = Some(cx.spawn(async move |page, cx| {
             if let Some(store) = kept
-                && let Ok(Some(kept)) = store.kept_page(HOME).await
+                && let Ok(Some(kept)) = store.kept_page(listener, HOME).await
             {
                 let shown = page.update(cx, |page, cx| {
                     page.show(Content::from_page(kept.page, None), cx);
@@ -90,17 +97,20 @@ impl PageView {
     fn ask(&self, cx: &Context<Self>) -> Answer<Content> {
         let desk = Desk::of(cx);
         let kind = self.kind;
+        let is_own = matches!(self.route, Route::Library(_) | Route::Liked);
         let from_page = |answer: Answer<Page>| -> Answer<Content> {
             Box::pin(async move {
                 let page = answer.await?;
                 let content = Content::from_page(page.clone(), kind);
-                if content.is_empty() && !page.skipped.is_empty() {
+                let usually_skipped = usize::from(is_own);
+                if content.is_empty() && page.skipped.len() > usually_skipped {
                     return Err(Trouble::Changed(page.skipped.join(", ")));
                 }
                 Ok(content)
             })
         };
         match (&self.route, &self.chip) {
+            (Route::Library(_) | Route::Liked, _) => from_page(self.ask_own(cx)),
             (Route::Search { text, filter }, _) => {
                 let answer = desk.catalogue.search(text, *filter);
                 Box::pin(async move { Ok(Content::from_found(answer.await?)) })
@@ -113,11 +123,13 @@ impl PageView {
             (route, None) => match route.link() {
                 Some(link) if *route == Route::Home => {
                     let answer = desk.catalogue.page(&link);
-                    let store = desk.store.clone();
+                    let is_private = desk.preferences.read(cx).settings().is_private;
+                    let (store, listener) = (desk.store.clone(), listener(cx));
+                    let store = store.filter(|_| !is_private);
                     from_page(Box::pin(async move {
                         let page = answer.await?;
                         if let Some(store) = store.filter(|_| !page.shelves.is_empty()) {
-                            store.keep_page(HOME, &page);
+                            store.keep_page(listener, HOME, &page);
                         }
                         Ok(page)
                     }))
@@ -126,6 +138,52 @@ impl PageView {
                 None => Box::pin(async { Err(Trouble::NotFound) }),
             },
         }
+    }
+
+    fn ask_own(&self, cx: &Context<Self>) -> Answer<Page> {
+        let title = self.own_title(cx);
+        let household = household::of(cx);
+        let link = self
+            .route
+            .link()
+            .filter(|_| household.signed_in().is_some());
+        if let Some(link) = link {
+            let answer = Desk::of(cx).catalogue.page(&link);
+            return Box::pin(async move {
+                let mut page = answer.await?;
+                let plain = plain_header(title);
+                let known = page.header.take().unwrap_or_else(|| plain.clone());
+                page.header = Some(Header {
+                    plays: known.plays,
+                    radio: known.radio,
+                    ..plain
+                });
+                page.chips.clear();
+                for shelf in &mut page.shelves {
+                    shelf.items.retain(|item| !is_liked_music(item));
+                }
+                Ok(page)
+            });
+        }
+        let has_no_account = household.active().is_none();
+        let registry = &household.registry;
+        let shelves: Answer<Vec<Shelf>> = match self.route {
+            Route::Liked if has_no_account => {
+                let likes = registry.local_likes();
+                Box::pin(async move { Ok(vec![shelf_of(None, likes.await?)]) })
+            }
+            Route::Library(Part::History) if has_no_account => {
+                let plays = registry.local_plays();
+                Box::pin(async move { Ok(days_of(plays.await?, &ZonedDateTime::now())) })
+            }
+            _ => Box::pin(async { Err(Trouble::NeedsAccount) }),
+        };
+        Box::pin(async move {
+            Ok(Page {
+                header: Some(plain_header(title)),
+                ..own_page(shelves.await?)
+            })
+        })
     }
 
     fn take(&mut self, answer: Result<Content, Trouble>, cx: &mut Context<Self>) {
@@ -282,4 +340,8 @@ impl PageView {
         let items = sections.flat_map(|section| &section.items);
         items.filter(|item| matches!(item, Item::Song(_))).count()
     }
+}
+
+fn listener(cx: &gpui_kit::App) -> Option<AccountId> {
+    household::of(cx).signed_in().map(|account| account.id)
 }

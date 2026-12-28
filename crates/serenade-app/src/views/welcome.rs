@@ -9,7 +9,7 @@ use crate::{
     router::{self, Route},
     texts,
     theme::Look,
-    ui::{Button, u},
+    ui::{Button, Icon, u},
 };
 
 pub struct Welcome;
@@ -114,17 +114,31 @@ impl Render for Welcome {
                             .child(texts::welcome_terms()),
                     )
                     .child(
-                        div().flex().child(
-                            Button::new("welcome-done", texts::start_listening())
-                                .main()
-                                .press(|_, _, cx| {
-                                    change(cx, |settings| settings.is_set_up = true);
-                                    router::open(Route::Home, cx);
-                                }),
-                        ),
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap(u(8.0))
+                            .child(
+                                Button::new("welcome-sign-in", texts::sign_in())
+                                    .icon(Icon::SignIn)
+                                    .main()
+                                    .press(|_, _, cx| {
+                                        finish(cx);
+                                        router::open(Route::SignIn, cx);
+                                    }),
+                            )
+                            .child(
+                                Button::new("welcome-done", texts::continue_without_account())
+                                    .press(|_, _, cx| finish(cx)),
+                            ),
                     ),
             )
     }
+}
+
+fn finish(cx: &mut App) {
+    change(cx, |settings| settings.is_set_up = true);
+    router::open(Route::Home, cx);
 }
 
 fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {

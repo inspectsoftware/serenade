@@ -13,6 +13,7 @@ pub const BROWSER: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 const LARGEST_ANSWER: usize = 32 << 20;
 
+#[derive(Clone)]
 pub struct Call {
     pub(crate) method: Method,
     pub(crate) url: Url,
@@ -37,9 +38,13 @@ impl Call {
     }
 
     pub fn post_json(url: Url, body: &serde_json::Value) -> Self {
+        Self::post_text(url, body.to_string())
+    }
+
+    pub fn post_text(url: Url, body: impl Into<Bytes>) -> Self {
         let mut call = Self::get(url);
         call.method = Method::POST;
-        call.body = Bytes::from(body.to_string());
+        call.body = body.into();
         call.headers
             .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         call

@@ -3,6 +3,7 @@ use std::{fs, path::Path, time::Duration};
 use bytes::Bytes;
 use serenade_core::{
     PageId, SecretUrl, VideoId, Volume,
+    account::Marks,
     catalogue::{Cover, Named, Song, SongKind},
     queue::{AddedBy, Batch, Queue, Repeat},
     stream::{Codec, FileId, Stream, StreamSource, WayId},
@@ -31,6 +32,7 @@ fn song(number: u32) -> Song {
         playable: true,
         note: None,
         counterpart: VideoId::parse("gAjR4_CbPpQ"),
+        marks: Marks::default(),
     }
 }
 
@@ -267,4 +269,14 @@ async fn five_thousand_songs_are_saved_quickly() {
         "{:?}",
         started.elapsed()
     );
+}
+
+#[test]
+fn a_new_song_is_never_the_one_that_makes_room() {
+    let folder = tempfile::tempdir().unwrap();
+    let (_store, songs) = open(folder.path(), 1);
+    for number in 1..=20 {
+        keep(&songs, number, SLOT);
+        assert_eq!(songs.find(&song(number).id).len(), 1);
+    }
 }

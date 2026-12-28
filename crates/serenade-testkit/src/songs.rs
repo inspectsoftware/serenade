@@ -1,5 +1,6 @@
 use serenade_core::{
     VideoId,
+    account::Marks,
     catalogue::{Song, SongKind},
 };
 
@@ -16,5 +17,6 @@ pub fn song(id: &str) -> Song {
         playable: true,
         note: None,
         counterpart: None,
+        marks: Marks::default(),
     }
 }

@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 use serenade_core::{
+    Cookie, Token,
     provider::NetworkId,
     rules::Rules,
     stream::{Codec, StreamSource},
@@ -8,9 +9,10 @@ use serenade_net::Net;
 use serenade_testkit::{SoundServer, Trouble, song};
 
 use super::*;
-use crate::Place;
+use crate::{CookieJar, Login, Place};
 
 const SONG: &str = "gAjR4_CbPpQ";
+const ACCOUNT: &str = "music.youtube.com/player";
 
 struct Rig {
     server: SoundServer,
@@ -33,7 +35,9 @@ impl Rig {
 
     fn with_net(server: SoundServer, net: Net) -> Self {
         let tube = Arc::new(Tube::new(net, Place::default(), None));
-        let mut resolver = Resolver::new(tube, server.store().clone(), server.songs().clone());
+        let solver = SolverKeeper::new(tube.net().clone(), server.folders().solver());
+        let (store, songs) = (server.store().clone(), server.songs().clone());
+        let mut resolver = Resolver::new(tube, store, songs, Arc::new(solver));
         resolver.per_way = Duration::from_millis(400);
         resolver.together = Duration::from_millis(800);
         let rig = Self {
@@ -63,9 +67,38 @@ impl Rig {
             quality,
             purpose: Purpose::Play,
             network: NetworkId(network.into()),
+            may_be_recorded: true,
         };
         let runtime = self.server.runtime();
         runtime.block_on(self.resolver.resolve(&song(SONG), &want, skip))
+    }
+
+    fn sign_in(&self, tier: Tier) {
+        let jar = CookieJar::new(vec![Cookie {
+            name: "SAPISID".into(),
+            value: Token::new("planted-secret"),
+            domain: ".youtube.com".into(),
+            path: "/".into(),
+        }]);
+        let session = Session::new(Login::new(jar)).with_tier(tier);
+        self.resolver.tube.use_session(Some(session));
+    }
+
+    fn account_answers(&self, answer: &Value) {
+        let bytes = answer.to_string().into_bytes();
+        self.server.file(ACCOUNT, bytes);
+    }
+
+    fn unrecorded(&self) -> Result<Resolved, Failed> {
+        let want = Want {
+            quality: Quality::High,
+            purpose: Purpose::Play,
+            network: NetworkId("home".into()),
+            may_be_recorded: false,
+        };
+        let song = song(SONG);
+        let found = self.resolver.resolve(&song, &want, &[]);
+        self.server.runtime().block_on(found)
     }
 
     fn way(&self) -> String {
@@ -223,7 +256,7 @@ fn a_way_that_fails_for_three_songs_is_skipped_and_the_feed_is_asked() {
         rig.report_for(song, "visionos.hls", Why::Refused);
     }
     let resolved = rig.resolve(&[]).unwrap();
-    assert_eq!(resolved.playable, Playable::Official);
+    assert_eq!(resolved.playable, Playable::Official(Guise::Guest));
     let ways = resolved.tried.iter().map(|(way, _)| way.to_string());
     assert_eq!(ways.collect::<Vec<_>>(), ["visionos.file", "visionos.hls"]);
     let without = rig.stream(Quality::High, &[WayId::Official]);
@@ -312,7 +345,8 @@ fn the_official_player_is_the_way_after_every_other() {
     let is_official = |status, reason| {
         rig.answers(&refusal(status, reason));
         let resolved = rig.resolve(&[]);
-        resolved.is_ok_and(|it| it.playable == Playable::Official && !it.tried.is_empty())
+        resolved
+            .is_ok_and(|it| it.playable == Playable::Official(Guise::Guest) && !it.tried.is_empty())
     };
     let bot = "Sign in to confirm you\u{2019}re not a bot";
     assert!(is_official("LOGIN_REQUIRED", bot));
@@ -341,6 +375,7 @@ fn a_song_to_keep_never_comes_from_the_official_player() {
         quality: Quality::High,
         purpose: Purpose::Save,
         network: NetworkId("home".into()),
+        may_be_recorded: true,
     };
     let song = song(SONG);
     let found = rig.resolver.resolve(&song, &want, &[]);
@@ -365,5 +400,177 @@ fn a_song_the_official_player_cannot_play_has_no_way_left() {
     let all = ["visionos.file", "visionos.hls"].map(|way| way.parse().unwrap());
     let skip = [all.to_vec(), vec![WayId::Official]].concat();
     assert!(rig.resolve(&skip).is_err());
+    assert_eq!(rig.way(), "visionos.file");
+}
+
+fn premium_answer() -> Value {
+    let mut answer = good_answer();
+    let formats = answer["streamingData"]["adaptiveFormats"].as_array_mut();
+    let formats = formats.unwrap();
+    let mut best = formats[2].clone();
+    best["itag"] = 774.into();
+    formats.push(best);
+    answer
+}
+
+#[test]
+fn premium_plays_its_better_sound_as_soon_as_the_solver_is_ready() {
+    let rig = Rig::new();
+    rig.sign_in(Tier::Premium);
+    rig.account_answers(&premium_answer());
+    assert_eq!(rig.way(), "visionos.file");
+    assert_eq!(rig.asked(ACCOUNT), 0);
+    let file = rig.keep(251);
+    rig.resolver.solver.pretend(true);
+    let high = rig.stream(Quality::High, &[]);
+    assert_eq!(
+        (high.way.to_string(), high.itag),
+        ("web_remix.high".into(), 774)
+    );
+    assert_eq!(rig.stream(Quality::Normal, &[]).way, WayId::Store);
+    file.lose_everything();
+    let normal = rig.stream(Quality::Normal, &[]);
+    assert_eq!(normal.way.to_string(), "visionos.file");
+    rig.account_answers(&good_answer());
+    assert_eq!(rig.stream(Quality::High, &[]).itag, 251);
+}
+
+#[test]
+fn a_song_only_the_account_may_play_comes_through_the_account() {
+    let rig = Rig::new();
+    rig.answers(&refusal("ERROR", "This video is unavailable"));
+    rig.account_answers(&premium_answer());
+    assert_eq!(
+        rig.resolve(&[]).unwrap_err().error,
+        ResolveError::Unavailable(Reason::Gone)
+    );
+    assert_eq!(rig.asked(ACCOUNT), 0);
+
+    rig.sign_in(Tier::Free);
+    let resolved = rig.resolve(&[]).unwrap();
+    assert_eq!(resolved.playable, Playable::Official(Guise::Account));
+    assert_eq!(resolved.tried.len(), 1);
+    assert_eq!(
+        rig.unrecorded().unwrap_err().error,
+        ResolveError::AccountUnused
+    );
+
+    rig.sign_in(Tier::Premium);
+    rig.resolver.solver.pretend(true);
+    let normal = rig.stream(Quality::Normal, &[]);
+    assert_eq!(
+        (normal.way.to_string(), normal.itag),
+        ("web_remix.normal".into(), 251)
+    );
+}
+
+#[test]
+fn the_account_has_the_last_word_about_a_song() {
+    let rig = Rig::new();
+    let gone = refusal("ERROR", "This video is unavailable");
+    rig.answers(&gone);
+    rig.account_answers(&gone);
+    rig.sign_in(Tier::Free);
+    let failed = rig.resolve(&[]).unwrap_err();
+    assert_eq!(failed.error, ResolveError::Unavailable(Reason::Gone));
+    assert_eq!(rig.asked(ACCOUNT), 1);
+}
+
+#[test]
+fn a_song_for_children_goes_on_without_the_account_when_nothing_is_recorded() {
+    let rig = Rig::new();
+    rig.answers(&refusal("UNPLAYABLE", "This video is not available"));
+    rig.account_answers(&good_answer());
+    rig.sign_in(Tier::Free);
+    let as_account = Playable::Official(Guise::Account);
+    assert_eq!(rig.resolve(&[]).unwrap().playable, as_account);
+    let as_guest = Playable::Official(Guise::Guest);
+    assert_eq!(rig.unrecorded().unwrap().playable, as_guest);
+}
+
+#[test]
+fn the_official_player_runs_for_premium_with_the_account() {
+    let rig = Rig::new();
+    let bot = refusal(
+        "LOGIN_REQUIRED",
+        "Sign in to confirm you\u{2019}re not a bot",
+    );
+    rig.answers(&bot);
+    rig.account_answers(&bot);
+    for (tier, guise) in [(Tier::Free, Guise::Guest), (Tier::Premium, Guise::Account)] {
+        rig.sign_in(tier);
+        let found = rig.resolve(&[]).unwrap().playable;
+        assert_eq!(found, Playable::Official(guise));
+        assert_eq!(
+            rig.unrecorded().unwrap().playable,
+            Playable::Official(Guise::Guest)
+        );
+    }
+}
+
+#[test]
+fn an_uploaded_song_is_asked_for_only_as_its_owner() {
+    let rig = Rig::new();
+    rig.answers(&refusal("LOGIN_REQUIRED", "Please sign in"));
+    let upload = Song {
+        kind: SongKind::Upload,
+        ..song(SONG)
+    };
+    let want = Want {
+        quality: Quality::High,
+        purpose: Purpose::Play,
+        network: NetworkId("home".into()),
+        may_be_recorded: true,
+    };
+    let resolve = || {
+        let found = rig.resolver.resolve(&upload, &want, &[]);
+        rig.server.runtime().block_on(found)
+    };
+    let without = resolve().unwrap_err();
+    assert_eq!(without.error, ResolveError::NeedsAccount(Reason::Private));
+    assert!(!without.ask_feed);
+
+    let as_guest = rig.asked("player");
+    rig.account_answers(&premium_answer());
+    for tier in [Tier::Free, Tier::Premium] {
+        rig.sign_in(tier);
+        let found = resolve().unwrap();
+        assert_eq!(found.playable, Playable::Official(Guise::Account));
+        assert!(found.tried.is_empty());
+    }
+    rig.resolver.solver.pretend(true);
+    let direct = resolve().unwrap().playable;
+    assert_eq!(direct.way().to_string(), "web_remix.high");
+    assert_eq!(rig.asked("player"), as_guest);
+}
+
+#[test]
+fn an_ended_sign_in_plays_like_a_guest() {
+    let rig = Rig::new();
+    rig.sign_in(Tier::Premium);
+    rig.resolver.solver.pretend(true);
+    rig.account_answers(&premium_answer());
+    rig.server.trouble(ACCOUNT, Trouble::Status(401));
+    rig.server.file("RotateCookies", Vec::new());
+    for _ in 0..2 {
+        let resolved = rig.resolve(&[]).unwrap();
+        assert_eq!(resolved.playable.way().to_string(), "visionos.file");
+        assert!(resolved.tried.is_empty());
+    }
+    assert_eq!(rig.asked(ACCOUNT), 2);
+    let session = rig.resolver.tube.session().unwrap();
+    assert!(session.login().is_over());
+}
+
+#[test]
+fn a_cut_account_stream_makes_the_tier_doubtful_and_keeps_the_guest_ways() {
+    let rig = Rig::new();
+    rig.sign_in(Tier::Premium);
+    let next = rig.report("web_remix.high", Why::Cut);
+    assert_eq!(next, Next::NextWay);
+    let doubted = rig.resolver.tube.tier_doubted();
+    let runtime = rig.server.runtime();
+    let doubted = runtime.block_on(async { timeout(Duration::from_secs(1), doubted).await });
+    assert!(doubted.is_ok());
     assert_eq!(rig.way(), "visionos.file");
 }

@@ -25,6 +25,7 @@ use crate::{
     core::{Core, Pace},
     finder::{AskNetwork, Found},
     helper::StartHelper,
+    listener::Listener,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -63,6 +64,10 @@ pub enum Command {
     SetVolume(Volume),
     Mute(bool),
     UseSettings(Settings),
+    /// Another account listens now, or the same one signed in again.
+    ChangeListener,
+    /// The listener likes or dislikes a song that may come up soon.
+    ReviewQueue,
     ListDevices,
     LookForFixes,
     OpenVideo {
@@ -106,6 +111,7 @@ pub enum Message {
     StoppedAfterFailures,
     NothingLeftToPlay,
     Offline,
+    Untrusted,
     TooManySongs { retry_in: Duration },
     CannotKeepSongs,
     NothingSimilar(ResolveError),
@@ -126,6 +132,7 @@ pub struct Parts<P> {
     pub settings: Settings,
     pub feed: Option<Arc<Feed>>,
     pub network: AskNetwork,
+    pub listener: Arc<dyn Listener>,
     pub start_helper: StartHelper,
     pub consent_title: String,
 }

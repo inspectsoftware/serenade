@@ -30,8 +30,10 @@ fluent-bundle = "0.16.0"
 fluent-syntax = "0.12.0"
 getrandom = "0.4.4"
 gpui-kit = "1.2.0"
+httpdate = "1.0.4"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 insta = { version = "1.49.0", features = ["yaml"] }
+jiff = "1.1.1"
 minisign = "0.11.0"
 minisign-verify = "0.3.2"
 proptest = "1.12.0"
@@ -40,6 +42,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls", 
 rquickjs = "0.15.0"
 rtrb = "0.4.1"
 rubato = "5.2.0"
+rustls = { version = "0.23.49", default-features = false, features = ["std"] }
 rusqlite = { version = "0.44.0", features = ["backup", "bundled", "fallible_uint"] }
 rusty-opus = "1.2.4"
 serde = { version = "1.0.230", features = ["derive"] }

@@ -6,12 +6,20 @@ use url::Url;
 
 use crate::{Cookie, VideoId, stream::LoadId};
 
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToHelper {
     Hello(u32),
+    /// Nothing that this helper shows is kept by the browser. Comes before any window.
+    BePrivate,
+    /// The player page of this helper runs signed in. Comes before any window.
+    UseAccount {
+        cookies: Vec<Cookie>,
+        auth_user: u32,
+        page_id: Option<String>,
+    },
     SignIn {
         title: String,
     },
@@ -47,9 +55,16 @@ pub enum FromHelper {
     MissingWebview,
     Player(PlayerNews),
     Consent(Consent),
-    Video { load: LoadId, news: VideoNews },
+    Video {
+        load: LoadId,
+        news: VideoNews,
+    },
     OpenLink(Url),
-    SignedIn { cookies: Vec<Cookie> },
+    SignedIn {
+        cookies: Vec<Cookie>,
+    },
+    /// The cookies of the account have changed in the player page.
+    Cookies(Vec<Cookie>),
     SignInRefused,
     SignInClosed,
 }
@@ -131,8 +146,8 @@ mod tests {
 
     #[test]
     fn the_first_line_is_the_protocol_number() {
-        assert_eq!(to_line(&ToHelper::Hello(PROTOCOL)), "{\"hello\":1}\n");
-        assert_eq!(from_line("{\"hello\":1}"), Ok(FromHelper::Hello(1)));
+        assert_eq!(to_line(&ToHelper::Hello(PROTOCOL)), "{\"hello\":2}\n");
+        assert_eq!(from_line("{\"hello\":2}"), Ok(FromHelper::Hello(2)));
     }
 
     #[test]

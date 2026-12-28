@@ -2,27 +2,32 @@ use gpui_kit::{
     App, ClipboardItem, Context, DismissEvent, Entity, FocusHandle, Focusable, Pixels, Point,
     SharedString, Subscription, Window,
     component::menu::{PopupMenu, PopupMenuItem},
+    px,
 };
 use serenade_core::{
-    PlaylistId,
-    catalogue::{Collection, CollectionKind, Header, Named, PageLink, Song},
+    PlaylistId, VideoId,
+    account::{Opinion, Tie, Wish},
+    catalogue::{Collection, CollectionKind, Header, Named, PageLink, Song, SongKind},
     link,
-    queue::EntryId,
 };
-use serenade_player::Command;
 
 use crate::{
     desk::Desk,
+    household,
     notices::Notice,
-    playing::How,
+    playing::{How, describe},
     router::{self, Route},
     texts,
     ui::Icon,
+    views::playlist_form::{self, PlaylistForm},
 };
+
+const LONGEST_SUBMENU: f32 = 360.0;
 
 #[derive(Default)]
 pub struct OpenMenu {
     shown: Option<(Entity<PopupMenu>, Point<Pixels>)>,
+    form: Option<(Entity<PlaylistForm>, Point<Pixels>)>,
     focus_before: Option<FocusHandle>,
     closing: Option<Subscription>,
 }
@@ -30,6 +35,19 @@ pub struct OpenMenu {
 impl OpenMenu {
     pub fn shown(&self) -> Option<&(Entity<PopupMenu>, Point<Pixels>)> {
         self.shown.as_ref()
+    }
+
+    pub fn form(&self) -> Option<&(Entity<PlaylistForm>, Point<Pixels>)> {
+        self.form.as_ref()
+    }
+
+    pub fn show_form(
+        &mut self,
+        form: Option<(Entity<PlaylistForm>, Point<Pixels>)>,
+        cx: &mut Context<Self>,
+    ) {
+        self.form = form;
+        cx.notify();
     }
 
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -49,9 +67,9 @@ pub fn show(
     at: Point<Pixels>,
     window: &mut Window,
     cx: &mut App,
-    fill: impl FnOnce(PopupMenu) -> PopupMenu,
+    fill: impl FnOnce(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu,
 ) {
-    let menu = PopupMenu::build(window, cx, |menu, _, _| fill(menu));
+    let menu = PopupMenu::build(window, cx, fill);
     let open = Desk::of(cx).menu.clone();
     open.update(cx, |open, cx| {
         if open.shown.is_none() {
@@ -87,32 +105,34 @@ pub fn choice(
         .on_click(move |_, window, cx| act(window, cx))
 }
 
-pub fn for_song(menu: PopupMenu, song: &Song, in_queue: Option<EntryId>) -> PopupMenu {
+pub fn for_song(
+    menu: PopupMenu,
+    song: &Song,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
     let (next, last, radio) = (song.clone(), song.clone(), song.id.radio());
     let watched = song.clone();
-    let mut menu = menu;
-    if let Some(entry_id) = in_queue {
-        menu = menu.item(entry(
-            Icon::Close,
-            texts::remove_from_queue(),
-            move |_, cx| {
-                Desk::play(cx, Command::Remove(vec![entry_id]));
-            },
-        ));
-    }
-    menu = menu
+    let is_upload = song.kind == SongKind::Upload;
+    let mut menu = menu
         .item(entry(Icon::PlayNext, texts::play_next(), move |_, cx| {
             add(vec![next.clone()], true, cx);
         }))
         .item(entry(Icon::Later, texts::add_to_queue(), move |_, cx| {
             add(vec![last.clone()], false, cx);
-        }))
-        .item(entry(Icon::Radio, texts::start_radio(), move |_, cx| {
-            start_radio(radio.clone(), cx);
-        }))
-        .item(entry(Icon::Video, texts::watch_video(), move |_, cx| {
-            Desk::watch(&watched, cx);
         }));
+    if !is_upload {
+        menu = menu
+            .item(entry(Icon::Radio, texts::start_radio(), move |_, cx| {
+                start_radio(radio.clone(), cx);
+            }))
+            .item(entry(Icon::Video, texts::watch_video(), move |_, cx| {
+                Desk::watch(&watched, cx);
+            }));
+    }
+    menu = with_opinion(menu.separator(), song, cx);
+    menu = with_playlists(menu, &song.id, window, cx);
+    menu = with_library(menu, song, cx);
     let pages = song.artists.iter().map(|artist| (Icon::Artist, artist));
     let album = song.album.iter().map(|album| (Icon::Album, album));
     let pages: Vec<_> = pages.chain(album).filter_map(page_entry).collect();
@@ -120,10 +140,195 @@ pub fn for_song(menu: PopupMenu, song: &Song, in_queue: Option<EntryId>) -> Popu
         menu = menu.separator();
     }
     menu = pages.into_iter().fold(menu, PopupMenu::item);
+    if is_upload {
+        return menu;
+    }
     with_link(menu, link::to_song(&song.id))
 }
 
-pub fn for_collection(menu: PopupMenu, collection: &Collection) -> PopupMenu {
+fn with_opinion(menu: PopupMenu, song: &Song, cx: &App) -> PopupMenu {
+    let household = household::of(cx);
+    let now = household.opinion(&song.id);
+    let rate = |opinion: Opinion| {
+        let song = song.clone();
+        move |_: &mut Window, cx: &mut App| {
+            household::with(cx, |household, cx| household.rate(&song, opinion, cx));
+        }
+    };
+    let menu = match now {
+        Opinion::Liked => menu.item(entry(Icon::Unlike, texts::unlike(), rate(Opinion::Neutral))),
+        _ => menu.item(entry(Icon::Like, texts::like(), rate(Opinion::Liked))),
+    };
+    if household.active().is_none() {
+        return menu;
+    }
+    match now {
+        Opinion::Disliked => {
+            let undo = rate(Opinion::Neutral);
+            menu.item(entry(Icon::Dislike, texts::undislike(), undo))
+        }
+        _ => {
+            let dislike = rate(Opinion::Disliked);
+            menu.item(entry(Icon::Dislike, texts::dislike(), dislike))
+        }
+    }
+}
+
+fn with_playlists(
+    menu: PopupMenu,
+    song: &VideoId,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    if household::of(cx).signed_in().is_none() {
+        return menu;
+    }
+    let songs = vec![song.clone()];
+    let fill = move |menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>| {
+        let new = songs.clone();
+        let at = window.mouse_position();
+        let menu = menu
+            .scrollable(true)
+            .max_h(px(LONGEST_SUBMENU))
+            .item(entry(
+                Icon::Plus,
+                texts::new_playlist(),
+                move |window, cx| playlist_form::create(at, new.clone(), window, cx),
+            ))
+            .separator();
+        let lists = household::of(cx).own_playlists();
+        let lists: Vec<_> = lists
+            .map(|(list, title)| (list.clone(), title.to_owned()))
+            .collect();
+        lists.into_iter().fold(menu, |menu, (list, title)| {
+            let songs = songs.clone();
+            let label = title.clone().into();
+            menu.item(entry(Icon::Queue, label, move |_, cx| {
+                let (list, title, songs) = (list.clone(), title.clone(), songs.clone());
+                household::with(cx, |household, cx| {
+                    household.add_to_playlist(list, title, songs, false, cx);
+                });
+            }))
+        })
+    };
+    let icon = Some(Icon::Playlist.for_kit());
+    menu.submenu_with_icon(icon, texts::add_to_playlist(), window, cx, fill)
+}
+
+fn with_library(menu: PopupMenu, song: &Song, cx: &App) -> PopupMenu {
+    let household = household::of(cx);
+    let (Some(is_kept), Some(mark)) = (household.is_kept(song), &song.marks.library) else {
+        return menu;
+    };
+    let wish = Wish::Keep {
+        song: song.id.clone(),
+        is_kept: !is_kept,
+        token: mark.token(!is_kept).to_owned(),
+    };
+    let (icon, label) = if is_kept {
+        (Icon::Saved, texts::remove_from_library())
+    } else {
+        (Icon::Save, texts::add_to_library())
+    };
+    menu.item(entry(icon, label, move |_, cx| {
+        let wish = wish.clone();
+        household::with(cx, |household, cx| household.wish(wish, None, cx));
+    }))
+}
+
+/// The opposite of how things are now, and how to say it.
+pub fn turned(tie: &Tie, cx: &App) -> Option<(Icon, SharedString, Wish)> {
+    let household = household::of(cx);
+    household.active()?;
+    Some(match tie {
+        Tie::Saving { list, is_saved } => {
+            let is_saved = !household.is_saved(list, *is_saved);
+            let (icon, label) = if is_saved {
+                (Icon::Save, texts::save())
+            } else {
+                (Icon::Saved, texts::remove_from_library())
+            };
+            let list = list.clone();
+            (icon, label, Wish::Save { list, is_saved })
+        }
+        Tie::Following {
+            channel,
+            is_followed,
+        } => {
+            let is_followed = !household.is_followed(channel, *is_followed);
+            let (icon, label) = if is_followed {
+                (Icon::Follow, texts::follow())
+            } else {
+                (Icon::Followed, texts::unfollow())
+            };
+            let wish = Wish::Follow {
+                channel: channel.clone(),
+                is_followed,
+            };
+            (icon, label, wish)
+        }
+        Tie::Owning { .. } => return None,
+    })
+}
+
+fn with_tie(menu: PopupMenu, about: &Collection, cx: &App) -> PopupMenu {
+    let Some(tie) = &about.tie else {
+        return menu;
+    };
+    if let Some((icon, label, wish)) = turned(tie, cx) {
+        let about = about.clone();
+        return menu.separator().item(entry(icon, label, move |_, cx| {
+            let wish = wish.clone();
+            household::with(cx, |household, cx| household.wish(wish, Some(&about), cx));
+        }));
+    }
+    let Tie::Owning { list, .. } = tie else {
+        return menu;
+    };
+    if household::of(cx).signed_in().is_none() {
+        return menu;
+    }
+    let (list, title, link) = (list.clone(), about.title.clone(), about.link.clone());
+    menu.separator()
+        .item(entry(Icon::Edit, texts::edit_playlist(), {
+            move |window, cx| edit_playlist(&link, window, cx)
+        }))
+        .item(entry(
+            Icon::Clear,
+            texts::delete_playlist(),
+            move |_, cx| {
+                let (list, title) = (list.clone(), title.clone());
+                Notice::news(texts::delete_playlist_ask(title.clone()))
+                    .button(texts::delete(), move |_, cx| {
+                        let (list, title) = (list.clone(), title.clone());
+                        household::with(cx, |household, cx| {
+                            household.delete_playlist(list, title, cx);
+                        });
+                    })
+                    .show(cx);
+            },
+        ))
+}
+
+/// Looks at the playlist's page first, because a card does not tell its description.
+fn edit_playlist(link: &PageLink, window: &mut Window, cx: &mut App) {
+    let at = window.mouse_position();
+    let answer = Desk::of(cx).catalogue.page(link);
+    let editing = window.spawn(cx, async move |cx| {
+        let answer = answer.await;
+        let _ = cx.update(|window, cx| match answer.map(|page| page.header) {
+            Ok(Some(header)) => playlist_form::edit(at, &header, window, cx),
+            Ok(None) => {}
+            Err(trouble) => {
+                let why = describe(&trouble).to_string();
+                Notice::problem(texts::cannot_change_playlist(why)).show(cx);
+            }
+        });
+    });
+    editing.detach();
+}
+
+pub fn for_collection(menu: PopupMenu, collection: &Collection, cx: &App) -> PopupMenu {
     let origin = Named {
         name: collection.title.clone(),
         page: Some(collection.link.id.clone()),
@@ -137,10 +342,11 @@ pub fn for_collection(menu: PopupMenu, collection: &Collection) -> PopupMenu {
         Some(list) => with_list(menu, list, origin),
         None => menu,
     };
+    let menu = with_tie(menu, collection, cx);
     with_link(menu, link::to_page(&collection.link.id))
 }
 
-pub fn for_header(menu: PopupMenu, header: &Header, page: &PageLink) -> PopupMenu {
+pub fn for_header(menu: PopupMenu, header: &Header, page: &PageLink, cx: &App) -> PopupMenu {
     let origin = Named {
         name: header.title.clone(),
         page: Some(page.id.clone()),
@@ -149,7 +355,28 @@ pub fn for_header(menu: PopupMenu, header: &Header, page: &PageLink) -> PopupMen
         Some(list) if header.radio.is_none() => with_list(menu, list, origin),
         _ => menu,
     };
+    let menu = with_tie(menu, &collection_of(header, page), cx);
     with_link(menu, link::to_page(&page.id))
+}
+
+pub fn collection_of(header: &Header, page: &PageLink) -> Collection {
+    let id = page.id.as_str();
+    let kind = match &header.tie {
+        Some(Tie::Following { .. }) => CollectionKind::Artist,
+        _ if id.starts_with("MPREb_") => CollectionKind::Album,
+        _ if id.starts_with("MPSP") => CollectionKind::Podcast,
+        _ => CollectionKind::Playlist,
+    };
+    Collection {
+        kind,
+        link: page.clone(),
+        title: header.title.clone(),
+        note: None,
+        cover: header.cover.clone(),
+        explicit: header.explicit,
+        plays: header.plays.clone(),
+        tie: header.tie.clone(),
+    }
 }
 
 fn with_artist(menu: PopupMenu, list: &PlaylistId, origin: Named) -> PopupMenu {

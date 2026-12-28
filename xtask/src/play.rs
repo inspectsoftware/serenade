@@ -10,6 +10,7 @@ use clap::Args;
 use serenade_audio::{Engine, PlayState, WindowsDevices};
 use serenade_core::{
     PlaylistId, VideoId, Volume,
+    account::Marks,
     catalogue::{Song, SongKind},
     link::{self, Pasted},
     log,
@@ -21,14 +22,14 @@ use serenade_net::Net;
 use serenade_player::{
     Command, Message, Parts, Player, View, helper_beside_this_app, windows_network,
 };
-use serenade_services::{Feed, Keys};
+use serenade_services::{Accounts, Feed, Keys};
 use serenade_store::{Folders, Secrets, SettingsFile, SongStore, Store};
 use tokio::{
     runtime::{Handle, Runtime},
     sync::mpsc::{UnboundedReceiver, unbounded_channel},
 };
 
-use crate::{Failure, helper};
+use crate::{Failure, accounts, helper};
 
 const KEYS: &str = "keys: p, n, b, a second to seek to, v 40, m, s, r, w, q";
 const HLS: &str = "visionos.hls";
@@ -46,7 +47,7 @@ pub struct Songs {
     /// Loudness in percent
     #[arg(long)]
     volume: Option<u8>,
-    /// Where the queue, the kept songs and the log are
+    /// Where the queue, the kept songs, the sign-ins and the log are
     #[arg(long, default_value = "target/play")]
     folder: PathBuf,
 }
@@ -76,7 +77,7 @@ async fn play(wanted: &Songs, folders: &Folders) -> Result<(), Failure> {
     let net = Net::new()?;
     let tube = Arc::new(Tube::new(net.clone(), Place::default(), None));
     let songs = find_songs(&tube, &wanted.songs).await?;
-    let (player, messages) = start(wanted, folders, net, tube).await?;
+    let (player, messages, accounts) = start(wanted, folders, net, tube).await?;
     if let Some(volume) = wanted.volume {
         player.send(Command::SetVolume(Volume::from(volume)));
     }
@@ -95,6 +96,7 @@ async fn play(wanted: &Songs, folders: &Folders) -> Result<(), Failure> {
     };
     screen.follow(&player, messages).await;
     player.close().await;
+    accounts.close();
     Ok(())
 }
 
@@ -103,7 +105,7 @@ async fn start(
     folders: &Folders,
     net: Net,
     tube: Arc<Tube>,
-) -> Result<(Player, UnboundedReceiver<Message>), Failure> {
+) -> Result<(Player, UnboundedReceiver<Message>, Accounts), Failure> {
     let (store, recovery) = Store::open(&folders.database())?;
     if let Some(recovery) = recovery {
         println!("the database was damaged: {recovery:?}");
@@ -118,7 +120,8 @@ async fn start(
     let kept = one_way.as_ref().map_or("", |(folder, _)| folder);
     let kept = folders.audio().join(kept);
     let songs = SongStore::open(kept, &key, store.clone(), settings.song_cache_mb)?;
-    let provider = Resolver::new(tube.clone(), store.clone(), songs.clone());
+    let (accounts, solver) = accounts::open(&net, &tube, &store, folders).await?;
+    let provider = Resolver::new(tube, store.clone(), songs.clone(), solver);
     let feed = Feed::new(net.clone(), folders.rules(), Keys::built_in());
     let has_every_way = one_way.is_none();
     if let Some((_, order)) = one_way {
@@ -138,10 +141,12 @@ async fn start(
         settings,
         feed: has_every_way.then(|| Arc::new(feed)),
         network: Arc::new(windows_network),
+        listener: Arc::new(accounts.clone()),
         start_helper: helper_beside_this_app(folders.data().to_owned()),
         consent_title: "YouTube asks for your consent".to_owned(),
     };
-    Ok(Player::start(parts).await?)
+    let (player, messages) = Player::start(parts).await?;
+    Ok((player, messages, accounts))
 }
 
 async fn find_songs(tube: &Tube, texts: &[String]) -> Result<Vec<Song>, Failure> {
@@ -182,6 +187,7 @@ async fn describe(tube: &Tube, id: VideoId) -> Song {
         playable: true,
         note: None,
         counterpart: None,
+        marks: Marks::default(),
     })
 }
 

@@ -29,6 +29,11 @@ pub fn allows(url: &Url) -> bool {
             .is_some_and(|host| ALLOWED.iter().any(|rule| matches(rule, host)))
 }
 
+pub fn is_youtube(url: &Url) -> bool {
+    url.host_str()
+        .is_some_and(|host| matches("*.youtube.com", host))
+}
+
 fn matches(rule: &str, host: &str) -> bool {
     match rule.strip_prefix('*') {
         Some(suffix) => host.len() > suffix.len() && host.ends_with(suffix),

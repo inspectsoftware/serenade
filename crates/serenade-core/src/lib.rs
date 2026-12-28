@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod account;
 pub mod brand;
 pub mod catalogue;
 pub mod helper;

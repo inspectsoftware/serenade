@@ -6,13 +6,15 @@ use gpui_kit::{
 };
 use serenade_audio::{Engine, WindowsDevices};
 use serenade_core::{brand, log, settings::Settings};
-use serenade_innertube::{Place, Resolver, Tube};
+use serenade_innertube::{Place, Resolver, SolverKeeper, Tube};
 use serenade_net::Net;
-use serenade_player::{Message, Parts, Player, helper_beside_this_app, windows_network};
-use serenade_services::{Feed, Keys, LyricsFinder};
+use serenade_player::{
+    Message, Parts, Player, StartHelper, helper_beside_this_app, windows_network,
+};
+use serenade_services::{AccountNews, Accounts, Feed, Keys, LyricsFinder};
 use serenade_store::{CoverStore, Folders, Secrets, SettingsFile, SongStore, Store};
 use tokio::{
-    runtime::Runtime,
+    runtime::{Handle, Runtime},
     sync::{mpsc::UnboundedReceiver, oneshot},
 };
 
@@ -24,6 +26,7 @@ use crate::{
     keys,
     notices::Notice,
     playing::Remote,
+    registry::{OnlineRegistry, Reception},
     router::{self, Route},
     songbook::OnlineSongbook,
     texts,
@@ -37,10 +40,20 @@ type Failure = Box<dyn std::error::Error + Send + Sync>;
 
 struct Ready {
     runtime: Runtime,
+    sources: Sources,
+    news: UnboundedReceiver<AccountNews>,
+    was_damaged: bool,
+}
+
+#[derive(Clone)]
+struct Sources {
     net: Net,
     tube: Arc<Tube>,
     store: Store,
-    was_damaged: bool,
+    secrets: Secrets,
+    solver: Arc<SolverKeeper>,
+    accounts: Accounts,
+    start_helper: StartHelper,
 }
 
 struct Music {
@@ -55,8 +68,8 @@ pub fn run() -> Result<(), Failure> {
     let settings = SettingsFile::open(folders.settings())?;
     let memory = WindowMemory::read(&folders.window());
     let ready = thread::spawn({
-        let folders = folders.clone();
-        move || prepare(&folders)
+        let (folders, settings) = (folders.clone(), settings.settings());
+        move || prepare(&folders, &settings)
     });
     gpui_kit::application().with_assets(Assets).run(move |cx| {
         gpui_kit::init(cx);
@@ -86,19 +99,31 @@ fn find_folders() -> Option<Folders> {
     crate::workbench::folders().or_else(Folders::find)
 }
 
-fn prepare(folders: &Folders) -> Result<Ready, Failure> {
+fn prepare(folders: &Folders, settings: &Settings) -> Result<Ready, Failure> {
     let runtime = Runtime::new()?;
     let net = {
         let _inside = runtime.enter();
         Net::new()?
     };
     let tube = Arc::new(Tube::new(net.clone(), Place::default(), None));
+    tube.be_private(settings.is_private);
     let (store, recovery) = Store::open(&folders.database())?;
+    let secrets = Secrets::new(folders.secrets());
+    let solver = Arc::new(SolverKeeper::new(net.clone(), folders.solver()));
+    let opening = Accounts::open(tube.clone(), store.clone(), secrets.clone(), solver.clone());
+    let (accounts, news) = runtime.block_on(opening)?;
     Ok(Ready {
         runtime,
-        net,
-        tube,
-        store,
+        sources: Sources {
+            net,
+            tube,
+            store,
+            secrets,
+            solver,
+            accounts,
+            start_helper: helper_beside_this_app(folders.data().to_owned()),
+        },
+        news,
         was_damaged: recovery.is_some(),
     })
 }
@@ -112,8 +137,16 @@ fn open(
 ) -> Result<(), Failure> {
     let chosen = settings.settings();
     let covers = CoverStore::new(folders.covers());
-    let handle = ready.runtime.handle().clone();
-    let catalogue = Arc::new(Online::new(handle, ready.tube.clone(), covers));
+    let Ready {
+        runtime,
+        sources,
+        news,
+        was_damaged,
+    } = ready;
+    let work = runtime.handle();
+    let (tube, store) = (sources.tube.clone(), sources.store.clone());
+    let accounts = sources.accounts.clone();
+    let catalogue = Arc::new(Online::new(work.clone(), tube.clone(), accounts, covers));
     #[cfg(feature = "workbench")]
     let catalogue = Arc::new(crate::workbench::Stage(catalogue));
     Look::start(
@@ -128,20 +161,20 @@ fn open(
         cx,
     );
     let had_broken_settings = settings.was_broken;
-    let finder = LyricsFinder::new(ready.tube.clone(), ready.store.clone());
-    let songbook = OnlineSongbook::new(ready.runtime.handle().clone(), finder);
+    let songbook = OnlineSongbook::new(work.clone(), LyricsFinder::new(tube, store.clone()));
     #[cfg(feature = "workbench")]
     let songbook = crate::workbench::Prompter(songbook);
     Desk::set_up(
         Backstage {
             catalogue,
-            store: Some(ready.store.clone()),
+            store: Some(store),
             settings,
             folders: Shown {
                 themes: Some(folders.themes()),
                 logs: Some(folders.logs()),
             },
             songbook: Box::new(songbook),
+            reception: sources.reception(work.clone(), news),
             arrangement: Arrangement::new(memory.side, memory.mini_place),
         },
         cx,
@@ -156,11 +189,28 @@ fn open(
     if had_broken_settings {
         Notice::problem(texts::settings_were_broken()).show(cx);
     }
-    if ready.was_damaged {
+    if was_damaged {
         Notice::problem(texts::database_was_damaged()).show(cx);
     }
-    start_music(folders, chosen.in_force(), ready, cx);
+    start_music(folders, chosen.in_force(), sources, runtime, cx);
     Ok(())
+}
+
+impl Sources {
+    fn reception(&self, work: Handle, news: UnboundedReceiver<AccountNews>) -> Reception {
+        Reception {
+            registry: Arc::new(OnlineRegistry {
+                runtime: work,
+                tube: self.tube.clone(),
+                accounts: self.accounts.clone(),
+                store: self.store.clone(),
+                start_helper: self.start_helper.clone(),
+            }),
+            accounts: self.accounts.view(),
+            news,
+            solver: self.solver.state(),
+        }
+    }
 }
 
 fn show_window(folders: Folders, memory: WindowMemory, cx: &mut App) {
@@ -210,23 +260,23 @@ fn show_window(folders: Folders, memory: WindowMemory, cx: &mut App) {
     .detach();
 }
 
-fn start_music(folders: Folders, settings: Settings, ready: Ready, cx: &mut App) {
+fn start_music(
+    folders: Folders,
+    settings: Settings,
+    sources: Sources,
+    runtime: Runtime,
+    cx: &mut App,
+) {
     let (tell, told) = oneshot::channel();
-    let Ready {
-        runtime,
-        net,
-        tube,
-        store,
-        ..
-    } = ready;
+    let accounts = sources.accounts.clone();
     let work = runtime.handle().clone();
     runtime.spawn(async move {
-        let started = make_music(folders, settings, net, tube, store, work).await;
-        let _ = tell.send(started);
+        let _ = tell.send(make_music(folders, settings, sources, work).await);
     });
     let music: Entity<Running> = cx.new(|_| Running {
         runtime: Some(runtime),
         player: None,
+        accounts,
     });
     cx.on_app_quit({
         let music = music.clone();
@@ -259,6 +309,7 @@ fn start_music(folders: Folders, settings: Settings, ready: Ready, cx: &mut App)
 struct Running {
     runtime: Option<Runtime>,
     player: Option<Player>,
+    accounts: Accounts,
 }
 
 impl Running {
@@ -266,11 +317,16 @@ impl Running {
         let preferences = Desk::of(cx).preferences.clone();
         preferences.update(cx, |preferences, _| preferences.save_now());
         let (runtime, player) = (self.runtime.take(), self.player.take());
+        let accounts = self.accounts.clone();
         cx.background_spawn(async move {
-            if let (Some(runtime), Some(player)) = (runtime, player) {
+            let Some(runtime) = runtime else {
+                return;
+            };
+            if let Some(player) = player {
                 runtime.block_on(player.close());
-                runtime.shutdown_background();
             }
+            accounts.close();
+            runtime.shutdown_background();
         })
     }
 }
@@ -278,14 +334,21 @@ impl Running {
 async fn make_music(
     folders: Folders,
     settings: Settings,
-    net: Net,
-    tube: Arc<Tube>,
-    store: Store,
-    work: tokio::runtime::Handle,
+    sources: Sources,
+    work: Handle,
 ) -> Result<Music, Failure> {
-    let key = Secrets::new(folders.secrets()).key("audio")?;
+    let Sources {
+        net,
+        tube,
+        store,
+        secrets,
+        solver,
+        accounts,
+        start_helper,
+    } = sources;
+    let key = secrets.key("audio")?;
     let songs = SongStore::open(folders.audio(), &key, store.clone(), settings.song_cache_mb)?;
-    let provider = Resolver::new(tube, store.clone(), songs.clone());
+    let provider = Resolver::new(tube, store.clone(), songs.clone(), solver);
     #[cfg(feature = "workbench")]
     let provider = crate::workbench::Understudy(provider);
     let feed = Feed::new(net.clone(), folders.rules(), Keys::built_in());
@@ -300,7 +363,8 @@ async fn make_music(
         settings,
         feed: Some(Arc::new(feed)),
         network: Arc::new(windows_network),
-        start_helper: helper_beside_this_app(folders.data().to_owned()),
+        listener: Arc::new(accounts),
+        start_helper,
         consent_title: texts::consent_title(brand::NAME).to_string(),
     };
     let (player, messages) = Player::start(parts).await?;

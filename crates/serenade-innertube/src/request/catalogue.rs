@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use serde_json::{Value, json};
 use serenade_core::{
     PageId, PlaylistId, VideoId,
@@ -9,12 +11,23 @@ use url::Url;
 use super::Tube;
 use crate::{TubeError, parse};
 
+const LOOK_AGAIN_AFTER: Duration = Duration::from_millis(700);
+
 pub const HOME: &str = "FEmusic_home";
 pub const EXPLORE: &str = "FEmusic_explore";
 pub const CHARTS: &str = "FEmusic_charts";
 pub const MOODS: &str = "FEmusic_moods_and_genres";
 pub const NEW_RELEASES: &str = "FEmusic_new_releases";
 pub const HISTORY: &str = "FEmusic_history";
+pub const OWN_PLAYLISTS: &str = "FEmusic_liked_playlists";
+pub const OWN_SONGS: &str = "FEmusic_liked_videos";
+pub const OWN_ALBUMS: &str = "FEmusic_liked_albums";
+pub const OWN_ARTISTS: &str = "FEmusic_library_corpus_track_artists";
+pub const FOLLOWED: &str = "FEmusic_library_corpus_artists";
+pub const OWN_PODCASTS: &str = "FEmusic_library_non_music_audio_list";
+pub const UPLOADED_SONGS: &str = "FEmusic_library_privately_owned_tracks";
+pub const UPLOADED_ALBUMS: &str = "FEmusic_library_privately_owned_releases";
+pub const UPLOADED_ARTISTS: &str = "FEmusic_library_privately_owned_artists";
 
 const RADIO: &str = "wAEB";
 
@@ -27,6 +40,8 @@ pub enum SearchFilter {
     Playlists,
     Podcasts,
     Episodes,
+    Library,
+    Uploads,
 }
 
 impl SearchFilter {
@@ -39,6 +54,8 @@ impl SearchFilter {
             Self::Playlists => "Io",
             Self::Podcasts => "JQ",
             Self::Episodes => "JI",
+            Self::Library => return "agIYBA==".to_owned(),
+            Self::Uploads => return "agIYAw==".to_owned(),
         };
         format!("EgWKAQ{kind}AWoMEA4QChADEAQQCRAF")
     }
@@ -75,7 +92,7 @@ impl Question {
         })
     }
 
-    fn request(&self) -> (&'static str, Value) {
+    pub(super) fn request(&self) -> (&'static str, Value) {
         match self {
             Self::Page(link) => (
                 "browse",
@@ -124,12 +141,25 @@ fn with_params(mut body: Value, params: &Option<String>) -> Value {
 impl Tube {
     pub async fn answer(&self, question: &Question) -> Result<Value, TubeError> {
         let (endpoint, body) = question.request();
-        self.ask(endpoint, body).await
+        match question {
+            Question::Search { .. } | Question::MoreOfSearch(_) | Question::Suggestions { .. } => {
+                self.search_for(endpoint, body).await
+            }
+            _ => self.ask(endpoint, body).await,
+        }
     }
 
     pub async fn page(&self, link: &PageLink) -> Result<Page, TubeError> {
-        let answer = self.answer(&Question::Page(link.clone())).await?;
-        let mut page = parse::page(&answer, Some(&link.id))?;
+        let question = Question::Page(link.clone());
+        let mut page = loop {
+            let answer = self.answer(&question).await?;
+            match parse::page(&answer, Some(&link.id)) {
+                Err(TubeError::NotFound) if self.may_still_hide(&link.id) => {
+                    tokio::time::sleep(LOOK_AGAIN_AFTER).await;
+                }
+                page => break page?,
+            }
+        };
         if link.id.is_album() && parse::has_videos(&page) {
             self.pair_with_audio(&mut page).await;
         }
@@ -201,9 +231,5 @@ impl Tube {
     pub async fn channel(&self, address: &Url) -> Result<PageLink, TubeError> {
         let body = json!({ "url": address });
         parse::resolved_page(&self.ask("navigation/resolve_url", body).await?)
-    }
-
-    pub async fn account_menu(&self) -> Result<Value, TubeError> {
-        self.ask("account/account_menu", json!({})).await
     }
 }

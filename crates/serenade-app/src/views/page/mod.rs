@@ -1,7 +1,9 @@
 mod content;
 mod header;
 mod items;
+mod library;
 mod load;
+mod own;
 mod plan;
 
 use std::{collections::HashMap, rc::Rc, time::Duration};
@@ -32,9 +34,11 @@ use crate::{
     catalogue::Trouble,
     desk::Desk,
     frame::{Frame, PAGE_PADDING},
+    keys::{MoveDown, MoveUp, PAGE, RemoveSong},
     menus,
     playing::Rest,
-    router::{self, Route},
+    router::{self, Part, Route},
+    texts,
     theme::Look,
     ui::{glide, u},
 };
@@ -62,6 +66,8 @@ pub struct PageView {
     scroll: VirtualListScrollHandle,
     strips: HashMap<usize, ScrollHandle>,
     cursor: Option<At>,
+    /// The gap above this row is where a dragged row would land.
+    target: Option<At>,
     cursor_focus: FocusHandle,
     focus: FocusHandle,
     playing: Option<(VideoId, bool)>,
@@ -89,6 +95,8 @@ impl PageView {
         .detach();
         let preferences = Desk::of(cx).preferences.clone();
         cx.observe(&preferences, |_, _, cx| cx.notify()).detach();
+        let household = Desk::of(cx).household.clone();
+        cx.observe(&household, |_, _, cx| cx.notify()).detach();
         let playing = playing.read(cx);
         let playing = playing
             .song()
@@ -110,6 +118,7 @@ impl PageView {
             scroll: VirtualListScrollHandle::new(),
             strips: HashMap::new(),
             cursor: None,
+            target: None,
             cursor_focus: cx.focus_handle().tab_index(0).tab_stop(true),
             focus: cx.focus_handle().tab_index(0).tab_stop(true),
             playing,
@@ -199,6 +208,7 @@ impl PageView {
         };
         let section = &content.sections[at.section];
         let plays_all = section.layout == Layout::Rows
+            && self.route != Route::Library(Part::History)
             && self.kind.is_some_and(|kind| kind != ListKind::Search);
         let (songs, first, rest) = if plays_all {
             let places: Vec<_> = section.songs().collect();
@@ -230,11 +240,13 @@ impl PageView {
         cx.notify();
         match self.item(at).cloned() {
             Some(Item::Song(song)) => {
-                menus::show(place, window, cx, |menu| menus::for_song(menu, &song, None));
+                self.open_song_menu(at, &song, place, window, cx);
             }
-            Some(Item::Collection(collection)) => menus::show(place, window, cx, |menu| {
-                menus::for_collection(menu, &collection)
-            }),
+            Some(Item::Collection(collection)) => {
+                menus::show(place, window, cx, |menu, _, cx| {
+                    menus::for_collection(menu, &collection, cx)
+                });
+            }
             _ => {}
         }
     }
@@ -399,7 +411,9 @@ impl PageView {
         let room = Room {
             width,
             is_compact: self.is_compact(cx),
-            has_chips: !content.chips.is_empty() || matches!(self.route, Route::Search { .. }),
+            has_chips: !content.chips.is_empty()
+                || matches!(self.route, Route::Search { .. })
+                || self.has_library_chips(cx),
             about_lines,
             has_more: has_next,
         };
@@ -466,6 +480,10 @@ impl PageView {
                 };
                 self.row(at, window, cx)
             }
+            Line::NoSongs => div()
+                .text_color(Look::of(cx).muted)
+                .child(texts::playlist_is_empty())
+                .into_any_element(),
             Line::More => self.more_line(cx),
             Line::Space => div().into_any_element(),
         }
@@ -491,6 +509,9 @@ impl Render for PageView {
         let has_panel = Desk::of(cx).arrangement.read(cx).side().is_some();
         let width = Frame::of(window, cx).page_width(has_panel);
         self.fit(width, window, cx);
+        if !cx.has_active_drag() {
+            self.target = None;
+        }
         let is_empty = self.content().is_some_and(Content::is_empty);
         let body = match &self.state {
             State::Loading { is_slow } => {
@@ -524,12 +545,20 @@ impl Render for PageView {
         let is_on_item = self.cursor.is_some() && self.cursor_focus.is_focused(window);
         div()
             .id("page")
+            .key_context(PAGE)
             .role(Role::Main)
             .aria_label(self.title().unwrap_or_default())
             .test_support()
             .size_full()
             .when(!is_on_item, |page| page.track_focus(&self.focus))
             .on_key_down(cx.listener(Self::key))
+            .on_action(cx.listener(|page, _: &MoveUp, window, cx| page.shift_row(-1, window, cx)))
+            .on_action(cx.listener(|page, _: &MoveDown, window, cx| page.shift_row(1, window, cx)))
+            .on_action(cx.listener(|page, _: &RemoveSong, _, cx| {
+                if let Some(at) = page.cursor {
+                    page.remove_row(at, cx);
+                }
+            }))
             .text_color(Look::of(cx).text)
             .child(body)
     }

@@ -4,7 +4,7 @@ A native YouTube Music player for Windows. Free, open source and without telemet
 
 Serenade is **not made by, connected to or endorsed by Google or YouTube**. YouTube and YouTube Music are trademarks of Google LLC. Serenade uses parts of YouTube that Google does not offer to other apps, so it can stop working at any time, and using it may be against YouTube's terms.
 
-> Serenade is being built. There is no download yet, but the window already plays music without an account when you [build it](#build-it).
+> Serenade is being built. There is no download yet, but it already plays music, with your account or without one, when you [build it](#build-it).
 
 ## What it will do
 
@@ -36,9 +36,22 @@ The first build takes several minutes. `serenade-web.exe` has to be in the same 
 
 `cargo xtask probe browse` opens every kind of page on the real YouTube Music and loads one song, without an account. `cargo xtask fixtures` records the answers for the tests again.
 
-`cargo xtask play` plays video ids, playlist ids and links without an account. Without any of them it goes on with the last queue. `--hls` uses the segments that Serenade falls back to, `--official` uses YouTube's own player in the helper process, and `--volume 40` sets the loudness. Its queue, kept songs and log are in `target/play`.
+`cargo xtask play` plays video ids, playlist ids and links. Without any of them it goes on with the last queue. `--hls` uses the segments that Serenade falls back to, `--official` uses YouTube's own player in the helper process, and `--volume 40` sets the loudness. Its queue, kept songs and log are in `target/play`. With `--folder target/probe` it plays with the account that `probe signin` keeps there.
 
-`cargo xtask probe solver` asks the real YouTube whether its player script still works with Serenade, and `cargo xtask probe backup` whether two songs play in YouTube's own player, without sound. The other questions of `probe` open a sign-in window. Use a test account for them, never your main one.
+`cargo xtask probe solver` asks the real YouTube whether its player script still works with Serenade, and `cargo xtask probe backup` whether two songs play in YouTube's own player, without sound.
+
+The other questions of `probe` need an account. Use a test account for them, never your main one: some of them like songs and make playlists, and undo it afterwards.
+
+| Question | What it checks |
+|---|---|
+| `signin` | Opens Google's sign-in window and keeps the account in `target/probe`, encrypted for your Windows account |
+| `accounts` | Whether the kept sign-ins still work |
+| `library` | Whether every page of the library opens |
+| `changes` | Whether likes, saved albums, followed artists and playlist edits arrive |
+| `history` | Whether a play reaches the account's history and leaves it again |
+| `premium`, `free-account` | Which streams the account gets |
+
+`--account 2` asks with the second kept account.
 
 ## Fixes without an update
 

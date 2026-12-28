@@ -1,7 +1,7 @@
 use std::{path::PathBuf, sync::Arc};
 
 use gpui_kit::{App, AppContext, Entity, FocusHandle, Global, Window};
-use serenade_core::catalogue::Song;
+use serenade_core::{VideoId, catalogue::Song};
 use serenade_player::{Command, Message};
 use serenade_store::{SettingsFile, SongStore, Store};
 
@@ -9,10 +9,12 @@ use crate::{
     arrangement::{Arrangement, Side},
     catalogue::Catalogue,
     covers::Covers,
+    household::{Household, ListenerChanged},
     menus::OpenMenu,
     notices::Notices,
     playing::Playing,
     preferences::Preferences,
+    registry::Reception,
     router::Router,
     singing::Singing,
     songbook::Songbook,
@@ -25,6 +27,7 @@ pub struct Desk {
     pub songs: Option<SongStore>,
     pub folders: Shown,
     pub covers: Entity<Covers>,
+    pub household: Entity<Household>,
     pub playing: Entity<Playing>,
     pub preferences: Entity<Preferences>,
     pub notices: Entity<Notices>,
@@ -47,6 +50,7 @@ pub struct Backstage {
     pub settings: SettingsFile,
     pub folders: Shown,
     pub songbook: Box<dyn Songbook>,
+    pub reception: Reception,
     pub arrangement: Arrangement,
 }
 
@@ -64,9 +68,11 @@ impl Desk {
             settings,
             folders,
             songbook,
+            reception,
             arrangement,
         } = backstage;
         let covers = cx.new(|_| Covers::new(catalogue.clone()));
+        let household = cx.new(|cx| Household::new(reception, catalogue.clone(), cx));
         let preferences = cx.new(|_| Preferences::new(settings));
         let playing = cx.new(|cx| Playing::new(catalogue.clone(), covers.clone(), cx));
         let notices = cx.new(|_| Notices::default());
@@ -92,10 +98,37 @@ impl Desk {
             }
         })
         .detach();
+        cx.subscribe(&household, |_, _: &ListenerChanged, cx| {
+            Self::play(cx, Command::ChangeListener);
+            let router = Self::of(cx).router.clone();
+            router.update(cx, |router, cx| router.start_over(cx));
+        })
+        .detach();
+        cx.observe(&playing, {
+            let (household, preferences) = (household.clone(), preferences.clone());
+            let mut asked: Option<VideoId> = None;
+            move |playing, cx| {
+                let song = playing.read(cx).song().map(|song| song.id.clone());
+                if song == asked || preferences.read(cx).settings().is_private {
+                    return;
+                }
+                asked.clone_from(&song);
+                if let Some(song) = song {
+                    household.read(cx).ask_opinion(&song);
+                }
+            }
+        })
+        .detach();
         cx.observe(&preferences, {
             let playing = playing.clone();
+            let household = household.clone();
+            let mut was_private = preferences.read(cx).settings().is_private;
             move |preferences, cx| {
                 let settings = preferences.read(cx).settings().clone();
+                if was_private != settings.is_private {
+                    was_private = settings.is_private;
+                    household.read(cx).registry.be_private(was_private);
+                }
                 let wishes = Look::of(cx).wishes();
                 let has_new_look = wishes.choice != settings.theme
                     || wishes.tint_percent != settings.tint_percent
@@ -121,6 +154,7 @@ impl Desk {
             songs: None,
             folders,
             covers,
+            household,
             playing,
             preferences,
             notices,

@@ -6,6 +6,7 @@ use url::Url;
 
 use crate::{
     VideoId,
+    account::Tier,
     provider::Quality,
     stream::{Form, WayId},
 };
@@ -112,6 +113,25 @@ impl Rules {
 
     pub fn guest_order(&self) -> Vec<WayId> {
         ways(&self.order.guest)
+    }
+
+    pub fn order_for(&self, account: Option<Tier>) -> Vec<WayId> {
+        ways(match account {
+            None => &self.order.guest,
+            Some(Tier::Free) => &self.order.free,
+            Some(Tier::Premium) => &self.order.premium,
+        })
+    }
+
+    pub fn needs_account(&self, way: &WayId) -> bool {
+        match way {
+            WayId::Client { name, .. } => self.client(name).is_some_and(|it| it.needs_account),
+            WayId::Store | WayId::Official => false,
+        }
+    }
+
+    pub fn is_premium_only(&self, itag: u16) -> bool {
+        self.itags.high.contains(&itag) && !self.itags.normal.contains(&itag)
     }
 
     pub fn client(&self, name: &str) -> Option<&Client> {

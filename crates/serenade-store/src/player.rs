@@ -4,6 +4,7 @@ use rusqlite::{Connection, Row, types::Type};
 use serde::{Serialize, de::DeserializeOwned};
 use serenade_core::{
     VideoId, Volume,
+    account::Marks,
     catalogue::{Cover, Named, Song},
     queue::{Entry, EntryId, SavedQueue},
 };
@@ -11,7 +12,7 @@ use serenade_core::{
 use crate::{Store, StoreError};
 
 pub(crate) const SONG_COLUMNS: &str = "songs.video_id, title, artists, album_id, album, songs.duration_ms, cover_url, kind, explicit, counterpart_id";
-const SONG_COLUMN_COUNT: usize = 10;
+pub(crate) const SONG_COLUMN_COUNT: usize = 10;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PlayerRecord {
@@ -122,7 +123,8 @@ fn save_queue(database: &mut Connection, queue: &SavedQueue) -> rusqlite::Result
     )?;
     change.execute(
         "DELETE FROM songs WHERE video_id NOT IN
-         (SELECT video_id FROM queue UNION SELECT video_id FROM files)",
+         (SELECT video_id FROM queue UNION SELECT video_id FROM files
+          UNION SELECT video_id FROM local_likes UNION SELECT video_id FROM local_history)",
         [],
     )?;
     change.commit()
@@ -178,6 +180,7 @@ pub(crate) fn song(row: &Row) -> rusqlite::Result<Song> {
         playable: true,
         note: None,
         counterpart: counterpart.as_deref().and_then(VideoId::parse),
+        marks: Marks::default(),
     })
 }
 
@@ -195,7 +198,10 @@ pub(crate) fn json<T: DeserializeOwned>(row: &Row, column: usize) -> rusqlite::R
     serde_json::from_str(&text).map_err(|error| unreadable(column, error))
 }
 
-fn optional_json<T: DeserializeOwned>(row: &Row, column: usize) -> rusqlite::Result<Option<T>> {
+pub(crate) fn optional_json<T: DeserializeOwned>(
+    row: &Row,
+    column: usize,
+) -> rusqlite::Result<Option<T>> {
     let text: Option<String> = row.get(column)?;
     text.map(|text| serde_json::from_str(&text).map_err(|error| unreadable(column, error)))
         .transpose()

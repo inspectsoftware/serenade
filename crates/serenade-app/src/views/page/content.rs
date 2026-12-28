@@ -64,6 +64,8 @@ pub fn list_kind(route: &Route) -> Option<ListKind> {
     let link = match route {
         Route::Charts => return Some(ListKind::Charts),
         Route::Search { .. } => return Some(ListKind::Search),
+        Route::Library(_) => return Some(ListKind::Library),
+        Route::Liked => return Some(ListKind::Playlist),
         Route::Page(link) => link,
         _ => return None,
     };
@@ -127,7 +129,8 @@ impl Content {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.header.is_none() && self.sections.is_empty()
+        let has_cover = |header: &Header| header.cover.is_some();
+        self.sections.is_empty() && !self.header.as_ref().is_some_and(has_cover)
     }
 }
 
@@ -161,6 +164,19 @@ impl Section {
             None => place,
         };
         self.items.get(index)
+    }
+
+    pub fn remove(&mut self, place: usize) -> Option<Item> {
+        let index = match &self.sorted {
+            Some(sorted) => *sorted.order.get(place)?,
+            None => place,
+        };
+        if index >= self.items.len() {
+            return None;
+        }
+        let item = self.items.remove(index);
+        self.sort(self.sorted.as_ref().map(|sorted| sorted.sort));
+        Some(item)
     }
 
     pub fn songs(&self) -> impl Iterator<Item = (usize, &Song)> {
@@ -262,14 +278,15 @@ fn layout_of(items: &[Item], kind: Option<ListKind>, is_only: bool) -> Layout {
     if items.iter().all(|item| matches!(item, Item::Category(_))) {
         return Layout::Tiles;
     }
-    if song_count == 0 {
+    let is_mixed = song_count < items.len();
+    if song_count == 0 || (is_mixed && kind.is_none()) {
         return if is_only {
             Layout::Cards { is_wide: false }
         } else {
             Layout::Strip { is_wide: false }
         };
     }
-    if song_count < items.len() {
+    if is_mixed {
         return Layout::Rows;
     }
     match kind {

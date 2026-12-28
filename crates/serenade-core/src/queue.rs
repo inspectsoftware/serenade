@@ -243,7 +243,8 @@ impl Queue {
         self.start_at_first();
     }
 
-    pub fn next(&self, step: Step) -> Option<EntryId> {
+    /// The entry that comes up by itself, past the ones that cannot play or are unwanted.
+    pub fn next(&self, step: Step, is_unwanted: impl Fn(&Song) -> bool) -> Option<EntryId> {
         if step == Step::SongEnded
             && self.repeat == Repeat::One
             && self.current().is_some_and(Entry::is_playable)
@@ -261,7 +262,7 @@ impl Queue {
             .iter()
             .chain(from_the_start)
             .copied()
-            .find(|id| self.is_playable(*id))
+            .find(|id| self.is_wanted(*id, &is_unwanted))
     }
 
     pub fn previous(&self) -> Option<EntryId> {
@@ -301,11 +302,19 @@ impl Queue {
         }
     }
 
-    pub fn songs_ahead(&self) -> usize {
+    pub fn unblock_all(&mut self) {
+        self.entries
+            .values_mut()
+            .for_each(|entry| entry.blocked = None);
+    }
+
+    pub fn songs_ahead(&self, is_unwanted: impl Fn(&Song) -> bool) -> usize {
         let run = self.run();
         let after = place_of(run, self.current).map_or(0, |at| at + 1);
         let ahead = run[after..].iter();
-        ahead.filter(|id| self.is_playable(**id)).count()
+        ahead
+            .filter(|id| self.is_wanted(**id, &is_unwanted))
+            .count()
     }
 
     pub fn has_song(&self, song: &VideoId) -> bool {
@@ -333,6 +342,11 @@ impl Queue {
 
     fn start_at_first(&mut self) {
         self.current = self.current.or_else(|| self.run().first().copied());
+    }
+
+    fn is_wanted(&self, id: EntryId, is_unwanted: impl Fn(&Song) -> bool) -> bool {
+        let entry = self.entry(id);
+        entry.is_some_and(|entry| entry.is_playable() && !is_unwanted(&entry.song))
     }
 
     fn is_playable(&self, id: EntryId) -> bool {

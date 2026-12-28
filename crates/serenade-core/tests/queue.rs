@@ -1,6 +1,7 @@
 use proptest::prelude::*;
 use serenade_core::{
     VideoId,
+    account::Marks,
     catalogue::{Song, SongKind},
     provider::Reason,
     queue::{AddedBy, Batch, Entry, EntryId, Queue, Repeat, SavedQueue, Step},
@@ -19,6 +20,7 @@ fn song(number: usize) -> Song {
         playable: true,
         note: None,
         counterpart: None,
+        marks: Marks::default(),
     }
 }
 
@@ -57,7 +59,7 @@ fn playing(queue: &Queue) -> usize {
 }
 
 fn skip(queue: &mut Queue) -> bool {
-    let next = queue.next(Step::Asked);
+    let next = queue.next(Step::Asked, |_| false);
     next.inspect(|id| queue.go_to(*id)).is_some()
 }
 
@@ -86,7 +88,7 @@ fn a_song_added_while_similar_songs_play_comes_after_the_current_one() {
 #[test]
 fn the_first_song_added_to_an_empty_queue_is_the_current_one() {
     let mut queue = Queue::default();
-    assert_eq!(queue.next(Step::Asked), None);
+    assert_eq!(queue.next(Step::Asked, |_| false), None);
     queue.add_last(batch([4, 5]));
     assert_eq!(playing(&queue), 4);
 }
@@ -168,12 +170,12 @@ fn repeat_decides_what_comes_after_the_last_song() {
     let mut queue = Queue::default();
     queue.replace(batch(0..2), 1, 1);
     let (first, last) = (ids(&queue)[0], ids(&queue)[1]);
-    assert_eq!(queue.next(Step::SongEnded), None);
+    assert_eq!(queue.next(Step::SongEnded, |_| false), None);
     queue.set_repeat(Repeat::All);
-    assert_eq!(queue.next(Step::SongEnded), Some(first));
+    assert_eq!(queue.next(Step::SongEnded, |_| false), Some(first));
     queue.set_repeat(Repeat::One);
-    assert_eq!(queue.next(Step::SongEnded), Some(last));
-    assert_eq!(queue.next(Step::Asked), None);
+    assert_eq!(queue.next(Step::SongEnded, |_| false), Some(last));
+    assert_eq!(queue.next(Step::Asked, |_| false), None);
 }
 
 #[test]
@@ -290,7 +292,7 @@ proptest! {
             }
             let restored = Queue::from_saved(queue.saved());
             prop_assert_eq!(ids(&restored), ids(&queue));
-            prop_assert_eq!(restored.next(Step::SongEnded), queue.next(Step::SongEnded));
+            prop_assert_eq!(restored.next(Step::SongEnded, |_| false), queue.next(Step::SongEnded, |_| false));
         }
     }
 
@@ -310,13 +312,13 @@ proptest! {
         queue.set_repeat([Repeat::Off, Repeat::All, Repeat::One][repeat]);
         queue.shuffle(seed);
         let mut steps = 0;
-        while let Some(id) = queue.next(Step::SongEnded) {
+        while let Some(id) = queue.next(Step::SongEnded, |_| false) {
             steps += 1;
             prop_assert!(steps <= count);
             queue.go_to(id);
             let blocked = queue.current().unwrap().song.id.clone();
             queue.block(&blocked, Some(Reason::Gone));
         }
-        prop_assert_eq!(queue.songs_ahead(), 0);
+        prop_assert_eq!(queue.songs_ahead(|_| false), 0);
     }
 }

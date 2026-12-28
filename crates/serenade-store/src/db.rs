@@ -8,10 +8,11 @@ use rusqlite::{Connection, MAIN_DB, OpenFlags, backup::Progress};
 
 use crate::{StoreError, whole_file};
 
-const UPGRADES: [&str; 3] = [
+const UPGRADES: [&str; 4] = [
     include_str!("migrations/1.sql"),
     include_str!("migrations/2.sql"),
     include_str!("migrations/3.sql"),
+    include_str!("migrations/4.sql"),
 ];
 const UPGRADE_COPIES: usize = 2;
 const DAILY_COPIES: usize = 3;
@@ -35,6 +36,9 @@ pub fn open(path: &Path) -> Result<(Connection, Option<Recovery>), StoreError> {
         healthy => (healthy?, None),
     };
     upgrade(&mut database, path, &UPGRADES)?;
+    if matches!(recovery, Some(Recovery::FromCopyOf(_))) {
+        database.execute("DELETE FROM outbox", [])?;
+    }
     if let Err(error) = copy_once_a_day(&database, path) {
         tracing::warn!(%error, "the daily copy of the database failed");
     }
@@ -173,6 +177,20 @@ mod tests {
         database.query_row(question, [], |row| row.get(0)).unwrap()
     }
 
+    fn add_waiting_change(database: &Connection) {
+        let change = "INSERT OR IGNORE INTO logins VALUES (1, 0, 0);
+            INSERT OR IGNORE INTO accounts (id, login_id, channel_key, name, auth_user, tier)
+                VALUES (1, 1, 'a', 'A', 0, '\"free\"');
+            INSERT OR IGNORE INTO outbox (account_id, kind, target, wish) VALUES (1, 'a', 'b', '');";
+        database.execute_batch(change).unwrap();
+        assert_eq!(waiting_changes(database), 1);
+    }
+
+    fn waiting_changes(database: &Connection) -> u64 {
+        let question = "SELECT count(*) FROM outbox";
+        database.query_row(question, [], |row| row.get(0)).unwrap()
+    }
+
     #[test]
     fn a_damaged_database_comes_back_from_the_newest_good_copy() {
         let folder = tempfile::tempdir().unwrap();
@@ -182,6 +200,7 @@ mod tests {
             let (database, recovery) = open(&path).unwrap();
             assert_eq!(recovery, None);
             set_volume(&database, volume);
+            add_waiting_change(&database);
             copy_to(&database, &copy(day)).unwrap();
         }
         fs::write(copy("2026-12-03"), "not a database at all, just text").unwrap();
@@ -195,6 +214,7 @@ mod tests {
         let (database, recovery) = open(&path).unwrap();
         assert_eq!(recovery, Some(Recovery::FromCopyOf("2026-12-02".into())));
         assert_eq!(volume(&database), 2);
+        assert_eq!(waiting_changes(&database), 0);
         let broken = names(folder.path());
         assert!(
             broken

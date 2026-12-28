@@ -3,7 +3,10 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use crate::{PageId, PlaylistId, VideoId};
+use crate::{
+    PageId, PlaylistId, VideoId,
+    account::{Marks, Tie},
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct PageLink {
@@ -41,6 +44,8 @@ pub struct Song {
     pub playable: bool,
     pub note: Option<String>,
     pub counterpart: Option<VideoId>,
+    #[serde(default, skip_serializing_if = "Marks::is_empty")]
+    pub marks: Marks,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +65,8 @@ pub struct Collection {
     pub cover: Option<Cover>,
     pub explicit: bool,
     pub plays: Option<PlaylistId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tie: Option<Tie>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +100,8 @@ pub struct Header {
     pub explicit: bool,
     pub plays: Option<PlaylistId>,
     pub radio: Option<PlaylistId>,
+    #[serde(default)]
+    pub tie: Option<Tie>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

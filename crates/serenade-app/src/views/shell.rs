@@ -8,10 +8,11 @@ use gpui_kit::{
 use serenade_player::Command;
 
 use super::{
+    account,
     footer::Footer,
     mini,
     now_playing::NowPlaying,
-    page,
+    page, playlist_form,
     side_panel::SidePanel,
     sidebar::Sidebar,
     title_bar::{TopBar, bare_bar},
@@ -51,6 +52,7 @@ impl Shell {
         let (router, notices, menu) =
             (desk.router.clone(), desk.notices.clone(), desk.menu.clone());
         let (arrangement, preferences) = (desk.arrangement.clone(), desk.preferences.clone());
+        let household = desk.household.clone();
         cx.observe(&router, |_, _, cx| cx.notify()).detach();
         cx.subscribe_in(&router, window, |shell, _, _: &Moved, window, cx| {
             window.focus(&shell.focus, cx);
@@ -60,6 +62,7 @@ impl Shell {
         cx.observe(&notices, |_, _, cx| cx.notify()).detach();
         cx.observe(&menu, |_, _, cx| cx.notify()).detach();
         cx.observe(&arrangement, |_, _, cx| cx.notify()).detach();
+        cx.observe(&household, |_, _, cx| cx.notify()).detach();
         let mut was_set_up = is_set_up(cx);
         cx.observe(&preferences, move |_, _, cx| {
             if was_set_up != is_set_up(cx) {
@@ -95,7 +98,7 @@ impl Shell {
     fn page(cx: &App) -> Option<Entity<page::PageView>> {
         match Desk::of(cx).router.read(cx).shown()? {
             Shown::Page(page) => Some(page),
-            Shown::Settings(_) => None,
+            Shown::Settings(_) | Shown::SignIn(_) => None,
         }
     }
 
@@ -121,6 +124,9 @@ impl Shell {
     }
 
     fn close_top(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if Desk::of(cx).menu.read(cx).form().is_some() {
+            return playlist_form::close(window, cx);
+        }
         let is_covering = Frame::of(window, cx).side_panel_covers;
         let arrangement = Desk::of(cx).arrangement.read(cx);
         if arrangement.fills_window() {
@@ -224,6 +230,15 @@ impl Shell {
             .child(menu);
         Some(deferred(menu).with_priority(2).into_any_element())
     }
+
+    fn form(cx: &App) -> Option<AnyElement> {
+        let (form, at) = Desk::of(cx).menu.read(cx).form()?.clone();
+        let form = anchored()
+            .position(at)
+            .snap_to_window_with_margin(px(8.0))
+            .child(form);
+        Some(deferred(form).with_priority(1).into_any_element())
+    }
 }
 
 impl Focusable for Shell {
@@ -263,14 +278,18 @@ impl Render for Shell {
                     .rounded(u(corners))
                     .bg(panel.opacity(if is_high_contrast { 1.0 } else { 0.62 }))
                     .when(is_high_contrast, |main| main.border_1().border_color(line))
-                    .children(shown.map(|shown| {
+                    .flex()
+                    .flex_col()
+                    .children(account::banner(cx))
+                    .child(div().flex_1().min_h_0().children(shown.map(|shown| {
                         match shown {
                             Shown::Page(page) => gpui_kit::AnyView::from(page)
                                 .cached(fill())
                                 .into_any_element(),
                             Shown::Settings(settings) => settings.into_any_element(),
+                            Shown::SignIn(sign_in) => sign_in.into_any_element(),
                         }
-                    })),
+                    }))),
             );
         let side = has_panel.then(|| {
             let panel_view = gpui_kit::AnyView::from(self.side.clone()).cached(fill());
@@ -368,6 +387,7 @@ impl Render for Shell {
                     .child(self.footer.clone()),
             )
             .children(Self::notice(cx))
+            .children(Self::form(cx))
             .children(Self::menu(cx))
             .into_any_element()
     }

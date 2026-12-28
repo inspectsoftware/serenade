@@ -24,13 +24,20 @@ pub struct Found {
 }
 
 impl<P: StreamProvider> Finder<P> {
-    pub async fn find(&self, song: &Arc<Song>, quality: QualityChoice, skip: &[WayId]) -> Found {
+    pub async fn find(
+        &self,
+        song: &Arc<Song>,
+        quality: QualityChoice,
+        may_be_recorded: bool,
+        skip: &[WayId],
+    ) -> Found {
         let ask = self.network.clone();
         let network = spawn_blocking(move || ask()).await.unwrap_or_default();
         let want = Want {
             quality: quality.on(&network),
             purpose: Purpose::Play,
             network: network.id,
+            may_be_recorded,
         };
         let mut outcome = self.provider.resolve(song, &want, skip).await;
         let mut is_folder_full = false;

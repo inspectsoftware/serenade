@@ -6,15 +6,15 @@ use tao::{
     window::{Fullscreen, Theme, Window, WindowBuilder, WindowId},
 };
 use wry::{
-    NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtWindows,
+    NewWindowResponse, WebView, WebViewBuilderExtWindows,
     http::{Request, Response},
 };
 
 use crate::{
     News,
     environment::{self, OpenError},
-    guest::Guest,
     links,
+    room::Room,
 };
 
 const PAGE: &str = include_str!("page/video.js");
@@ -44,7 +44,7 @@ impl VideoWindow {
     pub fn open(
         target: &EventLoopWindowTarget<News>,
         news: &EventLoopProxy<News>,
-        guest: &mut Guest,
+        room: &Room,
         load: LoadId,
         video: VideoId,
         start_ms: u64,
@@ -59,13 +59,13 @@ impl VideoWindow {
             .build(target)
             .map_err(OpenError::Window)?;
         let (reports, opens, fills) = (news.clone(), news.clone(), news.clone());
-        let webview = WebViewBuilder::new()
-            .with_environment(guest.environment()?)
+        let address = embedded(&video, start_ms);
+        let webview = room
+            .builder(&address)
             .with_https_scheme(true)
             .with_custom_protocol(OWN_SCHEME.to_owned(), |_, _| {
                 Response::new(OWN_PAGE.as_bytes().into())
             })
-            .with_url(embedded(&video, start_ms))
             .with_autoplay(true)
             .with_devtools(false)
             .with_background_color((0, 0, 0, 255))
@@ -88,6 +88,7 @@ impl VideoWindow {
         environment::on_full_screen(&webview, move |is_full| {
             let _ = fills.send_event(News::VideoFillsScreen(is_full));
         })?;
+        room.enter(&webview, &address)?;
         window.set_focus();
         Ok(Self {
             webview,

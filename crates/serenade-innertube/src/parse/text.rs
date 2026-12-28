@@ -26,9 +26,13 @@ pub(super) fn plain(text: &Value) -> Option<String> {
 pub(super) fn browse(endpoint: &Value) -> Option<PageLink> {
     let browse = &endpoint["browseEndpoint"];
     Some(PageLink {
-        id: PageId::parse(browse["browseId"].as_str()?)?,
+        id: browse_id(&browse["browseId"])?,
         params: browse["params"].as_str().map(str::to_owned),
     })
+}
+
+pub(super) fn browse_id(id: &Value) -> Option<PageId> {
+    PageId::parse(id.as_str()?)
 }
 
 pub(super) fn named(run: &Value) -> Option<Named> {

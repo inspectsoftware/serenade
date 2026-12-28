@@ -59,7 +59,14 @@ pub struct Stream {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Playable {
     Stream(Stream),
-    Official,
+    Official(Guise),
+}
+
+/// As whom YouTube's own player runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Guise {
+    Guest,
+    Account,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,14 +111,14 @@ impl Playable {
     pub fn way(&self) -> &WayId {
         match self {
             Self::Stream(stream) => &stream.way,
-            Self::Official => &WayId::Official,
+            Self::Official(_) => &WayId::Official,
         }
     }
 
     pub fn stream(&self) -> Option<&Stream> {
         match self {
             Self::Stream(stream) => Some(stream),
-            Self::Official => None,
+            Self::Official(_) => None,
         }
     }
 }

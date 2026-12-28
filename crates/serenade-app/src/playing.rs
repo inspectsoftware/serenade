@@ -569,6 +569,9 @@ pub fn describe(trouble: &Trouble) -> SharedString {
         Trouble::Changed(_) => texts::why_changed(),
         Trouble::NotFound => texts::why_not_found(),
         Trouble::NeedsAccount => texts::why_needs_account(),
+        Trouble::WrongClock => texts::why_wrong_clock(),
+        Trouble::NotDone => texts::why_not_done(),
+        Trouble::Refused(words) => words.clone().into(),
         Trouble::Other(_) => texts::why_unknown(),
     }
 }

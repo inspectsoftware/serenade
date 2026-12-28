@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui_kit::{
     AnyElement, App, ClickEvent, Div, ElementId, Role, SharedString, Stateful, TestSupportExt,
-    Toggled, Window, component::tooltip::Tooltip, div, prelude::*,
+    Toggled, Window, div, prelude::*,
 };
 
 use super::{Icon, focus_ring, icon, u};
@@ -220,8 +220,7 @@ fn pressable(
         .role(Role::Button)
         .aria_label(label)
         .when(!tip.is_empty(), |button| {
-            let tip = tip.clone();
-            button.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            button.tooltip(super::tip(tip.clone()))
         });
     if is_off {
         return button

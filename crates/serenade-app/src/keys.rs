@@ -3,11 +3,13 @@ use gpui_kit::{App, KeyBinding, actions};
 pub const APP: &str = "Serenade";
 pub const SEARCH_BOX: &str = "SearchBox";
 pub const QUEUE: &str = "Queue";
+pub const PAGE: &str = "Page";
 
 const EVERYWHERE: Option<&str> = Some(APP);
 const NOT_WHILE_TYPING: Option<&str> = Some("Serenade && !Input");
 const IN_SEARCH: Option<&str> = Some("SearchBox > Input");
 const IN_QUEUE: Option<&str> = Some(QUEUE);
+const IN_PAGE: Option<&str> = Some(PAGE);
 
 actions!(
     serenade,
@@ -20,6 +22,7 @@ actions!(
         Louder,
         Quieter,
         Mute,
+        ToggleLike,
         FindMusic,
         ToggleQueue,
         ToggleLyrics,
@@ -49,6 +52,7 @@ pub fn bind(cx: &mut App) {
         KeyBinding::new("ctrl-up", Louder, EVERYWHERE),
         KeyBinding::new("ctrl-down", Quieter, EVERYWHERE),
         KeyBinding::new("m", Mute, NOT_WHILE_TYPING),
+        KeyBinding::new("l", ToggleLike, NOT_WHILE_TYPING),
         KeyBinding::new("q", ToggleQueue, NOT_WHILE_TYPING),
         KeyBinding::new("y", ToggleLyrics, NOT_WHILE_TYPING),
         KeyBinding::new("f", ToggleNowPlaying, NOT_WHILE_TYPING),
@@ -67,5 +71,8 @@ pub fn bind(cx: &mut App) {
         KeyBinding::new("alt-up", MoveUp, IN_QUEUE),
         KeyBinding::new("alt-down", MoveDown, IN_QUEUE),
         KeyBinding::new("delete", RemoveSong, IN_QUEUE),
+        KeyBinding::new("alt-up", MoveUp, IN_PAGE),
+        KeyBinding::new("alt-down", MoveDown, IN_PAGE),
+        KeyBinding::new("delete", RemoveSong, IN_PAGE),
     ]);
 }

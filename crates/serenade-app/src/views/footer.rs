@@ -3,10 +3,7 @@ use std::time::Duration;
 use gpui_kit::{
     AnyElement, App, Context, Entity, FontWeight, MouseButton, MouseDownEvent, Render, Role,
     ScrollEvent, SharedString, TestSupportExt, Window,
-    component::{
-        input::{Input, InputEvent, InputState},
-        tooltip::Tooltip,
-    },
+    component::input::{Input, InputEvent, InputState},
     deferred, div,
     prelude::*,
 };
@@ -19,6 +16,7 @@ use serenade_core::{
 use serenade_player::Command;
 
 use super::{
+    heart::heart,
     mini,
     page::names,
     seek::{SeekBar, length_now},
@@ -34,7 +32,7 @@ use crate::{
     router::{self, Route},
     texts,
     theme::Look,
-    ui::{Icon, IconButton, Track, TrackEvent, cover, focus_ring, icon, link_text, u},
+    ui::{Icon, IconButton, Track, TrackEvent, cover, focus_ring, icon, link_text, tip, u},
 };
 
 const VOLUME_STEPS: f32 = 100.0;
@@ -69,6 +67,8 @@ impl Footer {
         let arrangement = Desk::of(cx).arrangement.clone();
         cx.observe(&arrangement, |_, _, cx| cx.notify()).detach();
         cx.observe(&seek, |_, _, cx| cx.notify()).detach();
+        let household = Desk::of(cx).household.clone();
+        cx.observe(&household, |_, _, cx| cx.notify()).detach();
         cx.subscribe(&volume, |_, _, event, cx| {
             let (TrackEvent::Moving(part) | TrackEvent::Set(part)) = event;
             let volume = Volume::from((part * VOLUME_STEPS).round() as u8);
@@ -129,6 +129,7 @@ impl Footer {
             None => div().truncate().child(title).into_any_element(),
         };
         let menu_song = song.clone();
+        let (heart, _) = heart("like-playing", &song, cx);
         div()
             .id("playing-song")
             .role(Role::Group)
@@ -140,8 +141,8 @@ impl Footer {
             .on_mouse_down(
                 MouseButton::Right,
                 move |event: &MouseDownEvent, window, cx| {
-                    menus::show(event.position, window, cx, |menu| {
-                        menus::for_song(menu, &menu_song, None)
+                    menus::show(event.position, window, cx, |menu, window, cx| {
+                        menus::for_song(menu, &menu_song, window, cx)
                     });
                 },
             )
@@ -165,6 +166,7 @@ impl Footer {
                             ),
                     ),
             )
+            .child(heart.size(17.0, 30.0))
             .into_any_element()
     }
 
@@ -543,7 +545,6 @@ fn backup_chip(why: SharedString, is_short: bool, cx: &App) -> AnyElement {
     let look = Look::of(cx);
     let (raised, muted, text) = (look.raised, look.muted, look.text);
     let about = texts::backup_player_why(why.to_string());
-    let tip = about.clone();
     div()
         .id("backup-player")
         .role(Role::Button)
@@ -564,7 +565,7 @@ fn backup_chip(why: SharedString, is_short: bool, cx: &App) -> AnyElement {
         .cursor_pointer()
         .hover(move |chip| chip.text_color(text))
         .focus_visible(focus_ring(cx))
-        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+        .tooltip(tip(about.clone()))
         .on_click(move |_, _, cx| Notice::news(about.clone()).show(cx))
         .child(icon(Icon::Info, 13.0).text_color(muted))
         .when(!is_short, |chip| chip.child(texts::backup_player()))

@@ -1,28 +1,37 @@
 use serde_json::Value;
-use serenade_core::{SecretUrl, VideoId};
+use serenade_core::{PageId, SecretUrl, VideoId};
 use serenade_net::Call;
 
-use crate::{
-    Tube, TubeError,
-    parse::find_all,
-    request::catalogue::{HISTORY, Question},
-};
+use crate::{Session, Tube, TubeError, parse::find_all, request::catalogue::HISTORY};
 
 const NONCE_LETTERS: &[u8; 64] =
     b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
 
-pub async fn record(tube: &Tube, history_url: &SecretUrl) -> Result<(), TubeError> {
+/// Adds a play to the history of the account the song was started with.
+pub async fn record(tube: &Tube, session: &Session, song: &VideoId) -> Result<(), TubeError> {
+    let player = tube.account_player(session, song, None).await?;
+    let url = player
+        .history_url
+        .ok_or(TubeError::Changed("the history address is missing"))?;
+    record_at(tube, session, &url).await
+}
+
+pub async fn record_at(
+    tube: &Tube,
+    session: &Session,
+    history_url: &SecretUrl,
+) -> Result<(), TubeError> {
     let mut url = history_url.expose().clone();
     url.query_pairs_mut()
         .append_pair("ver", "2")
         .append_pair("c", "WEB_REMIX")
         .append_pair("cpn", &nonce());
-    tube.send_own(Call::get(url).only_once()).await?;
+    tube.send_as(session, Call::get(url).only_once()).await?;
     Ok(())
 }
 
 pub async fn recent(tube: &Tube) -> Result<Vec<VideoId>, TubeError> {
-    let page = tube.answer(&Question::page(HISTORY)).await?;
+    let page = tube.own_page(&PageId::fixed(HISTORY)).await?;
     if find_all(&page, "sectionListRenderer").is_empty() {
         return Err(TubeError::Changed("the history page has no list"));
     }

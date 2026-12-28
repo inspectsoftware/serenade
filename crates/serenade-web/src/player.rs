@@ -11,20 +11,18 @@ use tao::{
     platform::windows::{WindowBuilderExtWindows, WindowExtWindows},
     window::{Window, WindowBuilder, WindowId},
 };
-use wry::{
-    NewWindowResponse, PageLoadEvent, WebView, WebViewBuilder, WebViewBuilderExtWindows,
-    http::Request,
-};
+use wry::{NewWindowResponse, PageLoadEvent, WebView, http::Request};
 
 use crate::{
     News,
     environment::{self, OpenError},
-    guest::Guest,
     links,
+    room::Room,
 };
 
 const PAGE: &str = include_str!("page/player.js");
 const HOST: &str = "music.youtube.com";
+const HOME: &str = "https://music.youtube.com/";
 
 #[derive(Clone, Debug)]
 pub struct Wish {
@@ -61,7 +59,7 @@ impl BackupPlayer {
     pub fn open(
         target: &EventLoopWindowTarget<News>,
         news: &EventLoopProxy<News>,
-        guest: &mut Guest,
+        room: &Room,
         wish: Wish,
     ) -> Result<Self, OpenError> {
         let window = WindowBuilder::new()
@@ -72,9 +70,9 @@ impl BackupPlayer {
             .build(target)
             .map_err(OpenError::Window)?;
         let (loads, reports, opens) = (news.clone(), news.clone(), news.clone());
-        let webview = WebViewBuilder::new()
-            .with_environment(guest.environment()?)
-            .with_url(format!("https://{HOST}/watch?v={}&hl=en", wish.song))
+        let address = format!("https://{HOST}/watch?v={}&hl=en", wish.song);
+        let webview = room
+            .builder(&address)
             .with_autoplay(true)
             .with_devtools(false)
             .with_focused(false)
@@ -99,6 +97,7 @@ impl BackupPlayer {
             .build(&window)
             .map_err(OpenError::Wry)?;
         environment::set_muted(&webview, true)?;
+        room.enter(&webview, &address)?;
         Ok(Self {
             webview,
             window,
@@ -110,6 +109,14 @@ impl BackupPlayer {
 
     pub fn window(&self) -> WindowId {
         self.window.id()
+    }
+
+    pub fn read_cookies(&self, news: &EventLoopProxy<News>) -> bool {
+        let news = news.clone();
+        let asked = environment::read_cookies(&self.webview, HOME, move |cookies| {
+            let _ = news.send_event(News::AccountCookies(cookies));
+        });
+        asked.is_ok()
     }
 
     pub fn load(&mut self, wish: Wish) {

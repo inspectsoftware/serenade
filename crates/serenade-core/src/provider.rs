@@ -59,6 +59,7 @@ pub struct Want {
     pub quality: Quality,
     pub purpose: Purpose,
     pub network: NetworkId,
+    pub may_be_recorded: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -67,16 +68,21 @@ pub enum Reason {
     NotOffered,
     Age,
     Live,
+    Private,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ResolveError {
     #[error("no connection")]
     Offline,
+    #[error("the certificate of the server is not valid today")]
+    Untrusted,
     #[error("this song cannot be played: {0:?}")]
     Unavailable(Reason),
     #[error("this song needs an account: {0:?}")]
     NeedsAccount(Reason),
+    #[error("this song needs the account, which is not used while nothing is recorded")]
+    AccountUnused,
     #[error("YouTube refused")]
     Refused,
     #[error("YouTube's answer has changed: {0}")]
@@ -102,6 +108,8 @@ impl ResolveError {
             }
         } else if says(&["your age", "age-restricted", "age restricted"]) {
             Self::NeedsAccount(Reason::Age)
+        } else if status == "LOGIN_REQUIRED" {
+            Self::NeedsAccount(Reason::Private)
         } else if status == "LIVE_STREAM_OFFLINE" || says(&["live stream", "live event"]) {
             Self::Unavailable(Reason::Live)
         } else if says(&["not available", "in your country", "private"]) {
@@ -188,6 +196,11 @@ mod tests {
                 "LOGIN_REQUIRED",
                 "Sign in to confirm your age",
                 NeedsAccount(Reason::Age),
+            ),
+            (
+                "LOGIN_REQUIRED",
+                "Please sign in",
+                NeedsAccount(Reason::Private),
             ),
             (
                 "ERROR",

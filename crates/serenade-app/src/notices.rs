@@ -4,12 +4,18 @@ use gpui_kit::{App, Context, SharedString, Task, Window};
 use serenade_core::provider::{Reason, ResolveError, Tried};
 use serenade_player::{Command, Message};
 
-use crate::{desk::Desk, texts};
+use crate::{
+    desk::Desk,
+    household,
+    router::{self, Route},
+    texts,
+};
 
 const SHOWN_FOR: Duration = Duration::from_secs(6);
 const SHOWN_WITH_BUTTON_FOR: Duration = Duration::from_secs(12);
 
-const WEBVIEW_DOWNLOAD: &str = "https://developer.microsoft.com/microsoft-edge/webview2/consumer/";
+pub const WEBVIEW_DOWNLOAD: &str =
+    "https://developer.microsoft.com/microsoft-edge/webview2/consumer/";
 
 type Act = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -51,6 +57,10 @@ impl Notice {
         self
     }
 
+    pub fn offering_sign_in(self) -> Self {
+        self.button(texts::sign_in(), |_, cx| router::open(Route::SignIn, cx))
+    }
+
     pub fn show(self, cx: &mut App) {
         let notices = Desk::of(cx).notices.clone();
         notices.update(cx, |notices, cx| notices.show(self, cx));
@@ -82,25 +92,28 @@ impl Notices {
     }
 
     pub fn hear(&mut self, message: &Message, cx: &mut Context<Self>) {
-        if let Some(notice) = notice_for(message) {
+        let is_signed_in = household::of(cx).signed_in().is_some();
+        if let Some(notice) = notice_for(message, is_signed_in) {
             self.show(notice, cx);
         }
     }
 }
 
-fn notice_for(message: &Message) -> Option<Notice> {
+fn notice_for(message: &Message, is_signed_in: bool) -> Option<Notice> {
     let play_again = |text| {
         Notice::problem(text).button(texts::try_again(), |_, cx| Desk::play(cx, Command::Play))
     };
     Some(match message {
         Message::CannotPlay { song, why } => {
-            let text = texts::cannot_play(song.title.clone(), why_not(why).to_string());
-            let notice = Notice::problem(text);
-            if *why == ResolveError::Unavailable(Reason::Live) {
-                let song = song.clone();
-                notice.button(texts::open_live(), move |_, cx| Desk::watch(&song, cx))
-            } else {
-                notice
+            let why_not = why_not(why, is_signed_in).to_string();
+            let notice = Notice::problem(texts::cannot_play(song.title.clone(), why_not));
+            match why {
+                ResolveError::Unavailable(Reason::Live) => {
+                    let song = song.clone();
+                    notice.button(texts::open_live(), move |_, cx| Desk::watch(&song, cx))
+                }
+                ResolveError::NeedsAccount(_) if !is_signed_in => notice.offering_sign_in(),
+                _ => notice,
             }
         }
         Message::SavedSongDamaged(song) => {
@@ -109,13 +122,14 @@ fn notice_for(message: &Message) -> Option<Notice> {
         Message::StoppedAfterFailures => play_again(texts::stopped_after_failures()),
         Message::NothingLeftToPlay => Notice::problem(texts::nothing_left_to_play()),
         Message::Offline => play_again(texts::offline_while_playing()),
+        Message::Untrusted => play_again(texts::wrong_clock_while_playing()),
         Message::TooManySongs { retry_in } => {
             Notice::problem(texts::too_many_songs(texts::clock(*retry_in).to_string()))
         }
         Message::CannotKeepSongs => Notice::problem(texts::cannot_keep_songs()),
-        Message::NothingSimilar(why) => {
-            Notice::problem(texts::nothing_similar(why_not(why).to_string()))
-        }
+        Message::NothingSimilar(why) => Notice::problem(texts::nothing_similar(
+            why_not(why, is_signed_in).to_string(),
+        )),
         Message::NeedsWebview => Notice::problem(texts::needs_webview())
             .button(texts::get_webview(), |_, cx| cx.open_url(WEBVIEW_DOWNLOAD)),
         Message::AsksConsent => Notice::news(texts::asks_consent()),
@@ -125,10 +139,14 @@ fn notice_for(message: &Message) -> Option<Notice> {
     })
 }
 
-pub fn why_not(why: &ResolveError) -> SharedString {
+fn why_not(why: &ResolveError, is_signed_in: bool) -> SharedString {
     match why {
         ResolveError::Offline | ResolveError::TimedOut => texts::why_offline(),
-        ResolveError::Unavailable(reason) | ResolveError::NeedsAccount(reason) => blocked(*reason),
+        ResolveError::Unavailable(reason) | ResolveError::NeedsAccount(reason) => {
+            blocked(*reason, is_signed_in)
+        }
+        ResolveError::AccountUnused => texts::why_account_unused(),
+        ResolveError::Untrusted => texts::why_wrong_clock(),
         ResolveError::Refused => texts::why_refused(),
         ResolveError::Changed(_) => texts::why_changed(),
         ResolveError::RateLimited { retry_after: wait }
@@ -146,11 +164,13 @@ pub fn why_official(tried: &Tried) -> SharedString {
     }
 }
 
-pub fn blocked(reason: Reason) -> SharedString {
+pub fn blocked(reason: Reason, is_signed_in: bool) -> SharedString {
     match reason {
+        Reason::Age | Reason::Private if is_signed_in => texts::blocked_for_account(),
         Reason::Gone => texts::blocked_gone(),
         Reason::NotOffered => texts::blocked_not_offered(),
         Reason::Age => texts::blocked_age(),
+        Reason::Private => texts::blocked_private(),
         Reason::Live => texts::blocked_live(),
     }
 }

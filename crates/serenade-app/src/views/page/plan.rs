@@ -22,10 +22,10 @@ const LEAST_PICK: f32 = 240.0;
 const LEAST_TILE: f32 = 150.0;
 const TILE_ROWS_IN_SHELF: usize = 3;
 const TITLE: f32 = 44.0;
-const UNDER_SECTION: f32 = 24.0;
+pub const UNDER_SECTION: f32 = 24.0;
 const CHIPS: f32 = 52.0;
 const ABOVE_PAGE: f32 = 22.0;
-const PLAIN_HEADER: f32 = 40.0;
+pub const PLAIN_HEADER: f32 = 40.0;
 const LARGE_HEADER_FITS: f32 = 560.0;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -41,6 +41,7 @@ pub enum Line {
     Cells { section: usize, items: Range<usize> },
     TableHead(usize),
     Row { section: usize, place: usize },
+    NoSongs,
     More,
     Space,
 }
@@ -138,6 +139,8 @@ impl Plan {
         }
         if room.has_more {
             plan.add(Line::More, ROW * 2.0);
+        } else if content.sections.is_empty() {
+            plan.add(Line::NoSongs, ROW);
         }
         plan
     }

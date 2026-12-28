@@ -3,7 +3,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use serenade_core::helper::{Consent, FromHelper, PROTOCOL, ToHelper, VideoNews};
+use serenade_core::{
+    Cookie,
+    helper::{Consent, FromHelper, PROTOCOL, ToHelper, VideoNews},
+};
 use tao::{
     event::WindowEvent,
     event_loop::{ControlFlow, EventLoopProxy, EventLoopWindowTarget},
@@ -13,14 +16,16 @@ use tao::{
 use crate::{
     News,
     environment::OpenError,
-    guest::Guest,
     player::{BackupPlayer, Wish},
+    room::{Guest, Member},
     say,
     sign_in::{Progress, SignInWindow},
     video::VideoWindow,
 };
 
 const CHECK_SIGN_IN_EVERY: Duration = Duration::from_millis(500);
+const READ_COOKIES_EVERY: Duration = Duration::from_secs(30);
+const LAST_COOKIES_TAKE: Duration = Duration::from_secs(2);
 
 pub struct Windows {
     data: PathBuf,
@@ -29,6 +34,14 @@ pub struct Windows {
     sign_in: Option<SignInWindow>,
     player: Option<BackupPlayer>,
     video: Option<VideoWindow>,
+    account: Option<Account>,
+}
+
+struct Account {
+    member: Member,
+    told: Vec<Cookie>,
+    next_reading: Instant,
+    ends_at: Option<Instant>,
 }
 
 impl Windows {
@@ -40,6 +53,7 @@ impl Windows {
             sign_in: None,
             player: None,
             video: None,
+            account: None,
         }
     }
 
@@ -56,6 +70,17 @@ impl Windows {
                 if let Some(cookies) = window.and_then(|window| window.finish(cookies)) {
                     say(&FromHelper::SignedIn { cookies });
                     self.sign_in = None;
+                }
+            }
+            News::AccountCookies(cookies) => {
+                if let Some(account) = &mut self.account {
+                    if !cookies.is_empty() && account.told != cookies {
+                        say(&FromHelper::Cookies(cookies.clone()));
+                        account.told = cookies;
+                    }
+                    if account.ends_at.is_some() {
+                        return Ok(ControlFlow::Exit);
+                    }
                 }
             }
             News::PlayerPageLeft => self.with_player(BackupPlayer::page_left),
@@ -119,17 +144,48 @@ impl Windows {
         }
     }
 
-    pub fn look(&mut self) {
+    pub fn look(&mut self) -> ControlFlow {
         let news = &self.news;
         let progress = self.sign_in.as_mut().and_then(|window| window.check(news));
         if let Some(Progress::Refused) = progress {
             say(&FromHelper::SignInRefused);
         }
+        let now = Instant::now();
+        if let Some(account) = &mut self.account {
+            if account.ends_at.is_some_and(|at| now >= at) {
+                return ControlFlow::Exit;
+            }
+            if now >= account.next_reading {
+                account.next_reading = now + READ_COOKIES_EVERY;
+                self.read_cookies();
+            }
+        }
+        ControlFlow::Wait
+    }
+
+    fn read_cookies(&self) -> bool {
+        let player = self.player.as_ref();
+        player.is_some_and(|player| player.read_cookies(&self.news))
+    }
+
+    fn quit(&mut self) -> ControlFlow {
+        if self.account.is_none() || !self.read_cookies() {
+            return ControlFlow::Exit;
+        }
+        self.with_player(BackupPlayer::stop);
+        if let Some(account) = &mut self.account {
+            account.ends_at = Some(Instant::now() + LAST_COOKIES_TAKE);
+        }
+        ControlFlow::Wait
     }
 
     pub fn next_look(&self) -> ControlFlow {
-        match self.sign_in {
-            Some(_) => ControlFlow::WaitUntil(Instant::now() + CHECK_SIGN_IN_EVERY),
+        let sign_in = self.sign_in.as_ref();
+        let check = sign_in.map(|_| Instant::now() + CHECK_SIGN_IN_EVERY);
+        let account = self.account.as_ref();
+        let reading = account.map(|account| account.ends_at.unwrap_or(account.next_reading));
+        match check.into_iter().chain(reading).min() {
+            Some(at) => ControlFlow::WaitUntil(at),
             None => ControlFlow::Wait,
         }
     }
@@ -145,6 +201,20 @@ impl Windows {
                 return Err(format!(
                     "the app speaks version {other} of the helper messages, not {PROTOCOL}"
                 ));
+            }
+            ToHelper::BePrivate => self.guest.be_private(),
+            ToHelper::UseAccount {
+                cookies,
+                auth_user,
+                page_id,
+            } => {
+                let member = Member::open(&self.data, cookies.clone(), auth_user, page_id);
+                self.account = usable(member)?.map(|member| Account {
+                    member,
+                    told: cookies,
+                    next_reading: Instant::now() + READ_COOKIES_EVERY,
+                    ends_at: None,
+                });
             }
             ToHelper::SignIn { title } => {
                 if self.sign_in.is_none() {
@@ -171,7 +241,12 @@ impl Windows {
                 if let Some(player) = &mut self.player {
                     player.load(wish);
                 } else {
-                    let opened = BackupPlayer::open(target, &self.news, &mut self.guest, wish);
+                    let room = match &self.account {
+                        Some(account) => Ok(account.member.room()),
+                        None => self.guest.room(target),
+                    };
+                    let news = &self.news;
+                    let opened = room.and_then(|room| BackupPlayer::open(target, news, room, wish));
                     self.player = usable(opened)?;
                 }
             }
@@ -189,9 +264,10 @@ impl Windows {
                 if let Some(window) = &mut self.video {
                     window.show(load, video, start_ms, &title);
                 } else {
-                    let (news, guest) = (&self.news, &mut self.guest);
-                    let opened =
-                        VideoWindow::open(target, news, guest, load, video, start_ms, &title);
+                    let news = &self.news;
+                    let opened = self.guest.room(target).and_then(|room| {
+                        VideoWindow::open(target, news, room, load, video, start_ms, &title)
+                    });
                     self.video = usable(opened)?;
                 }
             }
@@ -200,7 +276,7 @@ impl Windows {
                     window.pause();
                 }
             }
-            ToHelper::Quit => return Ok(ControlFlow::Exit),
+            ToHelper::Quit => return Ok(self.quit()),
         }
         Ok(ControlFlow::Wait)
     }

@@ -105,8 +105,9 @@ impl SongStore {
         let (seal, store) = (self.0.seal.clone(), self.0.store.clone());
         let file = SongFile::create(id, self.path(id), seal, store, about)?;
         self.remember(&file, Vec::new());
-        self.files().insert(id, file);
+        self.files().insert(id, file.clone());
         self.make_room();
+        drop(file);
         Ok(Some(id))
     }
 

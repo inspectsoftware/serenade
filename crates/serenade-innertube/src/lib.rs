@@ -10,7 +10,8 @@ mod resolve;
 pub mod solver;
 mod streams;
 
-pub use account::{CookieJar, Session};
+pub use account::{CookieJar, Loan, Login, LoginState, Pasted, Session};
 pub use error::TubeError;
-pub use request::{Place, Tube};
+pub use request::{Added, NewPlaylist, Place, PlaylistEdit, Tube};
 pub use resolve::Resolver;
+pub use solver::{SolverKeeper, SolverState};

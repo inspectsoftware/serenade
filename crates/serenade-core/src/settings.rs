@@ -26,6 +26,7 @@ pub enum ListKind {
     Podcast,
     Charts,
     Search,
+    Library,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +36,9 @@ pub struct Settings {
     pub output_device: Option<String>,
     pub pause_on_unplug: bool,
     pub similar_songs_at_end: bool,
+    pub skip_disliked: bool,
+    pub record_plays: bool,
+    pub is_private: bool,
     pub song_cache_mb: u32,
     pub fetch_fixes: bool,
     pub lrclib_lyrics: bool,
@@ -54,6 +58,9 @@ impl Default for Settings {
             output_device: None,
             pause_on_unplug: true,
             similar_songs_at_end: true,
+            skip_disliked: true,
+            record_plays: true,
+            is_private: false,
             song_cache_mb: 1024,
             fetch_fixes: true,
             lrclib_lyrics: false,
@@ -74,6 +81,10 @@ impl Settings {
         settings.fetch_fixes &= self.is_set_up;
         settings.lrclib_lyrics &= self.is_set_up;
         settings
+    }
+
+    pub fn may_record_plays(&self) -> bool {
+        self.record_plays && !self.is_private
     }
 }
 
@@ -211,7 +222,7 @@ mod tests {
 
     proptest! {
         #[test]
-        fn a_wrong_value_never_changes_another_one(name in 0..14_usize, value in any_value()) {
+        fn a_wrong_value_never_changes_another_one(name in 0..17_usize, value in any_value()) {
             let Value::Object(defaults) = serde_json::to_value(Settings::default()).unwrap() else {
                 unreachable!()
             };

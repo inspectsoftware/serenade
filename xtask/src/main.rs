@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod accounts;
 mod check;
 mod fixtures;
 mod helper;
@@ -14,7 +15,7 @@ use clap::{Parser, Subcommand};
 
 use crate::{
     play::Songs,
-    probe::Question,
+    probe::Questions,
     signing::{NewKeys, Signing},
 };
 
@@ -32,11 +33,8 @@ enum Task {
     /// Records YouTube's answers for the tests, without anything personal
     Fixtures,
     /// Asks the real YouTube; needs a person at the keyboard to sign in
-    Probe {
-        #[arg(required = true)]
-        questions: Vec<Question>,
-    },
-    /// Plays songs or a playlist signed out, or goes on with the last queue
+    Probe(Questions),
+    /// Plays songs or a playlist, or goes on with the last queue
     Play(Songs),
     /// Measures the app's speed, memory and processor use, muted
     Measure(measure::Wishes),
@@ -52,7 +50,7 @@ fn main() -> ExitCode {
     let outcome = match Arguments::parse().task {
         Task::Check => check::run(),
         Task::Fixtures => fixtures::record(),
-        Task::Probe { questions } => probe::run(&questions),
+        Task::Probe(questions) => probe::run(&questions),
         Task::Play(songs) => play::run(&songs),
         Task::Measure(wishes) => measure::run(&wishes),
         Task::Keys(wanted) => signing::make_keys(&wanted),

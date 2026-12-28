@@ -9,6 +9,7 @@ use std::{
 
 use serenade_core::{
     VideoId,
+    account::Marks,
     catalogue::{Song, SongKind},
     queue::{AddedBy, Entry, EntryId, SavedQueue},
 };
@@ -32,6 +33,7 @@ fn queue(round: u64) -> SavedQueue {
             playable: true,
             note: None,
             counterpart: None,
+            marks: Marks::default(),
         }),
         origin: None,
         added_by: AddedBy::Listener,

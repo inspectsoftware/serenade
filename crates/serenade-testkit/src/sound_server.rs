@@ -153,13 +153,17 @@ impl Shared {
 
 impl Respond for Shared {
     fn respond(&self, request: &Request) -> ResponseTemplate {
-        let name = request.url.path_segments().and_then(Iterator::last);
-        let name = name.unwrap_or_default().to_owned();
         let range = request
             .url
             .query_pairs()
             .find_map(|(key, value)| (key == "range").then(|| value.into_owned()));
         let mut shelf = self.lock();
+        let mut path = request.url.path_segments().into_iter().flatten();
+        let host = path.next().unwrap_or_default();
+        let last = path.next_back().unwrap_or(host);
+        let full = format!("{host}/{last}");
+        let is_special = shelf.files.contains_key(&full);
+        let name = if is_special { full } else { last.to_owned() };
         shelf
             .asked
             .push(format!("{name} {}", range.as_deref().unwrap_or("all")));

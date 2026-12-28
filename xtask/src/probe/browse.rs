@@ -13,7 +13,7 @@ use serenade_innertube::{
 use serenade_net::Net;
 use serenade_store::CoverStore;
 
-use super::{NORMAL_ITAGS, TEST_SONG, load_all};
+use super::{NORMAL_ITAGS, TEST_SONG, load_all, report, verdict};
 use crate::Failure;
 
 const PAGES: [(&str, &str); 11] = [
@@ -52,18 +52,7 @@ pub async fn ask(net: Net) -> Result<(), Failure> {
     failed += usize::from(!report("pasted name", pasted_name(&tube).await));
     failed += usize::from(!report("cover", cover(&tube).await));
     failed += usize::from(!report("stream", stream(&tube).await));
-    match failed {
-        0 => Ok(()),
-        _ => Err(format!("{failed} of the checks failed").into()),
-    }
-}
-
-fn report(name: &str, outcome: Result<String, Failure>) -> bool {
-    match &outcome {
-        Ok(text) => println!("{name:13} {text}"),
-        Err(error) => println!("{name:13} FAILED: {error}"),
-    }
-    outcome.is_ok()
+    verdict(failed)
 }
 
 async fn open(tube: &Tube, id: &str) -> Result<String, Failure> {
@@ -94,12 +83,12 @@ async fn open(tube: &Tube, id: &str) -> Result<String, Failure> {
     ))
 }
 
-fn next_of(page: &Page) -> Option<serenade_core::catalogue::Continuation> {
+pub fn next_of(page: &Page) -> Option<serenade_core::catalogue::Continuation> {
     let of_shelf = page.shelves.iter().find_map(|shelf| shelf.next.clone());
     of_shelf.or_else(|| page.next.clone())
 }
 
-fn count(shelves: &[Shelf]) -> usize {
+pub fn count(shelves: &[Shelf]) -> usize {
     shelves.iter().map(|shelf| shelf.items.len()).sum()
 }
 

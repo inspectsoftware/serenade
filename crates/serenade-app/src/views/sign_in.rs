@@ -1,0 +1,241 @@
+use gpui_kit::{
+    AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, Render, Role,
+    SharedString, TestSupportExt, Window,
+    component::input::{Textarea, TextareaState},
+    div,
+    prelude::*,
+};
+use serenade_core::brand;
+
+use crate::{
+    catalogue::Trouble,
+    desk::Desk,
+    household,
+    notices::WEBVIEW_DOWNLOAD,
+    playing::describe,
+    registry::SignInEnd,
+    texts,
+    theme::Look,
+    ui::{Button, Icon, link_text, u},
+};
+
+const PASTE_FIELD: f32 = 110.0;
+
+pub struct SignInView {
+    focus: FocusHandle,
+    pasted: Option<Entity<TextareaState>>,
+    shows_other_way: bool,
+    is_checking: bool,
+}
+
+impl SignInView {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let household = Desk::of(cx).household.clone();
+        cx.observe(&household, |view, household, cx| {
+            let household = household.read(cx);
+            view.is_checking &= household.is_signing_in();
+            view.shows_other_way |= household.last_sign_in() == Some(&Ok(SignInEnd::Refused));
+            cx.notify();
+        })
+        .detach();
+        Self {
+            focus: cx.focus_handle(),
+            pasted: None,
+            shows_other_way: false,
+            is_checking: false,
+        }
+    }
+
+    fn pasted(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<TextareaState> {
+        let field = self.pasted.get_or_insert_with(|| {
+            cx.new(|cx| TextareaState::new(window, cx).placeholder(texts::paste_here()))
+        });
+        field.clone()
+    }
+
+    fn use_pasted(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(field) = self.pasted.clone() else {
+            return;
+        };
+        let headers = field.read(cx).value();
+        if headers.trim().is_empty() {
+            field.update(cx, |field, cx| field.focus(window, cx));
+            return;
+        }
+        field.update(cx, |field, cx| field.set_value("", window, cx));
+        self.is_checking = true;
+        household::with(cx, |household, cx| household.sign_in_with(&headers, cx));
+    }
+
+    fn state(&self, cx: &App) -> AnyElement {
+        let household = household::of(cx);
+        if household.is_signing_in() {
+            let text = if self.is_checking {
+                texts::sign_in_checking()
+            } else {
+                texts::sign_in_waiting()
+            };
+            return div()
+                .flex()
+                .items_center()
+                .gap(u(14.0))
+                .child(
+                    Button::new("stop-sign-in", texts::cancel())
+                        .press(|_, _, cx| household::with(cx, |it, cx| it.stop_sign_in(cx))),
+                )
+                .child(said(Role::Status, text).test_support())
+                .into_any_element();
+        }
+        let start = Button::new("sign-in-google", texts::sign_in_google())
+            .icon(Icon::SignIn)
+            .main()
+            .press(|_, _, cx| household::with(cx, |household, cx| household.sign_in(cx)));
+        let needs_webview = household.last_sign_in() == Some(&Ok(SignInEnd::NoWebview));
+        div()
+            .flex()
+            .flex_col()
+            .gap(u(14.0))
+            .children(household.last_sign_in().and_then(outcome).map(|text| {
+                said(Role::Alert, text)
+                    .text_color(Look::of(cx).accent)
+                    .test_support()
+            }))
+            .child(
+                div()
+                    .flex()
+                    .gap(u(8.0))
+                    .child(start)
+                    .when(needs_webview, |buttons| {
+                        buttons.child(
+                            Button::new("get-webview", texts::get_webview())
+                                .icon(Icon::Open)
+                                .press(|_, _, cx| cx.open_url(WEBVIEW_DOWNLOAD)),
+                        )
+                    }),
+            )
+            .into_any_element()
+    }
+
+    fn other_way(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let field = self.pasted(window, cx);
+        let look = Look::of(cx);
+        let (raised, muted, corners) = (look.raised, look.muted, look.corners(8.0));
+        let steps = [
+            texts::other_way_open(),
+            texts::other_way_find(),
+            texts::other_way_copy(),
+            texts::other_way_paste(),
+        ];
+        let steps = steps.into_iter().enumerate().map(|(number, step)| {
+            div()
+                .flex()
+                .gap(u(10.0))
+                .child(
+                    div()
+                        .w(u(18.0))
+                        .flex_none()
+                        .text_color(muted)
+                        .child(format!("{}.", number + 1)),
+                )
+                .child(div().flex_1().min_w_0().child(step))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(u(10.0))
+            .children(steps)
+            .child(
+                div()
+                    .mt(u(4.0))
+                    .p(u(4.0))
+                    .rounded(u(corners))
+                    .bg(raised.opacity(0.7))
+                    .child(
+                        Textarea::new(&field)
+                            .h(u(PASTE_FIELD))
+                            .appearance(false)
+                            .aria_label(texts::paste_here()),
+                    ),
+            )
+            .child(
+                div().flex().child(
+                    Button::new("use-pasted", texts::use_this_sign_in())
+                        .press(cx.listener(|view, _, window, cx| view.use_pasted(window, cx))),
+                ),
+            )
+            .into_any_element()
+    }
+}
+
+impl Focusable for SignInView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for SignInView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let other_way = self.shows_other_way.then(|| self.other_way(window, cx));
+        let muted = Look::of(cx).muted;
+        let small = |text: SharedString| div().text_size(u(13.0)).text_color(muted).child(text);
+        let toggle = cx.listener(|view, _, _, cx| {
+            view.shows_other_way = !view.shows_other_way;
+            cx.notify();
+        });
+        div()
+            .id("sign-in-page")
+            .role(Role::Main)
+            .aria_label(texts::sign_in())
+            .test_support()
+            .track_focus(&self.focus)
+            .size_full()
+            .overflow_y_scroll()
+            .px(u(24.0))
+            .pt(u(22.0))
+            .pb(u(24.0))
+            .child(
+                div()
+                    .max_w(u(600.0))
+                    .flex()
+                    .flex_col()
+                    .gap(u(18.0))
+                    .child(
+                        div()
+                            .text_size(u(30.0))
+                            .line_height(u(36.0))
+                            .font_weight(FontWeight::BOLD)
+                            .child(texts::sign_in()),
+                    )
+                    .child(texts::sign_in_what())
+                    .child(self.state(cx))
+                    .child(small(texts::sign_in_safety(brand::NAME)))
+                    .child(small(texts::sign_in_risk()))
+                    .child(
+                        div()
+                            .flex()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(link_text("other-way", texts::other_way(), toggle, cx)),
+                    )
+                    .children(other_way),
+            )
+    }
+}
+
+fn said(role: Role, text: SharedString) -> gpui_kit::Stateful<gpui_kit::Div> {
+    div()
+        .id("sign-in-state")
+        .role(role)
+        .aria_label(text.clone())
+        .child(text)
+}
+
+fn outcome(end: &Result<SignInEnd, Trouble>) -> Option<SharedString> {
+    Some(match end {
+        Ok(SignInEnd::Done) => return None,
+        Ok(SignInEnd::Closed) => texts::sign_in_closed(),
+        Ok(SignInEnd::Refused) => texts::sign_in_refused(),
+        Ok(SignInEnd::NotAccepted) => texts::sign_in_not_accepted(),
+        Ok(SignInEnd::NoWebview) => texts::needs_webview(),
+        Err(trouble) => texts::sign_in_failed(describe(trouble).to_string()),
+    })
+}
