@@ -46,7 +46,7 @@ The other questions of `probe` need an account. Use a test account for them, nev
 |---|---|
 | `signin` | Opens Google's sign-in window and keeps the account in `target/probe`, encrypted for your Windows account |
 | `accounts` | Whether the kept sign-ins still work |
-| `library` | Whether every page of the library opens |
+| `library` | Whether every page of the library opens, and every playlist to its end |
 | `changes` | Whether likes, saved albums, followed artists and playlist edits arrive |
 | `history` | Whether a play reaches the account's history and leaves it again |
 | `premium`, `free-account` | Which streams the account gets |

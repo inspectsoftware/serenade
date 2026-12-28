@@ -9,18 +9,20 @@ use gpui_kit::{
     prelude::*,
 };
 use serenade_core::{
-    account::Tier,
+    account::{AccountId, Tier},
     brand,
-    provider::QualityChoice,
+    provider::{Quality, QualityChoice},
     settings::{Settings, ThemeChoice},
 };
 
 use serenade_innertube::SolverState;
+use serenade_player::Order;
+use serenade_store::Pin;
 
 use super::account::set_private;
 use crate::{
     desk::Desk,
-    household, menus,
+    downloads, household, menus,
     notices::Notice,
     router::{self, Route},
     texts,
@@ -54,6 +56,8 @@ impl SettingsView {
         cx.observe(&playing, |_, _, cx| cx.notify()).detach();
         let household = Desk::of(cx).household.clone();
         cx.observe(&household, |_, _, cx| cx.notify()).detach();
+        let downloads = Desk::of(cx).downloads.clone();
+        cx.observe(&downloads, |_, _, cx| cx.notify()).detach();
         let tint = cx.new(|cx| {
             Track::new(
                 "tint",
@@ -115,13 +119,26 @@ impl SettingsView {
             let about = account.channel.handle.clone().map(SharedString::from);
             let hint: Vec<_> = about.into_iter().chain([tier]).chain(state).collect();
             let remove_it = {
-                let name = name.clone();
+                let (name, key) = (name.clone(), account.channel.key.clone());
                 move |event: &ClickEvent, window: &mut Window, cx: &mut App| {
-                    let label = texts::remove_account_now(name.clone());
+                    let own = downloads::of(cx).of_account(&key);
+                    let labels = if own.is_empty() {
+                        vec![(texts::remove_account_now(name.clone()), own)]
+                    } else {
+                        vec![
+                            (
+                                texts::remove_account_keep_downloads(name.clone()),
+                                Vec::new(),
+                            ),
+                            (texts::remove_account_and_downloads(name.clone()), own),
+                        ]
+                    };
                     menus::show(event.position(), window, cx, move |menu, _, _| {
-                        menu.item(menus::entry(Icon::Clear, label, move |_, cx| {
-                            household::with(cx, |household, cx| household.remove(id, cx));
-                        }))
+                        labels.into_iter().fold(menu, |menu, (label, downloads)| {
+                            menu.item(menus::entry(Icon::Clear, label, move |_, cx| {
+                                remove_account(id, downloads.clone(), cx);
+                            }))
+                        })
                     });
                 }
             };
@@ -261,20 +278,37 @@ impl SettingsView {
     fn storage(settings: &Settings, cx: &mut Context<Self>) -> Vec<Row> {
         let mut sizes: Vec<_> = CACHE_SIZES_MB
             .into_iter()
-            .map(|size| (size, size_label(size)))
+            .map(|size| (size, limit_label(size)))
             .collect();
         let chosen = settings.song_cache_mb;
         if !CACHE_SIZES_MB.contains(&chosen) {
-            sizes.push((chosen, size_label(chosen)));
+            sizes.push((chosen, limit_label(chosen)));
             sizes.sort_by_key(|(size, _)| *size);
         }
         let size = menu_button("cache-size", chosen, &sizes, |settings, size| {
             settings.song_cache_mb = size;
         });
         let used = Desk::of(cx).songs.as_ref().map(|songs| {
-            let used = songs.cached_bytes() / (1024 * 1024);
-            texts::cache_used(u32::try_from(used).unwrap_or(u32::MAX))
+            let used = downloads::size_label(songs.cached_bytes()).to_string();
+            texts::cache_used(used)
         });
+        let qualities = [
+            (Quality::High, texts::quality_high()),
+            (Quality::Normal, texts::quality_normal()),
+            (Quality::Low, texts::quality_low()),
+        ];
+        let download_quality = menu_button(
+            "download-quality",
+            settings.save_quality,
+            &qualities,
+            |settings, quality| settings.save_quality = quality,
+        );
+        let on_metered = switch(
+            "download-on-metered",
+            texts::download_on_metered(),
+            settings.save_on_metered,
+            |settings, is_on| settings.save_on_metered = is_on,
+        );
         let forget = Button::new("forget-searches", texts::clear()).press(|_, _, cx| {
             if let Some(store) = &Desk::of(cx).store {
                 store.forget_all_searches();
@@ -282,6 +316,17 @@ impl SettingsView {
             }
         });
         vec![
+            downloads_row(cx),
+            row(
+                texts::download_quality(),
+                texts::download_quality_hint(),
+                download_quality,
+            ),
+            row(
+                texts::download_on_metered(),
+                texts::download_on_metered_hint(),
+                on_metered,
+            ),
             row(
                 texts::cache_size(),
                 used.unwrap_or_else(texts::cache_size_hint),
@@ -507,6 +552,34 @@ fn row(label: SharedString, hint: SharedString, control: impl IntoElement) -> Ro
     }
 }
 
+fn downloads_row(cx: &App) -> Row {
+    let downloads = downloads::of(cx);
+    if downloads.is_empty() {
+        let show = Button::new("downloads-page", texts::show_downloads());
+        let show = show.press(|_, _, cx| router::open(Route::Downloads, cx));
+        return row(texts::downloads(), texts::nothing_downloaded(), show);
+    }
+    let remove = Button::new("remove-downloads", texts::remove_all());
+    let remove = remove.press(|event: &ClickEvent, window, cx| {
+        menus::show(event.position(), window, cx, |menu, _, _| {
+            let label = texts::remove_all_downloads();
+            menu.item(menus::entry(Icon::Clear, label, |_, cx| {
+                let lists = downloads::of(cx).view().lists.clone();
+                let pins = lists.iter().map(|list| list.pin.clone()).collect();
+                downloads::order(Order::Remove(pins), cx);
+            }))
+        });
+    });
+    row(texts::downloads(), downloads.size(), remove)
+}
+
+fn remove_account(account: AccountId, downloads: Vec<Pin>, cx: &mut App) {
+    if !downloads.is_empty() {
+        downloads::order(Order::Remove(downloads), cx);
+    }
+    household::with(cx, |household, cx| household.remove(account, cx));
+}
+
 fn quality_hint(cx: &App) -> SharedString {
     let household = household::of(cx);
     let account = household.signed_in();
@@ -563,7 +636,7 @@ fn switch(
         .on_click(move |is_on, _, cx| change(cx, |settings| set(settings, *is_on)))
 }
 
-fn size_label(mb: u32) -> SharedString {
+fn limit_label(mb: u32) -> SharedString {
     match mb {
         0 => texts::cache_off(),
         mb if mb % MB_IN_GB == 0 => texts::gigabytes(mb / MB_IN_GB),

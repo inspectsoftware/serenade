@@ -1,4 +1,5 @@
 mod content;
+mod downloads;
 mod header;
 mod items;
 mod library;
@@ -71,6 +72,7 @@ pub struct PageView {
     cursor_focus: FocusHandle,
     focus: FocusHandle,
     playing: Option<(VideoId, bool)>,
+    is_offline: bool,
 }
 
 enum State {
@@ -97,6 +99,9 @@ impl PageView {
         cx.observe(&preferences, |_, _, cx| cx.notify()).detach();
         let household = Desk::of(cx).household.clone();
         cx.observe(&household, |_, _, cx| cx.notify()).detach();
+        let downloads = Desk::of(cx).downloads.clone();
+        cx.observe(&downloads, |page, _, cx| page.follow_downloads(cx))
+            .detach();
         let playing = playing.read(cx);
         let playing = playing
             .song()
@@ -122,6 +127,7 @@ impl PageView {
             cursor_focus: cx.focus_handle().tab_index(0).tab_stop(true),
             focus: cx.focus_handle().tab_index(0).tab_stop(true),
             playing,
+            is_offline: false,
         };
         page.load(cx);
         page
@@ -211,7 +217,10 @@ impl PageView {
             && self.route != Route::Library(Part::History)
             && self.kind.is_some_and(|kind| kind != ListKind::Search);
         let (songs, first, rest) = if plays_all {
-            let places: Vec<_> = section.songs().collect();
+            let songs = section.songs();
+            let places: Vec<_> = songs
+                .filter(|(place, song)| *place == at.item || self.plays_along(song, cx))
+                .collect();
             let first = places.iter().position(|(place, _)| *place == at.item);
             let songs = places.into_iter().map(|(_, song)| song.clone()).collect();
             let rest = section.next.clone().map_or(Rest::Nothing, Rest::OfPage);
@@ -411,6 +420,7 @@ impl PageView {
         let room = Room {
             width,
             is_compact: self.is_compact(cx),
+            has_download_state: self.has_download_state(cx),
             has_chips: !content.chips.is_empty()
                 || matches!(self.route, Route::Search { .. })
                 || self.has_library_chips(cx),
@@ -466,6 +476,7 @@ impl PageView {
             Line::Header => self.header(window, cx),
             Line::About => self.about(cx),
             Line::Chips => self.chips(cx),
+            Line::Downloading => self.download_state(cx),
             Line::Corrected => self.corrected(cx),
             Line::Title(section) => self.section_title(*section, cx),
             Line::Best(section) => self.best(*section, window, cx),
@@ -554,11 +565,13 @@ impl Render for PageView {
             .on_key_down(cx.listener(Self::key))
             .on_action(cx.listener(|page, _: &MoveUp, window, cx| page.shift_row(-1, window, cx)))
             .on_action(cx.listener(|page, _: &MoveDown, window, cx| page.shift_row(1, window, cx)))
-            .on_action(cx.listener(|page, _: &RemoveSong, _, cx| {
-                if let Some(at) = page.cursor {
-                    page.remove_row(at, cx);
-                }
-            }))
+            .on_action(
+                cx.listener(|page, _: &RemoveSong, _, cx| match page.cursor {
+                    Some(at) if page.route == Route::Downloads => page.remove_download(at, cx),
+                    Some(at) => page.remove_row(at, cx),
+                    None => {}
+                }),
+            )
             .text_color(Look::of(cx).text)
             .child(body)
     }

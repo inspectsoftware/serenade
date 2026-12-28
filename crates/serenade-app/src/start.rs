@@ -4,12 +4,13 @@ use gpui_kit::{
     App, AppContext, Bounds, Context, Entity, Pixels, Task, WindowOptions, component::TitleBar, px,
     size,
 };
-use serenade_audio::{Engine, WindowsDevices};
+use serenade_audio::{Downloads, Engine, WindowsDevices};
 use serenade_core::{brand, log, settings::Settings};
 use serenade_innertube::{Place, Resolver, SolverKeeper, Tube};
 use serenade_net::Net;
 use serenade_player::{
-    Message, Parts, Player, StartHelper, helper_beside_this_app, windows_network,
+    Message, OnlineShelves, Parts, Player, Saver, SaverParts, StartHelper, helper_beside_this_app,
+    windows_network,
 };
 use serenade_services::{AccountNews, Accounts, Feed, Keys, LyricsFinder};
 use serenade_store::{CoverStore, Folders, Secrets, SettingsFile, SongStore, Store};
@@ -22,6 +23,7 @@ use crate::{
     arrangement::Arrangement,
     catalogue::Online,
     desk::{Backstage, Desk, Shown},
+    downloads::SaverLine,
     frame::SMALLEST_WINDOW,
     keys,
     notices::Notice,
@@ -52,12 +54,14 @@ struct Sources {
     store: Store,
     secrets: Secrets,
     solver: Arc<SolverKeeper>,
+    covers: Arc<CoverStore>,
     accounts: Accounts,
     start_helper: StartHelper,
 }
 
 struct Music {
     player: Player,
+    saver: Saver,
     messages: UnboundedReceiver<Message>,
     songs: SongStore,
 }
@@ -112,6 +116,7 @@ fn prepare(folders: &Folders, settings: &Settings) -> Result<Ready, Failure> {
     let solver = Arc::new(SolverKeeper::new(net.clone(), folders.solver()));
     let opening = Accounts::open(tube.clone(), store.clone(), secrets.clone(), solver.clone());
     let (accounts, news) = runtime.block_on(opening)?;
+    let covers = CoverStore::new(folders.covers(), folders.saved_covers());
     Ok(Ready {
         runtime,
         sources: Sources {
@@ -120,6 +125,7 @@ fn prepare(folders: &Folders, settings: &Settings) -> Result<Ready, Failure> {
             store,
             secrets,
             solver,
+            covers: Arc::new(covers),
             accounts,
             start_helper: helper_beside_this_app(folders.data().to_owned()),
         },
@@ -136,7 +142,6 @@ fn open(
     cx: &mut App,
 ) -> Result<(), Failure> {
     let chosen = settings.settings();
-    let covers = CoverStore::new(folders.covers());
     let Ready {
         runtime,
         sources,
@@ -145,7 +150,7 @@ fn open(
     } = ready;
     let work = runtime.handle();
     let (tube, store) = (sources.tube.clone(), sources.store.clone());
-    let accounts = sources.accounts.clone();
+    let (accounts, covers) = (sources.accounts.clone(), sources.covers.clone());
     let catalogue = Arc::new(Online::new(work.clone(), tube.clone(), accounts, covers));
     #[cfg(feature = "workbench")]
     let catalogue = Arc::new(crate::workbench::Stage(catalogue));
@@ -276,6 +281,7 @@ fn start_music(
     let music: Entity<Running> = cx.new(|_| Running {
         runtime: Some(runtime),
         player: None,
+        saver: None,
         accounts,
     });
     cx.on_app_quit({
@@ -288,14 +294,21 @@ fn start_music(
         cx.update(|cx| match started {
             Ok(Music {
                 player,
+                saver,
                 messages,
                 songs,
             }) => {
                 let remote = Remote::to(&player, messages);
-                music.update(cx, |music, _| music.player = Some(player));
+                let line = SaverLine::to(&saver);
+                music.update(cx, |music, _| {
+                    music.player = Some(player);
+                    music.saver = Some(saver);
+                });
                 Desk::use_songs(songs, cx);
-                let playing = Desk::of(cx).playing.clone();
+                let desk = Desk::of(cx);
+                let (playing, downloads) = (desk.playing.clone(), desk.downloads.clone());
                 playing.update(cx, |playing, cx| playing.connect(remote, cx));
+                downloads.update(cx, |downloads, cx| downloads.connect(line, cx));
             }
             Err(error) => {
                 tracing::error!(%error, "the player cannot start");
@@ -309,6 +322,7 @@ fn start_music(
 struct Running {
     runtime: Option<Runtime>,
     player: Option<Player>,
+    saver: Option<Saver>,
     accounts: Accounts,
 }
 
@@ -317,11 +331,15 @@ impl Running {
         let preferences = Desk::of(cx).preferences.clone();
         preferences.update(cx, |preferences, _| preferences.save_now());
         let (runtime, player) = (self.runtime.take(), self.player.take());
+        let saver = self.saver.take();
         let accounts = self.accounts.clone();
         cx.background_spawn(async move {
             let Some(runtime) = runtime else {
                 return;
             };
+            if let Some(saver) = saver {
+                runtime.block_on(saver.close());
+            }
             if let Some(player) = player {
                 runtime.block_on(player.close());
             }
@@ -343,19 +361,35 @@ async fn make_music(
         store,
         secrets,
         solver,
+        covers,
         accounts,
         start_helper,
     } = sources;
     let key = secrets.key("audio")?;
     let songs = SongStore::open(folders.audio(), &key, store.clone(), settings.song_cache_mb)?;
-    let provider = Resolver::new(tube, store.clone(), songs.clone(), solver);
+    let provider = Resolver::new(tube.clone(), store.clone(), songs.clone(), solver);
     #[cfg(feature = "workbench")]
     let provider = crate::workbench::Understudy(provider);
+    let provider = Arc::new(provider);
+    let shelves = OnlineShelves {
+        tube,
+        accounts: accounts.clone(),
+        covers,
+    };
+    let to_save = SaverParts {
+        provider: provider.clone(),
+        shelves: Arc::new(shelves),
+        downloads: Downloads::new(net.clone()),
+        store: store.clone(),
+        songs: songs.clone(),
+        settings: settings.clone(),
+        network: Arc::new(windows_network),
+    };
     let feed = Feed::new(net.clone(), folders.rules(), Keys::built_in());
     let devices = |notice| WindowsDevices::new(notice).expect("Windows lists its sound devices");
     let (engine, events) = Engine::start(net, songs.clone(), work, devices)?;
     let parts = Parts {
-        provider: Arc::new(provider),
+        provider,
         engine,
         events,
         store,
@@ -368,8 +402,10 @@ async fn make_music(
         consent_title: texts::consent_title(brand::NAME).to_string(),
     };
     let (player, messages) = Player::start(parts).await?;
+    let saver = Saver::start(to_save, &player).await;
     Ok(Music {
         player,
+        saver,
         messages,
         songs,
     })

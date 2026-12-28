@@ -1,5 +1,5 @@
 use serde_json::Value;
-use serenade_core::{PageId, SecretUrl, VideoId};
+use serenade_core::{PageId, SecretUrl, VideoId, provider::Purpose};
 use serenade_net::Call;
 
 use crate::{Session, Tube, TubeError, parse::find_all, request::catalogue::HISTORY};
@@ -9,7 +9,9 @@ const NONCE_LETTERS: &[u8; 64] =
 
 /// Adds a play to the history of the account the song was started with.
 pub async fn record(tube: &Tube, session: &Session, song: &VideoId) -> Result<(), TubeError> {
-    let player = tube.account_player(session, song, None).await?;
+    let player = tube
+        .account_player(session, song, None, Purpose::Play)
+        .await?;
     let url = player
         .history_url
         .ok_or(TubeError::Changed("the history address is missing"))?;

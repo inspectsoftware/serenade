@@ -22,7 +22,7 @@ use serenade_core::{
     rules::Rules,
     stream::{Form, Guise, Playable, Stream, WayId, Why},
 };
-use serenade_net::{Caller, NetError};
+use serenade_net::Caller;
 use serenade_store::{SongFile, SongStore, Store};
 use tokio::time::timeout;
 
@@ -31,7 +31,6 @@ use crate::{Session, SolverKeeper, Tube, TubeError, parse::PlayerAnswer, solver:
 
 const PER_WAY: Duration = Duration::from_secs(4);
 const TOGETHER: Duration = Duration::from_secs(8);
-const LEAST_SLOWDOWN: Duration = Duration::from_mins(15);
 const PREFER_HLS_FOR: Duration = Duration::from_hours(24);
 const SAME_MINUTE: Duration = Duration::from_mins(1);
 const MANY_SONGS: usize = 200;
@@ -97,7 +96,7 @@ impl Resolver {
         let files = self.songs.find(song);
         let complete = files.iter().filter(|file| file.is_complete());
         let best = complete
-            .filter(|file| file.is_saved() || is_wanted(file))
+            .filter(|file| is_wanted(file))
             .max_by_key(|file| (file.is_saved(), file.length()))?;
         best.use_now();
         Some(best.stream())
@@ -112,9 +111,7 @@ impl Resolver {
         if search.is_upload && search.account.is_some() {
             ways.retain(|way| search.rules.needs_account(way));
         }
-        if search.want.purpose == Purpose::Save {
-            ways.retain(|way| !is_hls(way));
-        } else if memory.prefers_hls(now) {
+        if memory.prefers_hls(now) {
             ways.sort_by_key(|way| !is_hls(way));
         }
         let (mut skipped, mut open) = (Vec::new(), Vec::new());
@@ -140,7 +137,7 @@ impl Resolver {
             Form::File | Form::Hls => true,
             Form::High => want.quality == Quality::High && self.solver.ready().is_some(),
             Form::Normal => self.solver.ready().is_some(),
-            Form::Ask => want.purpose == Purpose::Play,
+            Form::Ask => true,
         }
     }
 
@@ -188,7 +185,7 @@ impl Resolver {
         };
         let open = solver.solve(locked).await.map_err(|error| {
             self.solver.note_trouble();
-            reason(error)
+            ResolveError::from(error)
         })?;
         Ok(answer.file(way, format, &open))
     }
@@ -196,10 +193,13 @@ impl Resolver {
     async fn ask_as_account(&self, search: &Search<'_>) -> Result<PlayerAnswer, Miss> {
         let session = search.account.as_ref().ok_or(Miss::PassedOver)?;
         let timestamp = self.solver.ready().map(|it| it.signature_timestamp);
-        let answer = self.tube.account_player(session, search.song, timestamp);
+        let purpose = search.want.purpose;
+        let answer = self
+            .tube
+            .account_player(session, search.song, timestamp, purpose);
         let answer = match answer.await {
             Err(TubeError::Expired) => return Err(Miss::PassedOver),
-            answer => answer.map_err(reason)?,
+            answer => answer.map_err(ResolveError::from)?,
         };
         match answer.refusal() {
             Some(refusal) => Err(refusal.into()),
@@ -209,21 +209,20 @@ impl Resolver {
 
     async fn ask(&self, search: &Search<'_>, name: &str) -> Result<PlayerAnswer, ResolveError> {
         if self.wants_new_listener.load(Ordering::Acquire) {
-            self.tube.change_listener().await.map_err(reason)?;
+            self.tube.change_listener().await?;
             self.wants_new_listener.store(false, Ordering::Release);
         }
         let client = search.rules.client(name);
         let client = client.ok_or_else(|| ResolveError::Changed(format!("{name} is unknown")))?;
         let purpose = search.want.purpose;
-        let answer = self.tube.guest_player(client, search.song, purpose).await;
-        let answer = answer.map_err(reason)?;
+        let answer = self.tube.guest_player(client, search.song, purpose).await?;
         match answer.refusal() {
             Some(refusal) => Err(refusal),
             None => Ok(answer),
         }
     }
 
-    fn remember(&self, search: &mut Search, way: WayId, error: ResolveError) {
+    fn remember(&self, search: &mut Search, way: &WayId, error: ResolveError) -> ResolveError {
         let now = Instant::now();
         let counts = match &error {
             ResolveError::Refused | ResolveError::Changed(_) => true,
@@ -231,17 +230,17 @@ impl Resolver {
                 .checked_sub(SAME_MINUTE)
                 .is_some_and(|since| self.tube.net().has_answers_since(since)),
             ResolveError::RateLimited { retry_after } => {
-                self.memory().slow_down(&way, *retry_after, now);
+                self.memory().slow_down(way, *retry_after, now);
                 false
             }
             _ => false,
         };
         if counts {
             let mut memory = self.memory();
-            search.ask_feed |= memory.failed(&way, search.song, error.clone(), now);
+            search.ask_feed |= memory.failed(way, search.song, error.clone(), now);
         }
         tracing::warn!(%way, %error, "a way to a stream failed");
-        search.tried.push((way, error));
+        error
     }
 
     async fn search(
@@ -268,9 +267,10 @@ impl Resolver {
                 Ok(playable) => return Ok(playable),
                 Err(Miss::PassedOver) => {}
                 Err(Miss::Failed(error)) => {
+                    let error = self.remember(search, &way, error);
                     let ends = ends_the_search(&error);
                     guests_are_done |= !is_for_accounts && is_about_the_song(&error);
-                    self.remember(search, way, error);
+                    search.tried.push((way, error));
                     if ends {
                         break;
                     }
@@ -290,6 +290,58 @@ impl Resolver {
             Err(error)
         }
     }
+
+    async fn search_to_save(&self, search: &mut Search<'_>) -> Result<Playable, ResolveError> {
+        let started = Instant::now();
+        let wants_premium = self.wants_premium(search.want);
+        if wants_premium && search.account.is_none() {
+            return Err(ResolveError::NotYet);
+        }
+        let tier = search.account.as_ref().map(Session::tier);
+        let mut ways = search.rules.order_for(tier);
+        ways.retain(|way| is_for_saving(way, search.want.quality));
+        if search.is_upload && search.account.is_some() {
+            ways.retain(|way| search.rules.needs_account(way));
+        }
+        if ways.is_empty() {
+            return Err(ResolveError::Unavailable(Reason::NotOffered));
+        }
+        for way in ways {
+            let is_best = wants_premium && is_high(&way);
+            let skipped = self.memory().why_skipped(&way, started);
+            let error = if !self.is_open(&way, search.want) {
+                ResolveError::NotYet
+            } else if let Some(error) = skipped {
+                error
+            } else {
+                match timeout(self.per_way, self.try_way(search, &way)).await {
+                    Ok(Ok(playable)) => return Ok(playable),
+                    Ok(Err(Miss::PassedOver)) => ResolveError::NotYet,
+                    Ok(Err(Miss::Failed(error))) => self.remember(search, &way, error),
+                    Err(_) => self.remember(search, &way, ResolveError::TimedOut),
+                }
+            };
+            let ends = ends_the_search(&error) || (is_best && !is_final(&error));
+            search.tried.push((way, error));
+            if ends {
+                break;
+            }
+        }
+        let mut errors = search.tried.iter().map(|(_, error)| error);
+        let obstacle = errors.rfind(|error| !is_final(error)).cloned();
+        let is_offline =
+            obstacle == Some(ResolveError::TimedOut) && !self.tube.net().has_answers_since(started);
+        Err(match obstacle {
+            _ if is_offline => ResolveError::Offline,
+            Some(obstacle) => obstacle,
+            None => most_telling(&search.tried),
+        })
+    }
+
+    fn wants_premium(&self, want: &Want) -> bool {
+        let session = self.tube.session();
+        want.quality == Quality::High && session.is_some_and(|it| it.tier() == Tier::Premium)
+    }
 }
 
 impl StreamProvider for Resolver {
@@ -306,15 +358,17 @@ impl StreamProvider for Resolver {
             tried: Tried::new(),
             ask_feed: false,
         };
-        let has_premium =
-            search.has_premium() && want.quality == Quality::High && self.solver.ready().is_some();
+        let is_to_save = want.purpose == Purpose::Save;
+        let can_unlock = search.account.is_some() && self.solver.ready().is_some();
+        let needs_premium = self.wants_premium(want) && (is_to_save || can_unlock);
         let is_enough = |file: &SongFile| {
             let itag = file.about().itag;
-            if has_premium {
-                search.rules.is_premium_only(itag)
-            } else {
-                search.rules.is_enough(itag, want.quality)
-            }
+            (file.is_saved() && !is_to_save)
+                || if needs_premium {
+                    search.rules.is_premium_only(itag)
+                } else {
+                    search.rules.is_enough(itag, want.quality)
+                }
         };
         let mut found = if skip.contains(&WayId::Store) {
             None
@@ -323,13 +377,18 @@ impl StreamProvider for Resolver {
         };
         let mut error = ResolveError::Offline;
         if found.is_none() {
-            match self.search(&mut search, skip).await {
+            let outcome = if is_to_save {
+                self.search_to_save(&mut search).await
+            } else {
+                self.search(&mut search, skip).await
+            };
+            match outcome {
                 Ok(playable) => found = Some(playable),
                 Err(reason) => error = reason,
             }
         }
         let has_no_connection = matches!(error, ResolveError::Offline | ResolveError::Untrusted);
-        if found.is_none() && has_no_connection {
+        if found.is_none() && has_no_connection && !is_to_save {
             found = self.stored(&song.id, |_| true).map(Playable::Stream);
         }
         let Search {
@@ -355,7 +414,7 @@ impl StreamProvider for Resolver {
             SimilarTo::List(list) => self.tube.up_next(None, list.radio()).await,
             SimilarTo::More(next) => self.tube.more_up_next(next.clone()).await,
         };
-        answer.map_err(reason)
+        Ok(answer?)
     }
 
     fn report(&self, song: &VideoId, way: &WayId, why: Why) -> Advice {
@@ -416,7 +475,7 @@ impl StreamProvider for Resolver {
 
 impl Search<'_> {
     fn may_use_official(&self, skip: &[WayId]) -> bool {
-        self.want.purpose == Purpose::Play && !skip.contains(&WayId::Official)
+        !skip.contains(&WayId::Official)
     }
 
     fn has_premium(&self) -> bool {
@@ -451,23 +510,37 @@ impl From<ResolveError> for Miss {
     }
 }
 
+fn form(way: &WayId) -> Option<Form> {
+    match way {
+        WayId::Client { form, .. } => Some(*form),
+        WayId::Store | WayId::Official => None,
+    }
+}
+
 fn is_hls(way: &WayId) -> bool {
-    matches!(
-        way,
-        WayId::Client {
-            form: Form::Hls,
-            ..
-        }
-    )
+    form(way) == Some(Form::Hls)
 }
 
 fn is_file(way: &WayId) -> bool {
+    form(way) == Some(Form::File)
+}
+
+fn is_high(way: &WayId) -> bool {
+    form(way) == Some(Form::High)
+}
+
+fn is_for_saving(way: &WayId, quality: Quality) -> bool {
+    match form(way) {
+        Some(Form::File | Form::Normal) => true,
+        Some(Form::High) => quality == Quality::High,
+        Some(Form::Hls | Form::Ask) | None => false,
+    }
+}
+
+fn is_final(error: &ResolveError) -> bool {
     matches!(
-        way,
-        WayId::Client {
-            form: Form::File,
-            ..
-        }
+        error,
+        ResolveError::Unavailable(_) | ResolveError::NeedsAccount(_)
     )
 }
 
@@ -511,20 +584,4 @@ fn most_telling(tried: &Tried) -> ResolveError {
         .max_by_key(|error| rank(error))
         .cloned()
         .unwrap_or(ResolveError::TimedOut)
-}
-
-fn reason(error: TubeError) -> ResolveError {
-    match error {
-        TubeError::Net(NetError::Offline) => ResolveError::Offline,
-        TubeError::Net(NetError::Untrusted) => ResolveError::Untrusted,
-        TubeError::Net(NetError::TimedOut | NetError::Failed(_)) => ResolveError::TimedOut,
-        TubeError::Net(NetError::RateLimited { retry_after }) => ResolveError::RateLimited {
-            retry_after: retry_after.unwrap_or_default().max(LEAST_SLOWDOWN),
-        },
-        TubeError::Net(NetError::BudgetUsed { retry_in }) => {
-            ResolveError::TooManySongs { retry_in }
-        }
-        TubeError::Net(NetError::Status(_)) => ResolveError::Refused,
-        other => ResolveError::Changed(other.to_string()),
-    }
 }

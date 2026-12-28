@@ -149,6 +149,11 @@ impl Accounts {
         self.0.view.borrow().signed_in().map(|account| account.id)
     }
 
+    pub fn listening_channel(&self) -> Option<String> {
+        let view = self.0.view.borrow();
+        view.signed_in().map(|account| account.channel.key.clone())
+    }
+
     /// Takes the cookies of a new sign-in. If one of its channels is known, the old sign-in
     /// goes on with them; otherwise its channels are added. The chosen channel listens then.
     pub async fn add(&self, cookies: Vec<Cookie>, auth_user: u32) -> Result<(), SignInError> {

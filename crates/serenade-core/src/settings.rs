@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
-use crate::provider::QualityChoice;
+use crate::provider::{Quality, QualityChoice};
 
 pub const LARGEST_CACHE_MB: u32 = 50 * 1024;
 pub const WHOLE_WORLD: &str = "ZZ";
@@ -27,6 +27,7 @@ pub enum ListKind {
     Charts,
     Search,
     Library,
+    Downloads,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +41,8 @@ pub struct Settings {
     pub record_plays: bool,
     pub is_private: bool,
     pub song_cache_mb: u32,
+    pub save_quality: Quality,
+    pub save_on_metered: bool,
     pub fetch_fixes: bool,
     pub lrclib_lyrics: bool,
     pub theme: ThemeChoice,
@@ -62,6 +65,8 @@ impl Default for Settings {
             record_plays: true,
             is_private: false,
             song_cache_mb: 1024,
+            save_quality: Quality::High,
+            save_on_metered: false,
             fetch_fixes: true,
             lrclib_lyrics: false,
             theme: ThemeChoice::System,
@@ -222,11 +227,11 @@ mod tests {
 
     proptest! {
         #[test]
-        fn a_wrong_value_never_changes_another_one(name in 0..17_usize, value in any_value()) {
+        fn a_wrong_value_never_changes_another_one(name in any::<prop::sample::Index>(), value in any_value()) {
             let Value::Object(defaults) = serde_json::to_value(Settings::default()).unwrap() else {
                 unreachable!()
             };
-            let name = defaults.keys().nth(name).unwrap();
+            let name = defaults.keys().nth(name.index(defaults.len())).unwrap();
             let settings = read(json!({ name.as_str(): value }));
             let Value::Object(read) = serde_json::to_value(settings).unwrap() else {
                 unreachable!()

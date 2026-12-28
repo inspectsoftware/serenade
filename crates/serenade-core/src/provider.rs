@@ -17,10 +17,12 @@ pub enum Purpose {
     Save,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Quality {
     Low,
     Normal,
+    #[default]
     High,
 }
 
@@ -93,6 +95,8 @@ pub enum ResolveError {
     RateLimited { retry_after: Duration },
     #[error("too many songs in a short time")]
     TooManySongs { retry_in: Duration },
+    #[error("the best way to save this song is not ready yet")]
+    NotYet,
 }
 
 impl ResolveError {

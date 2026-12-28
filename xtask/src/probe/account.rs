@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use serenade_core::{Cookie, VideoId, account::AccountId};
+use serenade_core::{Cookie, VideoId, account::AccountId, provider::Purpose};
 use serenade_innertube::{
     Session, Tube, TubeError, history,
     parse::{AudioFormat, PlayerAnswer},
@@ -148,7 +148,7 @@ impl Signed {
         let timestamp = Some(solver.signature_timestamp);
         let player = self
             .tube
-            .account_player(&self.session, &self.song, timestamp)
+            .account_player(&self.session, &self.song, timestamp, Purpose::Play)
             .await?;
         describe(&player);
         for itag in itags {

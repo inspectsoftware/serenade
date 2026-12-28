@@ -27,6 +27,7 @@ pub struct Section {
     pub next: Option<Continuation>,
     pub layout: Layout,
     pub sorted: Option<Sorted>,
+    pub can_retry: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +67,7 @@ pub fn list_kind(route: &Route) -> Option<ListKind> {
         Route::Search { .. } => return Some(ListKind::Search),
         Route::Library(_) => return Some(ListKind::Library),
         Route::Liked => return Some(ListKind::Playlist),
+        Route::Downloads => return Some(ListKind::Downloads),
         Route::Page(link) => link,
         _ => return None,
     };
@@ -146,7 +148,7 @@ impl Section {
         }
     }
 
-    fn untitled(items: Vec<Item>) -> Self {
+    pub fn untitled(items: Vec<Item>) -> Self {
         Self {
             title: None,
             is_best: false,
@@ -155,6 +157,7 @@ impl Section {
             next: None,
             layout: Layout::Rows,
             sorted: None,
+            can_retry: false,
         }
     }
 

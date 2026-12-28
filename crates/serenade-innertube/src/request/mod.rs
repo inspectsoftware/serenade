@@ -1,4 +1,5 @@
 pub mod catalogue;
+mod lists;
 mod own;
 mod player;
 mod signed;

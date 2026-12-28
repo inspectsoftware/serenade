@@ -1,5 +1,6 @@
 mod accounts;
 mod clerk;
+mod downloads;
 
 use std::{
     collections::HashMap,
@@ -30,7 +31,7 @@ use serenade_innertube::{
     SolverState, parse,
     request::catalogue::{EXPLORE, HOME, MOODS, NEW_RELEASES, OWN_PLAYLISTS, SearchFilter},
 };
-use serenade_player::{Command, Message, Now, Position, View};
+use serenade_player::{Command, Message, Now, Order, Position, SavingView, View};
 use serenade_services::{LyricsMatch, SongLyrics};
 use serenade_store::SettingsFile;
 use serenade_testkit::{fixture, song};
@@ -46,6 +47,7 @@ use crate::{
     arrangement::{Arrangement, Mini},
     catalogue::{Answer, Catalogue, Trouble},
     desk::{Backstage, Desk, Shown},
+    downloads::SaverLine,
     keys,
     playing::Remote,
     registry::Reception,
@@ -65,6 +67,7 @@ const HALF_A_SECOND: Duration = Duration::from_millis(500);
 #[derive(Default)]
 struct Recorded {
     has_changed: AtomicBool,
+    is_offline: AtomicBool,
     asked_for_more: Mutex<usize>,
     pages: Mutex<HashMap<String, Page>>,
     asked_pages: Mutex<Vec<String>>,
@@ -73,8 +76,11 @@ struct Recorded {
 impl Recorded {
     fn answer<T: Send + 'static>(&self, read: impl FnOnce() -> T + Send + 'static) -> Answer<T> {
         let has_changed = self.has_changed.load(Relaxed);
+        let is_offline = self.is_offline.load(Relaxed);
         Box::pin(async move {
-            if has_changed {
+            if is_offline {
+                Err(Trouble::Offline)
+            } else if has_changed {
                 Err(Trouble::Changed("the page has no known content".to_owned()))
             } else {
                 Ok(read())
@@ -226,6 +232,8 @@ struct Stand {
     view: watch::Sender<View>,
     messages: UnboundedSender<Message>,
     position: watch::Sender<Position>,
+    saver: watch::Sender<SavingView>,
+    orders: Arc<Mutex<Vec<Order>>>,
     _folder: TempDir,
 }
 
@@ -255,6 +263,8 @@ impl Stand {
         let (view, seen_view) = watch::channel(playing_nothing());
         let (position, seen_position) = watch::channel(Position::default());
         let (messages, told) = unbounded_channel();
+        let (saver, seen_saving) = watch::channel(SavingView::default());
+        let orders = Arc::new(Mutex::new(Vec::new()));
         cx.update(|cx| {
             gpui_kit::init(cx);
             keys::bind(cx);
@@ -298,8 +308,17 @@ impl Stand {
                 position: seen_position,
                 messages: told,
             };
-            let playing = Desk::of(cx).playing.clone();
+            let line = SaverLine {
+                send: Box::new({
+                    let orders = orders.clone();
+                    move |order| orders.lock().unwrap().push(order)
+                }),
+                view: seen_saving,
+            };
+            let desk = Desk::of(cx);
+            let (playing, downloads) = (desk.playing.clone(), desk.downloads.clone());
             playing.update(cx, |playing, cx| playing.connect(remote, cx));
+            downloads.update(cx, |downloads, cx| downloads.connect(line, cx));
             let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(width), px(height)));
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -322,6 +341,8 @@ impl Stand {
             view,
             messages,
             position,
+            saver,
+            orders,
             _folder: folder,
         }
     }
@@ -366,6 +387,10 @@ impl Stand {
 
     fn sent(&self) -> Vec<Command> {
         std::mem::take(&mut *self.sent.lock().unwrap())
+    }
+
+    fn orders(&self) -> Vec<Order> {
+        std::mem::take(&mut *self.orders.lock().unwrap())
     }
 
     fn play_at(&self, at: Duration, cx: &mut TestAppContext) {
@@ -518,6 +543,7 @@ async fn every_control_on_every_page_has_a_name(cx: &mut TestAppContext) {
         Route::Library(Part::Playlists),
         Route::Library(Part::History),
         Route::Liked,
+        Route::Downloads,
         Route::SignIn,
         Route::Settings,
     ];

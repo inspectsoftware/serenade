@@ -30,6 +30,11 @@ const PAGES: [(&str, &str); 11] = [
     ("channel", "UC_aEa8K-EOJ3D6gOs7HcyNg"),
 ];
 
+const LISTS: [(&str, &str); 2] = [
+    ("whole album", "MPREb_7ltM34kr0mH"),
+    ("whole playlist", "VLPLRBp0Fe2GpgnIh0AiYKh7o7HnYAej-5ph"),
+];
+
 const FILTERS: [SearchFilter; 7] = [
     SearchFilter::Songs,
     SearchFilter::Videos,
@@ -46,6 +51,9 @@ pub async fn ask(net: Net) -> Result<(), Failure> {
     for (name, id) in PAGES {
         failed += usize::from(!report(name, open(&tube, id).await));
     }
+    for (name, id) in LISTS {
+        failed += usize::from(!report(name, whole_list(&tube, id).await));
+    }
     failed += usize::from(!report("search", search(&tube).await));
     failed += usize::from(!report("suggestions", suggest(&tube).await));
     failed += usize::from(!report("up next", up_next(&tube).await));
@@ -55,11 +63,27 @@ pub async fn ask(net: Net) -> Result<(), Failure> {
     verdict(failed)
 }
 
-async fn open(tube: &Tube, id: &str) -> Result<String, Failure> {
-    let link = PageLink {
+fn link(id: &str) -> Result<PageLink, Failure> {
+    Ok(PageLink {
         id: PageId::parse(id).ok_or("the page id is wrong")?,
         params: None,
-    };
+    })
+}
+
+pub async fn whole_list(tube: &Tube, id: &str) -> Result<String, Failure> {
+    let started = Instant::now();
+    let list = tube.whole_list(&link(id)?).await?;
+    let took = started.elapsed().as_millis();
+    let hidden = list.hidden.map(|hidden| format!("{hidden} hidden"));
+    let hidden = hidden.unwrap_or_else(|| "maybe not all".to_owned());
+    Ok(format!(
+        "{took:>4} ms  {} songs, {hidden}",
+        list.songs.len()
+    ))
+}
+
+async fn open(tube: &Tube, id: &str) -> Result<String, Failure> {
+    let link = link(id)?;
     let started = Instant::now();
     let page = tube.page(&link).await?;
     let took = started.elapsed().as_millis();
@@ -158,7 +182,10 @@ async fn cover(tube: &Tube) -> Result<String, Failure> {
     let song = first_song(tube).await?;
     let cover = song.cover.ok_or("the song has no cover")?;
     let folder = tempfile::tempdir()?;
-    let covers = Arc::new(CoverStore::new(folder.path().to_owned()));
+    let covers = Arc::new(CoverStore::new(
+        folder.path().join("covers"),
+        folder.path().join("saved"),
+    ));
     let picture = covers::load(tube.net(), &covers, &cover, 544).await?;
     Ok(format!("{} bytes", picture.len()))
 }

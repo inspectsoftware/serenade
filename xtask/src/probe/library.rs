@@ -3,7 +3,7 @@ use std::{fs, path::Path, time::Instant};
 use serde_json::Value;
 use serenade_core::{
     account::Marks,
-    catalogue::{Item, Page, Song},
+    catalogue::{CollectionKind, Item, Page, Song},
 };
 use serenade_innertube::{
     Tube, parse,
@@ -47,7 +47,24 @@ pub async fn ask(tube: &Tube, save: Option<&Path>) -> Result<(), Failure> {
         let outcome = search(tube, name, filter, save).await;
         failed += usize::from(!report(name, outcome));
     }
+    failed += check_whole_lists(tube).await?;
     verdict(failed)
+}
+
+async fn check_whole_lists(tube: &Tube) -> Result<usize, Failure> {
+    let own = tube.answer(&Question::page(OWN_PLAYLISTS)).await?;
+    let own = parse::page(&own, None)?;
+    let items = own.shelves.iter().flat_map(|shelf| &shelf.items);
+    let lists = items.filter_map(|item| match item {
+        Item::Collection(about) if about.kind == CollectionKind::Playlist => Some(&about.link),
+        _ => None,
+    });
+    let mut failed = 0;
+    for (number, link) in lists.enumerate() {
+        let outcome = browse::whole_list(tube, link.id.as_str()).await;
+        failed += usize::from(!report(&format!("whole list {number}"), outcome));
+    }
+    Ok(failed)
 }
 
 async fn open(

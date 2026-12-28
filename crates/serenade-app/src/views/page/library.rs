@@ -85,6 +85,7 @@ impl PageView {
     pub(super) fn own_title(&self, cx: &Context<Self>) -> SharedString {
         match self.route {
             Route::Liked => texts::liked_songs(),
+            Route::Downloads => texts::downloads(),
             Route::Library(Part::History) if !self.has_library_chips(cx) => texts::part_history(),
             _ => texts::library(),
         }

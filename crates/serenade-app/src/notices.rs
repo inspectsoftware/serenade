@@ -149,6 +149,7 @@ fn why_not(why: &ResolveError, is_signed_in: bool) -> SharedString {
         ResolveError::Untrusted => texts::why_wrong_clock(),
         ResolveError::Refused => texts::why_refused(),
         ResolveError::Changed(_) => texts::why_changed(),
+        ResolveError::NotYet => texts::why_slow_down_a_while(),
         ResolveError::RateLimited { retry_after: wait }
         | ResolveError::TooManySongs { retry_in: wait } => {
             texts::why_slow_down(texts::clock(*wait).to_string())

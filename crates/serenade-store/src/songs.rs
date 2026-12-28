@@ -26,6 +26,7 @@ use crate::{
 const ENDING: &str = "oc";
 const LARGEST_CACHED: u64 = 300 << 20;
 const MEGABYTE: u64 = 1 << 20;
+const FILES_TO_TRY: usize = 5;
 
 #[derive(Clone)]
 pub struct SongStore(Arc<Shelf>);
@@ -81,11 +82,7 @@ impl SongStore {
         let StreamSource::File { length, .. } = stream.source else {
             return Ok(None);
         };
-        let known = self.find(&song.id).into_iter().find(|file| {
-            let about = file.about();
-            about.itag == stream.itag && about.length == length
-        });
-        if let Some(file) = known {
+        if let Some(file) = self.known(song, stream.itag, length) {
             file.use_now();
             return Ok(Some(file.id()));
         }
@@ -93,6 +90,52 @@ impl SongStore {
         if length > LARGEST_CACHED.min(limit) {
             return Ok(None);
         }
+        let file = self.create(song, stream, length)?;
+        self.make_room();
+        Ok(Some(file.id()))
+    }
+
+    /// Keeps a song until nothing needs it any more, whatever its size.
+    pub fn save(
+        &self,
+        song: &Song,
+        stream: &Stream,
+        pins: Vec<Pin>,
+    ) -> io::Result<Option<SongFile>> {
+        let file = match stream.source {
+            StreamSource::Hls(_) => None,
+            StreamSource::Stored(id) => self.file(id),
+            StreamSource::File { length, .. } => {
+                let known = self.known(song, stream.itag, length);
+                Some(known.map_or_else(|| self.create(song, stream, length), Ok)?)
+            }
+        };
+        if let Some(file) = &file {
+            file.save_for(pins)?;
+        }
+        Ok(file)
+    }
+
+    pub fn saved(&self) -> Vec<SongFile> {
+        let files = self.files();
+        let saved = files.values().filter(|file| file.is_saved());
+        saved.cloned().collect()
+    }
+
+    /// Lets a song go that was saved. It stays as one that was played, while there is room.
+    pub fn release(&self, file: SongFile) -> io::Result<()> {
+        file.save_for(Vec::new())?;
+        drop(file);
+        self.make_room();
+        Ok(())
+    }
+
+    fn known(&self, song: &Song, itag: u16, length: u64) -> Option<SongFile> {
+        let mut files = self.find(&song.id).into_iter();
+        files.find(|file| file.about().itag == itag && file.length() == length)
+    }
+
+    fn create(&self, song: &Song, stream: &Stream, length: u64) -> io::Result<SongFile> {
         let about = About {
             song: song.clone(),
             itag: stream.itag,
@@ -106,9 +149,7 @@ impl SongStore {
         let file = SongFile::create(id, self.path(id), seal, store, about)?;
         self.remember(&file, Vec::new());
         self.files().insert(id, file.clone());
-        self.make_room();
-        drop(file);
-        Ok(Some(id))
+        Ok(file)
     }
 
     pub fn forget(&self, id: FileId) {
@@ -166,6 +207,12 @@ impl SongStore {
             }
         }
         let (seal, store) = (&self.0.seal, &self.0.store);
+        if has_another_key(&on_disk, seal) {
+            tracing::warn!("the kept songs belong to a key that is gone, they are deleted");
+            for (_, path) in on_disk.drain() {
+                fs::remove_file(path)?;
+            }
+        }
         let mut gone = Vec::new();
         for row in rows {
             let Some(path) = on_disk.remove(&row.id) else {
@@ -255,6 +302,11 @@ impl SongStore {
     fn files(&self) -> MutexGuard<'_, HashMap<FileId, SongFile>> {
         self.0.files.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn has_another_key(files: &HashMap<FileId, PathBuf>, seal: &Seal) -> bool {
+    let mut some = files.iter().take(FILES_TO_TRY).peekable();
+    some.peek().is_some() && some.all(|(id, path)| read_header(path, *id, seal).is_none())
 }
 
 pub(crate) fn save_pins(

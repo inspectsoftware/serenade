@@ -48,6 +48,10 @@ impl Folders {
         self.data.join("covers")
     }
 
+    pub fn saved_covers(&self) -> PathBuf {
+        self.data.join("saved-covers")
+    }
+
     pub fn secrets(&self) -> PathBuf {
         self.data.join("secrets")
     }

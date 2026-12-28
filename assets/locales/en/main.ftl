@@ -178,6 +178,45 @@ change-refused = { $what ->
    *[other] YouTube did not accept a change to your library, so it was taken back.
 }
 
+## Downloads
+
+downloads = Downloads
+download = Download
+remove-download = Remove download
+downloaded = Downloaded
+part-of-songs = { $here } of { $all } songs
+part-downloaded = { $here } of { $all } downloaded
+reading-list = Reading the list…
+songs-and-size = { $songs }, { $size }
+will-be-downloaded = “{ $title }” will be downloaded
+download-removed = “{ $title }” was removed from the downloads
+no-downloads = No downloads yet
+no-downloads-hint = Use “Download” in the menu of a song, album or playlist. It then plays without internet, in Serenade only.
+show-downloads = Show downloads
+downloaded-lists = Albums and playlists
+cannot-be-downloaded = Cannot be downloaded
+songs-left = { $count ->
+    [one] One song left
+   *[other] { $count } songs left
+}
+songs-left-for = { $songs }, { $time }
+about-minutes = { $minutes ->
+    [one] about one minute
+   *[other] about { $minutes } minutes
+}
+about-hours = about { $hours } hours
+downloads-pace = One song every 20 seconds, so that YouTube goes on answering while you listen.
+downloads-wait-offline = No connection. Downloads go on when it is back.
+downloads-wait-metered = Downloads wait because this connection is metered.
+downloads-wait-slow-down = YouTube asked to slow down. Downloads go on in a few minutes.
+downloads-wait-quality = Downloads wait for Premium sound, which is not ready yet.
+downloads-wait-disk = The disk is full. Make room and the downloads go on.
+downloads-wait-trouble = Downloads do not work right now. They are tried again in a few minutes.
+download-anyway = Download anyway
+mark-here = Downloaded
+mark-loading = Downloading…
+mark-waiting = Not downloaded yet
+
 ## Accounts
 
 sign-in = Sign in
@@ -313,7 +352,7 @@ continue-without-account = Continue without account
 ## Problems while playing
 
 cannot-play = “{ $title }” cannot be played. { $why }
-saved-song-damaged = The saved copy of “{ $title }” was damaged and is loaded again.
+saved-song-damaged = The copy of “{ $title }” on this PC is damaged. It is loaded again when there is a connection.
 stopped-after-failures = Five songs in a row could not be played, so playback stopped.
 nothing-left-to-play = No song in the queue can be played.
 wrong-clock-while-playing = The connection is not secure, so playback stopped. Check the PC’s date and time.
@@ -390,9 +429,16 @@ quality-failed = Premium sound cannot be prepared right now, so songs play at ab
 similar-at-end = Play similar songs at the end
 similar-at-end-hint = When the queue ends, the music goes on with songs like the last one.
 storage = Storage
-cache-size = Saved songs
-cache-size-hint = Played songs stay on this PC, so they start at once next time.
-cache-used = { $used } MB in use. Played songs stay on this PC, so they start at once next time.
+download-quality = Download quality
+download-quality-hint = For new downloads. High is about 256 kbit/s with Premium and about 130 kbit/s without.
+download-on-metered = Download on metered connections
+download-on-metered-hint = Otherwise downloads wait for another connection.
+nothing-downloaded = Nothing is downloaded.
+remove-all = Remove all
+remove-all-downloads = Remove all downloads from this PC
+cache-size = Keep played songs
+cache-size-hint = Played songs stay on this PC, so they start at once next time. Downloads do not count.
+cache-used = { $used } in use. Played songs stay on this PC, so they start at once next time. Downloads do not count.
 cache-off = Off
 megabytes = { $count } MB
 gigabytes = { $count } GB
@@ -408,6 +454,8 @@ in-use = In use
 sign-in-is-over = Has to sign in again
 remove-account = Remove
 remove-account-now = Remove { $name } from this PC
+remove-account-keep-downloads = Remove { $name }, keep its downloads
+remove-account-and-downloads = Remove { $name } and its downloads
 cannot-remove-account = The account was not removed. { $why }
 another-account = Another account
 another-account-hint = Several accounts and channels can be signed in at the same time.

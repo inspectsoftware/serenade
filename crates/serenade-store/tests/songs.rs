@@ -280,3 +280,42 @@ fn a_new_song_is_never_the_one_that_makes_room() {
         assert_eq!(songs.find(&song(number).id).len(), 1);
     }
 }
+
+#[test]
+fn a_saved_song_may_be_larger_than_the_cache_and_goes_with_its_last_pin() {
+    let folder = tempfile::tempdir().unwrap();
+    let (_store, songs) = open(folder.path(), 1);
+    let pin = |id: &str| Pin {
+        kind: PinKind::Playlist,
+        id: id.to_owned(),
+        account: None,
+    };
+    let long = stream(3 * SLOT);
+    assert_eq!(songs.keep(&song(1), &long).unwrap(), None);
+    let both = vec![pin("one"), pin("two")];
+    let file = songs.save(&song(1), &long, both).unwrap().unwrap();
+    assert_eq!((file.missing_slot(), file.part_here()), (Some(0), 0.0));
+    for slot in 0..3 {
+        file.write(slot, &[part(slot, SLOT)]).unwrap();
+    }
+    assert!(file.is_complete() && songs.saved() == [file.clone()]);
+
+    file.save_for(vec![pin("two")]).unwrap();
+    songs.set_limit(1);
+    assert_eq!(songs.find(&song(1).id).len(), 1);
+    songs.release(file).unwrap();
+    assert!(songs.find(&song(1).id).is_empty() && songs.saved().is_empty());
+}
+
+#[test]
+fn songs_of_a_lost_key_do_not_stay_around() {
+    let folder = tempfile::tempdir().unwrap();
+    let (store, songs) = open(folder.path(), 100);
+    keep(&songs, 1, SLOT);
+    keep(&songs, 2, SLOT);
+    drop(songs);
+    let audio = folder.path().join("audio");
+    let songs = SongStore::open(audio.clone(), &[9; 32], store, 100).unwrap();
+    assert!(songs.find(&song(1).id).is_empty());
+    assert_eq!(fs::read_dir(audio).unwrap().count(), 0);
+}

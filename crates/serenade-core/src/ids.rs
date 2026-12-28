@@ -34,6 +34,10 @@ impl PageId {
         self.0.strip_prefix("MPED").and_then(VideoId::parse)
     }
 
+    pub fn playlist(&self) -> Option<PlaylistId> {
+        self.0.strip_prefix("VL").and_then(PlaylistId::parse)
+    }
+
     pub fn is_album(&self) -> bool {
         self.0.starts_with("MPREb_")
     }

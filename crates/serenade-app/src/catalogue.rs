@@ -56,12 +56,17 @@ trait Lesson {
 struct Stopping<T>(JoinHandle<T>);
 
 impl Online {
-    pub fn new(runtime: Handle, tube: Arc<Tube>, accounts: Accounts, covers: CoverStore) -> Self {
+    pub fn new(
+        runtime: Handle,
+        tube: Arc<Tube>,
+        accounts: Accounts,
+        covers: Arc<CoverStore>,
+    ) -> Self {
         Self {
             runtime,
             tube,
             accounts,
-            covers: Arc::new(covers),
+            covers,
         }
     }
 

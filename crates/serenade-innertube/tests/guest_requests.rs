@@ -193,7 +193,9 @@ async fn only_pictures_count_as_covers() {
         .await;
     }
     let folder = tempfile::tempdir().unwrap();
-    let covers = Arc::new(CoverStore::new(folder.path().to_owned()));
+    let folder = |name| folder.path().join(name);
+    let covers = CoverStore::new(folder("covers"), folder("saved"));
+    let covers = Arc::new(covers);
     let cover = |url: &str| Cover::new(url.parse().unwrap());
     let picture = cover("https://lh3.googleusercontent.com/picture=w60-h60-l90-rj");
     assert_eq!(
@@ -216,5 +218,100 @@ async fn only_pictures_count_as_covers() {
     let asked = server.received_requests().await.unwrap().len();
     let again = covers::load(&net, &covers, &picture, 544).await;
     assert_eq!(again.unwrap(), "bytes");
+    covers::save(&net, &covers, &picture).await.unwrap();
     assert_eq!(server.received_requests().await.unwrap().len(), asked);
+
+    let nobody = Net::with_stand_in("127.0.0.1:9".parse().unwrap()).unwrap();
+    let small = covers::load(&nobody, &covers, &picture, 128).await;
+    assert_eq!(small.unwrap(), "bytes");
+    covers::keep_only(&covers, Vec::new()).await;
+    assert!(covers::load(&nobody, &covers, &picture, 128).await.is_err());
+}
+
+fn playlist_page(rows: std::ops::Range<u32>, total: &str, next: Option<&str>) -> Value {
+    let mut rows: Vec<_> = rows.map(row).collect();
+    rows.extend(next.map(more));
+    let shelf = json!({"musicPlaylistShelfRenderer": {"contents": rows}});
+    let suggested = json!({"musicShelfRenderer": {
+        "title": {"runs": [{"text": "Suggestions"}]},
+        "contents": [row(900)],
+    }});
+    let header = json!({"musicResponsiveHeaderRenderer": {
+        "title": {"runs": [{"text": "A list"}]},
+        "secondSubtitle": {"runs": [{"text": total}]},
+    }});
+    json!({"contents": {"twoColumnBrowseResultsRenderer": {
+        "tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {"contents": [header]}}}}],
+        "secondaryContents": {"sectionListRenderer": {"contents": [shelf, suggested]}},
+    }}})
+}
+
+fn row(number: u32) -> Value {
+    let title = json!({"text": {"runs": [{
+        "text": format!("Song {number}"),
+        "navigationEndpoint": {"watchEndpoint": {"videoId": format!("{number:011}")}},
+    }]}});
+    json!({"musicResponsiveListItemRenderer": {
+        "playlistItemData": {"videoId": format!("{number:011}")},
+        "flexColumns": [{"musicResponsiveListItemFlexColumnRenderer": title}],
+    }})
+}
+
+fn more(token: &str) -> Value {
+    json!({"continuationItemRenderer": {"continuationEndpoint": {
+        "continuationCommand": {"token": token},
+    }}})
+}
+
+fn more_rows(rows: Vec<Value>) -> Value {
+    let action = json!({"appendContinuationItemsAction": {"continuationItems": rows}});
+    json!({"onResponseReceivedActions": [action]})
+}
+
+async fn serve_more(server: &MockServer, token: &str, body: Value) {
+    Mock::given(path("/music.youtube.com/youtubei/v1/browse"))
+        .and(body_partial_json(json!({"continuation": token})))
+        .respond_with(answer(body))
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn a_whole_list_says_how_many_songs_youtube_hides() {
+    let list = link("VLPLabc");
+    let unknown = json!({"somethingNewRenderer": {}});
+    let second = |extra: &[Value]| {
+        let rows = (100..150).map(row).chain(extra.iter().cloned());
+        more_rows(rows.collect())
+    };
+    for (total, rest, count, hidden) in [
+        ("150 songs", second(&[]), 150, Some(0)),
+        ("1,150 songs", second(&[]), 150, Some(1_000)),
+        ("140 songs", second(&[]), 150, Some(0)),
+        ("many", second(&[]), 150, None),
+        ("150 songs", second(&[unknown]), 150, None),
+        ("100 songs", more_rows(Vec::new()), 100, None),
+    ] {
+        let (server, tube) = guest(Place::default()).await;
+        let first = playlist_page(0..100, total, Some("second"));
+        serve_page(&server, list.id.as_str(), first).await;
+        serve_more(&server, "second", rest).await;
+        let found = tube.whole_list(&list).await.unwrap();
+        assert_eq!(
+            (found.songs.len(), found.hidden),
+            (count, hidden),
+            "{total}"
+        );
+        assert_eq!(found.about.title, "A list");
+    }
+
+    let (server, tube) = guest(Place::default()).await;
+    let first = playlist_page(0..100, "150 songs", Some("second"));
+    serve_page(&server, list.id.as_str(), first).await;
+    let refused = ResponseTemplate::new(500);
+    Mock::given(body_partial_json(json!({"continuation": "second"})))
+        .respond_with(refused)
+        .mount(&server)
+        .await;
+    assert!(tube.whole_list(&list).await.is_err());
 }

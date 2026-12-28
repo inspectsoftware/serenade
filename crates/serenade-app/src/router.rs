@@ -30,6 +30,7 @@ pub enum Route {
     },
     Library(Part),
     Liked,
+    Downloads,
     SignIn,
     Settings,
 }
@@ -116,7 +117,11 @@ impl Route {
             Self::Library(part) => fixed(part.page()),
             Self::Liked => fixed(LIKED),
             Self::Page(link) => Some(link.clone()),
-            Self::Charts | Self::Search { .. } | Self::SignIn | Self::Settings => None,
+            Self::Charts
+            | Self::Search { .. }
+            | Self::Downloads
+            | Self::SignIn
+            | Self::Settings => None,
         }
     }
 }

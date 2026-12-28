@@ -5,6 +5,7 @@ use serenade_core::{
     Cookie, PageId, PlaylistId, SecretUrl, Token, VideoId,
     account::{Opinion, Visibility, Wish},
     catalogue::PageLink,
+    provider::Purpose,
 };
 use serenade_innertube::{
     Added, CookieJar, Login, NewPlaylist, Place, PlaylistEdit, Session, Tube, TubeError, history,
@@ -78,7 +79,7 @@ async fn the_player_request_is_signed_and_carries_the_timestamp() {
         .mount(&server)
         .await;
     let answer = tube
-        .account_player(&session, &song(), Some(20732))
+        .account_player(&session, &song(), Some(20732), Purpose::Play)
         .await
         .unwrap();
     assert_eq!(answer.status, "OK");

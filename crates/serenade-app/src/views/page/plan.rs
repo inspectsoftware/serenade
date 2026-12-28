@@ -1,6 +1,9 @@
 use std::ops::Range;
 
-use super::content::{Column, Content, Layout, Section};
+use super::{
+    content::{Column, Content, Layout, Section},
+    downloads::STATE,
+};
 
 pub const GAP: f32 = 16.0;
 pub const PICK_GAP: f32 = 14.0;
@@ -33,6 +36,7 @@ pub enum Line {
     Header,
     About,
     Chips,
+    Downloading,
     Corrected,
     Title(usize),
     Best(usize),
@@ -57,6 +61,7 @@ pub struct Room {
     pub width: f32,
     pub is_compact: bool,
     pub has_chips: bool,
+    pub has_download_state: bool,
     pub about_lines: usize,
     pub has_more: bool,
 }
@@ -130,6 +135,9 @@ impl Plan {
         }
         if room.has_chips {
             plan.add(Line::Chips, CHIPS);
+        }
+        if room.has_download_state {
+            plan.add(Line::Downloading, STATE + UNDER_SECTION);
         }
         if content.corrected.is_some() {
             plan.add(Line::Corrected, TITLE);
@@ -313,6 +321,7 @@ mod tests {
         width: 506.0,
         is_compact: false,
         has_chips: false,
+        has_download_state: false,
         about_lines: 0,
         has_more: false,
     };

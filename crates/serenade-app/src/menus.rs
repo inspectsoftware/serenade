@@ -10,10 +10,12 @@ use serenade_core::{
     catalogue::{Collection, CollectionKind, Header, Named, PageLink, Song, SongKind},
     link,
 };
+use serenade_player::Order;
+use serenade_store::Pin;
 
 use crate::{
     desk::Desk,
-    household,
+    downloads, household,
     notices::Notice,
     playing::{How, describe},
     router::{self, Route},
@@ -133,6 +135,10 @@ pub fn for_song(
     menu = with_opinion(menu.separator(), song, cx);
     menu = with_playlists(menu, &song.id, window, cx);
     menu = with_library(menu, song, cx);
+    if song.playable || downloads::of(cx).has(&Pin::of_song(song)) {
+        let save = Order::SaveSong(song.clone().into());
+        menu = with_download(menu, Pin::of_song(song), save, &song.title, cx);
+    }
     let pages = song.artists.iter().map(|artist| (Icon::Artist, artist));
     let album = song.album.iter().map(|album| (Icon::Album, album));
     let pages: Vec<_> = pages.chain(album).filter_map(page_entry).collect();
@@ -234,6 +240,37 @@ fn with_library(menu: PopupMenu, song: &Song, cx: &App) -> PopupMenu {
         let wish = wish.clone();
         household::with(cx, |household, cx| household.wish(wish, None, cx));
     }))
+}
+
+fn with_download(menu: PopupMenu, pin: Pin, save: Order, title: &str, cx: &App) -> PopupMenu {
+    let downloads = downloads::of(cx);
+    if downloads.has(&pin) {
+        let label = texts::remove_download();
+        return menu.item(entry(Icon::Downloaded, label, move |_, cx| {
+            downloads::remove(&pin, cx);
+        }));
+    }
+    let is_of_list = match &save {
+        Order::SaveSong(song) => downloads.mark(&song.id).is_some(),
+        _ => false,
+    };
+    if is_of_list {
+        return menu;
+    }
+    let title = title.to_owned();
+    menu.item(entry(Icon::Download, texts::download(), move |_, cx| {
+        downloads::download(save.clone(), title.clone(), cx);
+    }))
+}
+
+fn with_list_download(menu: PopupMenu, about: &Collection, cx: &App) -> PopupMenu {
+    match Pin::of_list(about) {
+        Some(pin) => {
+            let save = Order::SaveList(about.clone());
+            with_download(menu, pin, save, &about.title, cx)
+        }
+        None => menu,
+    }
 }
 
 /// The opposite of how things are now, and how to say it.
@@ -342,6 +379,7 @@ pub fn for_collection(menu: PopupMenu, collection: &Collection, cx: &App) -> Pop
         Some(list) => with_list(menu, list, origin),
         None => menu,
     };
+    let menu = with_list_download(menu, collection, cx);
     let menu = with_tie(menu, collection, cx);
     with_link(menu, link::to_page(&collection.link.id))
 }
@@ -355,28 +393,10 @@ pub fn for_header(menu: PopupMenu, header: &Header, page: &PageLink, cx: &App) -
         Some(list) if header.radio.is_none() => with_list(menu, list, origin),
         _ => menu,
     };
-    let menu = with_tie(menu, &collection_of(header, page), cx);
+    let about = header.as_collection(page);
+    let menu = with_list_download(menu, &about, cx);
+    let menu = with_tie(menu, &about, cx);
     with_link(menu, link::to_page(&page.id))
-}
-
-pub fn collection_of(header: &Header, page: &PageLink) -> Collection {
-    let id = page.id.as_str();
-    let kind = match &header.tie {
-        Some(Tie::Following { .. }) => CollectionKind::Artist,
-        _ if id.starts_with("MPREb_") => CollectionKind::Album,
-        _ if id.starts_with("MPSP") => CollectionKind::Podcast,
-        _ => CollectionKind::Playlist,
-    };
-    Collection {
-        kind,
-        link: page.clone(),
-        title: header.title.clone(),
-        note: None,
-        cover: header.cover.clone(),
-        explicit: header.explicit,
-        plays: header.plays.clone(),
-        tie: header.tie.clone(),
-    }
 }
 
 fn with_artist(menu: PopupMenu, list: &PlaylistId, origin: Named) -> PopupMenu {

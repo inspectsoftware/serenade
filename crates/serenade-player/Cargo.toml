@@ -10,15 +10,16 @@ publish.workspace = true
 [dependencies]
 serenade-audio.workspace = true
 serenade-core.workspace = true
+serenade-innertube.workspace = true
 serenade-services.workspace = true
 serenade-store.workspace = true
 serenade-win.workspace = true
+thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "process"] }
 tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
-serenade-innertube.workspace = true
 minisign.workspace = true
 serenade-net = { workspace = true, features = ["testing"] }
 serenade-testkit.workspace = true

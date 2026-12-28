@@ -114,6 +114,15 @@ pub struct Page {
     pub skipped: Vec<String>,
 }
 
+/// All songs of an album or a playlist.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listing {
+    pub about: Collection,
+    pub songs: Vec<Song>,
+    /// How many more songs YouTube counts than it shows. Nothing if some may have been left out.
+    pub hidden: Option<usize>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Found {
     pub corrected: Option<String>,
@@ -143,6 +152,28 @@ pub struct UpNext {
 pub struct Continuation(pub String);
 
 const SMALL_STILL: u32 = 180;
+
+impl Header {
+    pub fn as_collection(&self, page: &PageLink) -> Collection {
+        let id = page.id.as_str();
+        let kind = match &self.tie {
+            Some(Tie::Following { .. }) => CollectionKind::Artist,
+            _ if page.id.is_album() => CollectionKind::Album,
+            _ if id.starts_with("MPSP") => CollectionKind::Podcast,
+            _ => CollectionKind::Playlist,
+        };
+        Collection {
+            kind,
+            link: page.clone(),
+            title: self.title.clone(),
+            note: None,
+            cover: self.cover.clone(),
+            explicit: self.explicit,
+            plays: self.plays.clone(),
+            tie: self.tie.clone(),
+        }
+    }
+}
 
 impl Cover {
     pub fn new(url: Url) -> Self {

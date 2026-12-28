@@ -7,12 +7,13 @@ use serenade_core::{
     catalogue::{Collection, CollectionKind, Item, Page, PageLink, Song},
 };
 use serenade_innertube::{Added, NewPlaylist, PlaylistEdit, SolverState};
-use serenade_player::Command;
+use serenade_player::{Command, Order};
 use serenade_services::{Account, AccountNews, AccountsView};
 
 use crate::{
     catalogue::{Answer, Catalogue, Trouble},
     desk::Desk,
+    downloads,
     notices::Notice,
     playing::describe,
     registry::{Reception, Registry, SignInEnd},
@@ -262,7 +263,10 @@ impl Household {
         cx.spawn(async move |_, cx| {
             let answer = answer.await;
             cx.update(|cx| match answer {
-                Ok(Added::All) => Notice::news(texts::added_to_playlist(title)).show(cx),
+                Ok(Added::All) => {
+                    downloads::order(Order::LookAgain(list), cx);
+                    Notice::news(texts::added_to_playlist(title)).show(cx);
+                }
                 Ok(Added::SomeAreThere) => {
                     let text = if songs.len() == 1 {
                         texts::already_in_playlist(title.clone())
@@ -388,7 +392,10 @@ impl Household {
                 match answer {
                     Ok(()) => match waiting.filter(|waiting| !waiting.is_empty()) {
                         Some(waiting) => household.send_edits(list, waiting, cx),
-                        None => drop(household.waiting_edits.remove(&list)),
+                        None => {
+                            household.waiting_edits.remove(&list);
+                            downloads::order(Order::LookAgain(list), cx);
+                        }
                     },
                     Err(trouble) => {
                         household.waiting_edits.remove(&list);

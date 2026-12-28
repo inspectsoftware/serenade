@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, FontWeight, LineFragment, SharedString, Window, div,
     font, prelude::*, px,
@@ -12,11 +14,13 @@ use serenade_innertube::request::catalogue::SearchFilter;
 use super::{
     COLLAPSED_ABOUT, Content, PageView,
     content::{Layout, Section},
+    load::offers_downloads,
     plan::{ABOUT_LINE, PLAIN_HEADER, header_cover},
 };
 use crate::{
     catalogue::Trouble,
     desk::Desk,
+    downloads,
     household::{self, owned},
     menus,
     playing::{How, Rest, describe},
@@ -66,11 +70,17 @@ impl PageView {
             .line_clamp(2)
             .child(header.title.clone());
         let Some(picture) = &header.cover else {
+            let is_list = matches!(self.kind, Some(ListKind::Album | ListKind::Playlist));
             let is_of_songs = matches!(
                 self.route,
-                Route::Liked | Route::Library(Part::Songs | Part::UploadedSongs)
+                Route::Downloads | Route::Library(Part::Songs | Part::UploadedSongs)
             );
-            let play = if is_of_songs {
+            let download = is_list.then(|| self.download_button(&header, cx)).flatten();
+            let size = (self.route == Route::Downloads).then(|| {
+                let size = downloads::of(cx).size();
+                div().text_size(u(13.0)).text_color(muted).child(size)
+            });
+            let play = if is_list || is_of_songs {
                 self.play_buttons(&header, false, cx)
             } else {
                 Vec::new()
@@ -87,11 +97,14 @@ impl PageView {
                 .child(
                     div()
                         .flex()
+                        .items_center()
                         .gap(u(8.0))
                         .when(!countries.is_empty(), |tools| {
                             tools.child(self.country_button(countries, cx))
                         })
+                        .children(size)
                         .children(play)
+                        .children(download)
                         .children(self.new_playlist_button(cx))
                         .children(compact),
                 )
@@ -101,7 +114,9 @@ impl PageView {
         let look_corners = Look::of(cx).corners(12.0);
         let corners = if is_artist { size / 2.0 } else { look_corners };
         let picture = cover(Some(picture), size, corners, window, cx);
-        let notes = header.notes.join(" · ");
+        let progress = self.progress_note(cx).map(|note| note.to_string());
+        let notes: Vec<_> = header.notes.iter().cloned().chain(progress).collect();
+        let notes = notes.join(" · ");
         div()
             .flex()
             .gap(u(22.0))
@@ -136,6 +151,7 @@ impl PageView {
                             .gap(u(8.0))
                             .children(self.play_buttons(&header, is_artist, cx))
                             .children(self.tie_button(&header, cx))
+                            .children(self.download_button(&header, cx))
                             .child(self.more_button(cx))
                             .children(self.compact_button(cx)),
                     ),
@@ -150,7 +166,10 @@ impl PageView {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut buttons = Vec::new();
-        let has_songs = self.first_rows().is_some();
+        let has_songs = match self.route {
+            Route::Downloads => !downloads::of(cx).songs_here().is_empty(),
+            _ => self.first_rows().is_some(),
+        };
         if is_artist {
             if header.plays.is_some() {
                 let shuffle = Button::new("shuffle", texts::shuffle()).icon(Icon::Shuffle);
@@ -191,7 +210,7 @@ impl PageView {
             let button = IconButton::new("edit", Icon::Edit, texts::edit_playlist()).press(edit);
             return Some(button.into_any_element());
         };
-        let about = menus::collection_of(header, &self.route.link()?);
+        let about = header.as_collection(&self.route.link()?);
         let wanted = wish.clone();
         let act = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
             let wish = wanted.clone();
@@ -231,8 +250,18 @@ impl PageView {
             .and_then(|content| content.header.as_ref()?.plays.clone());
         let playing = Desk::of(cx).playing.clone();
         let is_list = self.kind != Some(ListKind::Artist);
-        if let Some(rows) = self.first_rows().filter(|_| is_list) {
-            let songs: Vec<_> = rows.songs().map(|(_, song)| song.clone()).collect();
+        if self.route == Route::Downloads {
+            let songs = downloads::of(cx).songs_here().into_iter();
+            let songs = songs.map(Arc::unwrap_or_clone).collect();
+            playing.update(cx, |playing, cx| {
+                playing.play_all(songs, origin, how, Rest::Nothing, cx);
+            });
+        } else if let Some(rows) = self.first_rows().filter(|_| is_list) {
+            let songs = rows.songs().map(|(_, song)| song);
+            let songs: Vec<_> = songs
+                .filter(|song| self.plays_along(song, cx))
+                .cloned()
+                .collect();
             let rest = rows.next.clone().map_or(Rest::Nothing, Rest::OfPage);
             playing.update(cx, |playing, cx| {
                 playing.play_all(songs, origin, how, rest, cx);
@@ -446,6 +475,11 @@ impl PageView {
                 texts::no_liked_songs(),
                 texts::no_liked_songs_hint(),
             ),
+            Route::Downloads => (
+                Icon::Download,
+                texts::no_downloads(),
+                texts::no_downloads_hint(),
+            ),
             Route::Search { text, .. } => {
                 let shown: String = text.chars().take(80).collect();
                 let title = texts::nothing_found(shown);
@@ -466,7 +500,7 @@ impl PageView {
         );
         let top = match self.route {
             Route::Search { .. } => Some(self.chips(cx)),
-            Route::Liked => Some(self.own_top(cx)),
+            Route::Liked | Route::Downloads => Some(self.own_top(cx)),
             _ => None,
         };
         div()
@@ -516,6 +550,12 @@ impl PageView {
                     .main()
                     .press(cx.listener(|page, _, _, cx| page.start_over(cx))),
             )
+            .when(offers_downloads(trouble, cx), |buttons| {
+                let button = Button::new("show-downloads", texts::show_downloads());
+                buttons.child(button.icon(Icon::Download).press(|_, _, cx| {
+                    router::open(Route::Downloads, cx);
+                }))
+            })
             .children(address.map(|address| {
                 Button::new("browser", texts::open_in_browser())
                     .icon(Icon::Open)

@@ -13,10 +13,11 @@ use super::{
 use crate::{
     catalogue::{Answer, Trouble},
     desk::Desk,
+    downloads,
     household::{self, is_liked_music},
     notices::Notice,
     playing::describe,
-    router::{Part, Route},
+    router::{self, Part, Route},
     texts,
 };
 
@@ -56,6 +57,15 @@ impl PageView {
         self.trouble_with_more = None;
         self.sort_when_complete = None;
         self.shows_details = false;
+        self.is_offline = false;
+        if self.route == Route::Downloads {
+            return self.show_downloads(cx);
+        }
+        if self.content().is_none()
+            && let Some(copy) = self.saved_copy(cx)
+        {
+            self.show(copy, cx);
+        }
         let answer = self.ask(cx);
         let kept = (self.is_plain_home() && self.content().is_none())
             .then(|| Desk::of(cx).store.clone())
@@ -192,6 +202,9 @@ impl PageView {
         match answer {
             Ok(_) if self.content().is_some() && is_scrolled => {}
             Ok(content) => self.show(content, cx),
+            Err(Trouble::Offline) if self.content().is_some() && self.has_saved_copy(cx) => {
+                self.is_offline = true;
+            }
             Err(trouble) => {
                 if let Trouble::Changed(what) = &trouble {
                     tracing::warn!(what, "a page has changed");
@@ -201,8 +214,15 @@ impl PageView {
                     });
                 }
                 if self.content().is_some() {
-                    Notice::problem(texts::shows_older_page(describe(&trouble).to_string()))
-                        .show(cx);
+                    let why = describe(&trouble).to_string();
+                    let notice = Notice::problem(texts::shows_older_page(why));
+                    match offers_downloads(&trouble, cx) {
+                        true => notice.button(texts::show_downloads(), |_, cx| {
+                            router::open(Route::Downloads, cx);
+                        }),
+                        false => notice,
+                    }
+                    .show(cx);
                 } else {
                     self.state = State::Failed(trouble);
                 }
@@ -340,6 +360,10 @@ impl PageView {
         let items = sections.flat_map(|section| &section.items);
         items.filter(|item| matches!(item, Item::Song(_))).count()
     }
+}
+
+pub(super) fn offers_downloads(trouble: &Trouble, cx: &gpui_kit::App) -> bool {
+    *trouble == Trouble::Offline && !downloads::of(cx).is_empty()
 }
 
 fn listener(cx: &gpui_kit::App) -> Option<AccountId> {

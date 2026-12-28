@@ -40,8 +40,9 @@ impl Tube {
         session: &Session,
         song: &VideoId,
         signature_timestamp: Option<u32>,
+        purpose: Purpose,
     ) -> Result<PlayerAnswer, TubeError> {
-        self.net.count_song(Caller::Account, Purpose::Play)?;
+        self.net.count_song(Caller::Account, purpose)?;
         let signature_timestamp = signature_timestamp.unwrap_or_else(|| yesterday(self.net.now()));
         let body = json!({
             "videoId": song.as_str(),
@@ -60,7 +61,8 @@ impl Tube {
     /// Asks for a song that has a better sound for Premium accounts.
     pub async fn tier_of(&self, session: &Session) -> Result<Tier, TubeError> {
         let rules = self.rules();
-        let answer = self.account_player(session, &rules.tier_song, None).await?;
+        let answer = self.account_player(session, &rules.tier_song, None, Purpose::Play);
+        let answer = answer.await?;
         if answer.audio.is_empty() {
             return Err(TubeError::Changed("the tier song has no sound"));
         }

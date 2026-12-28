@@ -7,6 +7,7 @@ use gpui_kit::{
 
 use crate::{
     desk::Desk,
+    downloads,
     frame::Frame,
     household,
     router::{self, Part, Route},
@@ -26,6 +27,8 @@ impl Sidebar {
         cx.observe(&router, |_, _, cx| cx.notify()).detach();
         let household = Desk::of(cx).household.clone();
         cx.observe(&household, |_, _, cx| cx.notify()).detach();
+        let downloads = Desk::of(cx).downloads.clone();
+        cx.observe(&downloads, |_, _, cx| cx.notify()).detach();
         Self
     }
 
@@ -66,6 +69,7 @@ impl Render for Sidebar {
             };
             entry(name, picture, label, route, is_on, is_wide, cx)
         };
+        let left = downloads::of(cx).view().left;
         let library = Route::Library(Part::Playlists);
         let count = household::of(cx).playlists().len();
         let muted = Look::of(cx).muted;
@@ -127,6 +131,32 @@ impl Render for Sidebar {
                 Route::Liked,
                 cx,
             ))
+            .child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .child(entry(
+                        "downloads",
+                        Icon::Download,
+                        texts::downloads(),
+                        Route::Downloads,
+                        cx,
+                    ))
+                    .when(is_wide && left > 0, |entry| {
+                        entry.child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .right(u(12.0))
+                                .flex()
+                                .items_center()
+                                .text_size(u(12.0))
+                                .text_color(muted)
+                                .child(left.to_string()),
+                        )
+                    }),
+            )
             .children(playlists)
             .when(!has_playlists, |sidebar| sidebar.child(div().flex_1()))
             .child(entry(

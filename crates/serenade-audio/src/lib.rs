@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod decode;
+mod download;
 mod engine;
 mod opus;
 mod output;
@@ -9,6 +10,7 @@ mod source;
 mod speaker;
 mod track;
 
+pub use download::{CannotDownload, Downloads};
 pub use engine::{Command, DeviceState, Engine, Event, Join, PlayState};
 pub use output::{
     Closed, Device, DeviceChoice, DeviceId, DeviceNews, Devices, Notice, Output, WindowsDevices,

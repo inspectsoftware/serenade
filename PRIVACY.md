@@ -28,15 +28,16 @@ Serenade keeps these in `%LOCALAPPDATA%\Serenade` and `%APPDATA%\Serenade`, and 
 - the queue, the volume, the last 50 searches and the last Home page
 - the lyrics you opened, and the lyrics and times you chose yourself
 - songs you like and play without an account; they are not copied to an account later
-- covers, and songs you played, encrypted for your Windows account
+- covers, and songs you played or downloaded, encrypted for your Windows account
+- which songs, albums, playlists and episodes you downloaded
 - for each account: its name and picture, the session cookies, encrypted for your Windows account, the pages of its library, and changes that YouTube has not received yet
 - a log of limited size, without song names, links or cookies
 
-Removing an account in Settings deletes what belongs to it. Delete both folders to remove everything.
+Removing an account in Settings deletes what belongs to it. Its downloads stay only if you choose so. Delete both folders to remove everything.
 
 ## Private mode
 
-In private mode Serenade adds nothing to your YouTube history, to the played songs on this PC or to your last searches. Searches go out without your account, and the browser window keeps nothing. It stays on until you turn it off.
+In private mode Serenade adds nothing to your YouTube history, to the played songs on this PC or to your last searches. Searches go out without your account, and the browser window keeps nothing. It stays on until you turn it off. What you download in private mode stays until you remove it.
 
 Serenade is still being built: the queue and the encrypted song cache are kept in private mode too, until that part is done.
 

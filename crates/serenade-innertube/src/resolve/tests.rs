@@ -9,7 +9,7 @@ use serenade_net::Net;
 use serenade_testkit::{SoundServer, Trouble, song};
 
 use super::*;
-use crate::{CookieJar, Login, Place};
+use crate::{CookieJar, Login, Place, error::LEAST_SLOWDOWN};
 
 const SONG: &str = "gAjR4_CbPpQ";
 const ACCOUNT: &str = "music.youtube.com/player";
@@ -101,6 +101,24 @@ impl Rig {
         self.server.runtime().block_on(found)
     }
 
+    fn save(&self, song: &Song, quality: Quality) -> Result<Stream, ResolveError> {
+        let want = Want {
+            quality,
+            purpose: Purpose::Save,
+            network: NetworkId("home".into()),
+            may_be_recorded: true,
+        };
+        let found = self.resolver.resolve(song, &want, &[]);
+        let found = self.server.runtime().block_on(found);
+        let found = found.map_err(|failed| failed.error)?;
+        Ok(found.playable.stream().unwrap().clone())
+    }
+
+    fn saves(&self, quality: Quality) -> Result<(String, u16), ResolveError> {
+        let stream = self.save(&song(SONG), quality)?;
+        Ok((stream.way.to_string(), stream.itag))
+    }
+
     fn way(&self) -> String {
         self.resolve(&[]).unwrap().playable.way().to_string()
     }
@@ -134,8 +152,10 @@ impl Rig {
     }
 
     fn keep(&self, itag: u16) -> SongFile {
-        let mut stream = self.stream(Quality::High, &[]);
-        stream.itag = itag;
+        let stream = Stream {
+            itag,
+            ..self.server.file("kept", vec![1; 500])
+        };
         let songs = self.server.songs();
         let id = songs.keep(&song(SONG), &stream).unwrap().unwrap();
         let file = songs.file(id).unwrap();
@@ -319,6 +339,7 @@ fn a_server_that_hangs_or_wants_a_pause_is_left_alone() {
 fn a_song_whose_sound_is_nonsense_is_fetched_again_once() {
     let rig = Rig::new();
     let file = rig.keep(251);
+    assert_eq!(rig.way(), "store");
     assert_eq!(rig.report("store", Why::Damaged), Next::SameWay);
     assert!(!file.is_complete());
     assert_eq!(rig.way(), "visionos.file");
@@ -368,19 +389,99 @@ fn a_running_live_stream_is_left_to_the_official_player() {
 }
 
 #[test]
-fn a_song_to_keep_never_comes_from_the_official_player() {
+fn a_song_is_saved_only_as_a_file() {
     let rig = Rig::new();
+    let from = |way: &str, itag| Ok((way.to_owned(), itag));
+    assert_eq!(rig.saves(Quality::High), from("visionos.file", 251));
+    assert_eq!(rig.saves(Quality::Low), from("visionos.file", 249));
+
     rig.answers(&json!({}));
-    let want = Want {
-        quality: Quality::High,
-        purpose: Purpose::Save,
-        network: NetworkId("home".into()),
-        may_be_recorded: true,
-    };
-    let song = song(SONG);
-    let found = rig.resolver.resolve(&song, &want, &[]);
-    assert!(rig.server.runtime().block_on(found).is_err());
+    assert!(matches!(
+        rig.saves(Quality::High),
+        Err(ResolveError::Changed(_))
+    ));
     assert_eq!(rig.way(), "official");
+}
+
+#[test]
+fn a_saved_song_is_not_made_of_a_worse_one_that_was_played() {
+    let rig = Rig::new();
+    rig.keep(249);
+    assert_eq!(rig.saves(Quality::Low).unwrap().0, "store");
+    assert_eq!(rig.saves(Quality::High).unwrap().0, "visionos.file");
+    rig.keep(251);
+    assert_eq!(rig.saves(Quality::High).unwrap().0, "store");
+}
+
+#[test]
+fn a_song_to_save_waits_for_the_premium_sound() {
+    let rig = Rig::new();
+    rig.sign_in(Tier::Premium);
+    rig.account_answers(&premium_answer());
+    rig.keep(251);
+    assert_eq!(rig.saves(Quality::High), Err(ResolveError::NotYet));
+    assert_eq!(rig.saves(Quality::Normal).unwrap().0, "store");
+
+    rig.resolver.solver.pretend(true);
+    let high = "web_remix.high".to_owned();
+    assert_eq!(rig.saves(Quality::High), Ok((high.clone(), 774)));
+    rig.server.trouble(ACCOUNT, Trouble::Status(403));
+    assert_eq!(rig.saves(Quality::High), Err(ResolveError::Refused));
+    rig.server.no_trouble(ACCOUNT);
+    rig.account_answers(&good_answer());
+    assert_eq!(rig.saves(Quality::High), Ok((high, 251)));
+
+    rig.server.trouble(ACCOUNT, Trouble::Status(401));
+    rig.server.file("RotateCookies", Vec::new());
+    assert_eq!(rig.saves(Quality::High), Err(ResolveError::NotYet));
+    assert!(rig.resolver.tube.session().unwrap().login().is_over());
+    assert_eq!(rig.saves(Quality::High), Err(ResolveError::NotYet));
+}
+
+#[test]
+fn only_a_lasting_refusal_ends_the_saving_of_a_song() {
+    let rig = Rig::new();
+    let gone = refusal("ERROR", "This video is unavailable");
+    let is_gone = Err(ResolveError::Unavailable(Reason::Gone));
+    rig.answers(&gone);
+    assert_eq!(rig.saves(Quality::High), is_gone);
+
+    rig.sign_in(Tier::Premium);
+    rig.account_answers(&premium_answer());
+    assert_eq!(rig.saves(Quality::Normal), Err(ResolveError::NotYet));
+    rig.resolver.solver.pretend(true);
+    let normal = "web_remix.normal".to_owned();
+    assert_eq!(rig.saves(Quality::Normal), Ok((normal, 251)));
+    rig.account_answers(&gone);
+    assert_eq!(rig.saves(Quality::Normal), is_gone);
+}
+
+#[test]
+fn an_upload_is_saved_only_through_a_premium_account() {
+    let rig = Rig::new();
+    let upload = Song {
+        kind: SongKind::Upload,
+        ..song(SONG)
+    };
+    let never = Err(ResolveError::Unavailable(Reason::NotOffered));
+    rig.account_answers(&premium_answer());
+    rig.sign_in(Tier::Free);
+    assert_eq!(rig.save(&upload, Quality::High), never);
+    rig.sign_in(Tier::Premium);
+    rig.resolver.solver.pretend(true);
+    assert_eq!(rig.save(&upload, Quality::High).unwrap().itag, 774);
+    assert_eq!(rig.asked("player"), 0);
+}
+
+#[test]
+fn nothing_is_saved_from_memory_without_internet() {
+    let nobody = "127.0.0.1:9".parse().unwrap();
+    let offline = Net::with_stand_in(nobody).unwrap();
+    let mut rig = Rig::with_net(SoundServer::start(), offline);
+    rig.resolver.per_way = Duration::from_secs(10);
+    rig.keep(249);
+    assert_eq!(rig.saves(Quality::High), Err(ResolveError::Offline));
+    assert_eq!(rig.way(), "store");
 }
 
 #[test]

@@ -19,7 +19,7 @@ use serenade_core::{
 };
 
 use crate::{
-    Store,
+    Pin, Store,
     seal::{Broken, OVERHEAD, Seal},
     store::unix_now,
 };
@@ -27,22 +27,8 @@ use crate::{
 pub const SLOT: u64 = 1 << 20;
 const HEADER: usize = 16 << 10;
 const HEADERS: u64 = 2;
+const MOST_PINS: usize = 50;
 const FORMAT: &[u8] = b"serenade song 1";
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct Pin {
-    pub kind: PinKind,
-    pub id: String,
-    pub account: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum PinKind {
-    Song,
-    Album,
-    Playlist,
-    Episode,
-}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct About {
@@ -170,6 +156,20 @@ impl SongFile {
         !self.state().saved_for.is_empty()
     }
 
+    pub fn saved_for(&self) -> Vec<Pin> {
+        self.state().saved_for.clone()
+    }
+
+    pub fn missing_slot(&self) -> Option<usize> {
+        self.state().slots.iter().position(|is_here| !is_here)
+    }
+
+    pub fn part_here(&self) -> f32 {
+        let state = self.state();
+        let here = state.slots.iter().filter(|is_here| **is_here).count();
+        here as f32 / state.slots.len().max(1) as f32
+    }
+
     pub fn stream(&self) -> Stream {
         let about = self.about();
         Stream {
@@ -217,8 +217,12 @@ impl SongFile {
         }
     }
 
-    pub fn save_for(&self, pins: Vec<Pin>) -> io::Result<()> {
+    pub fn save_for(&self, mut pins: Vec<Pin>) -> io::Result<()> {
+        pins.truncate(MOST_PINS);
         let mut state = self.state();
+        if state.saved_for == pins {
+            return Ok(());
+        }
         let before = std::mem::replace(&mut state.saved_for, pins);
         if let Err(error) = self.write_header(&mut state) {
             state.saved_for = before;

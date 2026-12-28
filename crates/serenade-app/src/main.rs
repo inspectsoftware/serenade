@@ -5,6 +5,7 @@ mod arrangement;
 mod catalogue;
 mod covers;
 mod desk;
+mod downloads;
 mod frame;
 mod household;
 mod keys;

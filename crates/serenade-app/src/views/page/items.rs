@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, Div, DragMoveEvent, ElementId, EmptyView, FontWeight,
+    AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, ElementId, EmptyView, FontWeight,
     MouseButton, MouseDownEvent, Role, ScrollHandle, SharedString, Stateful, TestSupportExt,
     Window, div, prelude::*, px, relative,
 };
@@ -9,6 +9,7 @@ use serenade_core::{
     catalogue::{Collection, CollectionKind, Cover, Item, Named, Song},
     settings::ListKind,
 };
+use serenade_player::Order;
 
 use super::{
     PageView,
@@ -21,7 +22,7 @@ use super::{
     },
 };
 use crate::{
-    menus,
+    downloads, menus,
     playing::{How, describe},
     router::{self, Route},
     texts,
@@ -56,7 +57,7 @@ impl PageView {
             Some(title) => title.clone().into(),
             None => texts::best_match(),
         };
-        let more = section.more.clone();
+        let (more, can_retry) = (section.more.clone(), section.can_retry);
         let strip = self.strips.get(&number).cloned();
         let arrows = strip.filter(|strip| strip.max_offset().x > px(1.0));
         div()
@@ -88,6 +89,14 @@ impl PageView {
                             cx,
                         )),
                 )
+            })
+            .when(can_retry, |line| {
+                let muted = Look::of(cx).muted;
+                let retry = |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                    downloads::order(Order::TryAgain, cx);
+                };
+                let retry = link_text("retry-missing", texts::try_again(), retry, cx);
+                line.child(div().text_size(u(13.0)).text_color(muted).child(retry))
             })
             .when_some(arrows, |line, strip| {
                 line.child(self.arrow(number, false, &strip, cx))
@@ -514,7 +523,9 @@ impl PageView {
         let song = as_song(&item);
         let can_play = song.is_none_or(|song| song.playable);
         let is_explicit = song.is_some_and(|song| song.explicit);
-        let second = second_line(&item, columns);
+        let why_missing = song.and_then(|song| self.why_missing(song, cx));
+        let second = why_missing.unwrap_or_else(|| second_line(&item, columns));
+        let mark = song.and_then(|song| self.mark(song, cx));
         let group = SharedString::from(format!("row-{}-{}", at.section, at.item));
         let element = div()
             .group(group.clone())
@@ -540,17 +551,22 @@ impl PageView {
                             .when(is_now, |title| title.text_color(accent))
                             .child(words.title.clone()),
                     )
-                    .when(is_explicit || !second.is_empty(), |text| {
-                        text.child(
-                            div()
-                                .flex()
-                                .gap(u(6.0))
-                                .text_size(u(13.0))
-                                .text_color(muted)
-                                .when(is_explicit, |line| line.child(explicit(cx)))
-                                .child(div().truncate().child(second)),
-                        )
-                    }),
+                    .when(
+                        is_explicit || mark.is_some() || !second.is_empty(),
+                        |text| {
+                            text.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(u(6.0))
+                                    .text_size(u(13.0))
+                                    .text_color(muted)
+                                    .children(mark)
+                                    .when(is_explicit, |line| line.child(explicit(cx)))
+                                    .child(div().truncate().child(second)),
+                            )
+                        },
+                    ),
             )
             .when_some(columns, |row, columns| {
                 let heart = self.heart_cell(at, song, [16.0, HEART], &group, cx);
@@ -603,6 +619,7 @@ impl PageView {
         let album = song.as_ref().and_then(|song| song.album.as_ref());
         let album = album.map_or_else(dash, |album| album.name.clone().into());
         let group = SharedString::from(format!("row-{}-{}", at.section, at.item));
+        let mark = song.as_ref().and_then(|song| self.mark(song, cx));
         let heart = self.heart_cell(at, song.as_ref(), [13.0, SMALL_HEART], &group, cx);
         let element = div()
             .group(group)
@@ -618,9 +635,14 @@ impl PageView {
             .when(!can_play, |row| row.opacity(0.5))
             .child(self.number(at, is_now, cx))
             .child(
-                text_cell(0.4, words.title.clone())
+                stretch(0.4)
+                    .flex()
+                    .items_center()
+                    .gap(u(6.0))
                     .font_weight(FontWeight::MEDIUM)
-                    .when(is_now, |title| title.text_color(accent)),
+                    .when(is_now, |title| title.text_color(accent))
+                    .child(div().truncate().child(words.title.clone()))
+                    .children(mark),
             )
             .when(columns.artist, |row| {
                 row.child(text_cell(0.27, artist).text_color(muted))

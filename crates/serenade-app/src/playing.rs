@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use gpui_kit::{AppContext, Context, Entity, EventEmitter, SharedString, Task, WeakEntity};
+use gpui_kit::{App, AppContext, Context, Entity, EventEmitter, SharedString, Task, WeakEntity};
 use serenade_audio::PlayState;
 use serenade_core::{
     PlaylistId, VideoId, Volume, brand,
@@ -17,6 +17,7 @@ use tokio::sync::{mpsc::UnboundedReceiver, watch};
 use crate::{
     catalogue::{Answer, Catalogue, Trouble},
     covers::Covers,
+    downloads,
     notices::{Notice, why_official},
     texts,
     theme::{Hues, Look, hues_of},
@@ -228,6 +229,7 @@ impl Playing {
         cx: &mut Context<Self>,
     ) {
         let answer = self.catalogue.songs(None, list);
+        let list = list.clone();
         self.finding = Some(cx.spawn(async move |playing, cx| {
             let answer = answer.await;
             let _ = playing.update(cx, |playing, cx| {
@@ -239,10 +241,10 @@ impl Playing {
                         playing.play_all(found.songs, origin, how, rest, cx);
                     }
                     Ok(_) => Notice::problem(texts::list_is_empty()).show(cx),
-                    Err(trouble) => {
-                        Notice::problem(texts::cannot_open_list(describe(&trouble).to_string()))
-                            .show(cx)
-                    }
+                    Err(trouble) => match without_internet(&trouble, &list, cx) {
+                        Some(songs) => playing.play_all(songs, origin, how, Rest::Nothing, cx),
+                        None => tell_about_list(&trouble, cx),
+                    },
                 }
             });
         }));
@@ -351,15 +353,15 @@ impl Playing {
         cx: &mut Context<Self>,
     ) {
         let first = self.catalogue.songs(None, list);
-        let catalogue = self.catalogue.clone();
+        let (catalogue, list) = (self.catalogue.clone(), list.clone());
         cx.spawn(async move |playing, cx| {
             let songs = all_songs(first, &catalogue).await;
             let _ = playing.update(cx, |playing, cx| match songs {
                 Ok(songs) => playing.add(songs, origin, is_next, cx),
-                Err(trouble) => {
-                    Notice::problem(texts::cannot_open_list(describe(&trouble).to_string()))
-                        .show(cx)
-                }
+                Err(trouble) => match without_internet(&trouble, &list, cx) {
+                    Some(songs) => playing.add(songs, origin, is_next, cx),
+                    None => tell_about_list(&trouble, cx),
+                },
             });
         })
         .detach();
@@ -459,6 +461,19 @@ impl Playing {
             });
         }));
     }
+}
+
+fn without_internet(trouble: &Trouble, list: &PlaylistId, cx: &App) -> Option<Vec<Song>> {
+    let songs = match trouble {
+        Trouble::Offline => downloads::of(cx).songs_of(list),
+        _ => Vec::new(),
+    };
+    Some(songs).filter(|songs| !songs.is_empty())
+}
+
+fn tell_about_list(trouble: &Trouble, cx: &mut App) {
+    let why = describe(trouble).to_string();
+    Notice::problem(texts::cannot_open_list(why)).show(cx);
 }
 
 fn nothing_yet() -> View {

@@ -124,7 +124,8 @@ fn save_queue(database: &mut Connection, queue: &SavedQueue) -> rusqlite::Result
     change.execute(
         "DELETE FROM songs WHERE video_id NOT IN
          (SELECT video_id FROM queue UNION SELECT video_id FROM files
-          UNION SELECT video_id FROM local_likes UNION SELECT video_id FROM local_history)",
+          UNION SELECT video_id FROM local_likes UNION SELECT video_id FROM local_history
+          UNION SELECT video_id FROM saved_songs UNION SELECT video_id FROM unsavable)",
         [],
     )?;
     change.commit()

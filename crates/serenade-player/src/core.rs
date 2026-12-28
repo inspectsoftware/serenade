@@ -590,9 +590,9 @@ impl<P: StreamProvider> Core<P> {
         let may_prepare = current.is_near_end && current.failed_successors < FAILURES_IN_A_ROW;
         if may_prepare && self.next.is_none() {
             self.next = self.new_slot(entry, Duration::ZERO);
+            let wait = self.until_jumps_settle();
             let load = self.next.as_ref().map(|next| next.load);
-            load.into_iter()
-                .for_each(|load| self.search(load, Duration::ZERO));
+            load.into_iter().for_each(|load| self.search(load, wait));
         }
     }
 
@@ -1047,6 +1047,13 @@ impl<P: StreamProvider> Core<P> {
         } else {
             wait
         }
+    }
+
+    fn until_jumps_settle(&self) -> Duration {
+        let since = self.jumped_at.map(|at| at.elapsed());
+        since.map_or(Duration::ZERO, |since| {
+            self.pace.between_jumps.saturating_sub(since)
+        })
     }
 
     fn new_slot(&mut self, entry: EntryId, start: Duration) -> Option<Slot> {

@@ -1,0 +1,20 @@
+CREATE TABLE saved (
+    id INTEGER PRIMARY KEY,
+    pin TEXT NOT NULL UNIQUE,
+    about TEXT,
+    hidden INTEGER NOT NULL,
+    checked_at INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE saved_songs (
+    saved_id INTEGER NOT NULL REFERENCES saved ON DELETE CASCADE,
+    place INTEGER NOT NULL,
+    video_id TEXT NOT NULL REFERENCES songs,
+    PRIMARY KEY (saved_id, place)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE unsavable (
+    video_id TEXT PRIMARY KEY REFERENCES songs ON DELETE CASCADE,
+    why TEXT NOT NULL,
+    found_at INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;

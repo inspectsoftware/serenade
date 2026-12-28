@@ -2,13 +2,14 @@ use std::{path::PathBuf, sync::Arc};
 
 use gpui_kit::{App, AppContext, Entity, FocusHandle, Global, Window};
 use serenade_core::{VideoId, catalogue::Song};
-use serenade_player::{Command, Message};
+use serenade_player::{Command, Message, Order};
 use serenade_store::{SettingsFile, SongStore, Store};
 
 use crate::{
     arrangement::{Arrangement, Side},
     catalogue::Catalogue,
     covers::Covers,
+    downloads::{self, Downloads},
     household::{Household, ListenerChanged},
     menus::OpenMenu,
     notices::Notices,
@@ -29,6 +30,7 @@ pub struct Desk {
     pub covers: Entity<Covers>,
     pub household: Entity<Household>,
     pub playing: Entity<Playing>,
+    pub downloads: Entity<Downloads>,
     pub preferences: Entity<Preferences>,
     pub notices: Entity<Notices>,
     pub menu: Entity<OpenMenu>,
@@ -75,6 +77,7 @@ impl Desk {
         let household = cx.new(|cx| Household::new(reception, catalogue.clone(), cx));
         let preferences = cx.new(|_| Preferences::new(settings));
         let playing = cx.new(|cx| Playing::new(catalogue.clone(), covers.clone(), cx));
+        let downloads = cx.new(|_| Downloads::default());
         let notices = cx.new(|_| Notices::default());
         let menu = cx.new(|_| OpenMenu::default());
         let router = cx.new(|_| Router::default());
@@ -100,6 +103,7 @@ impl Desk {
         .detach();
         cx.subscribe(&household, |_, _: &ListenerChanged, cx| {
             Self::play(cx, Command::ChangeListener);
+            downloads::order(Order::ChangeListener, cx);
             let router = Self::of(cx).router.clone();
             router.update(cx, |router, cx| router.start_over(cx));
         })
@@ -142,8 +146,10 @@ impl Desk {
                         wishes.file = file;
                     });
                 }
+                let settings = settings.in_force();
+                downloads::order(Order::UseSettings(settings.clone()), cx);
                 playing.update(cx, |playing, cx| {
-                    playing.send(Command::UseSettings(settings.in_force()), cx);
+                    playing.send(Command::UseSettings(settings), cx);
                 });
             }
         })
@@ -156,6 +162,7 @@ impl Desk {
             covers,
             household,
             playing,
+            downloads,
             preferences,
             notices,
             menu,

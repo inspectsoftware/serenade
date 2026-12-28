@@ -28,6 +28,9 @@ icon_assets!(
         ChevronLeft,
         ChevronRight,
         CircleAlert,
+        CircleArrowDown,
+        CircleCheck,
+        CircleDashed,
         Clock,
         Compass,
         Disc3,
@@ -92,6 +95,8 @@ pub enum Icon {
     Descending,
     Dislike,
     Down,
+    Download,
+    Downloaded,
     Edit,
     Explore,
     Fill,
@@ -144,6 +149,7 @@ pub enum Icon {
     Unpin,
     Up,
     Video,
+    Waiting,
 }
 
 impl Icon {
@@ -163,6 +169,8 @@ impl Icon {
             Self::Descending => "icons/arrow-down.svg",
             Self::Dislike => "icons/thumbs-down.svg",
             Self::Down => "icons/chevron-down.svg",
+            Self::Download => "icons/circle-arrow-down.svg",
+            Self::Downloaded => "icons/circle-check.svg",
             Self::Edit => "icons/pencil.svg",
             Self::Explore => "icons/compass.svg",
             Self::Fill => "icons/maximize-2.svg",
@@ -215,6 +223,7 @@ impl Icon {
             Self::Unpin => "icons/pin-off.svg",
             Self::Up => "icons/arrow-up.svg",
             Self::Video => "icons/monitor-play.svg",
+            Self::Waiting => "icons/circle-dashed.svg",
         }
     }
 }
@@ -256,7 +265,7 @@ impl AssetSource for Assets {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 62] = [
+    const ALL: [Icon; 65] = [
         Icon::Account,
         Icon::Album,
         Icon::Artist,
@@ -267,6 +276,8 @@ mod tests {
         Icon::Descending,
         Icon::Dislike,
         Icon::Down,
+        Icon::Download,
+        Icon::Downloaded,
         Icon::Edit,
         Icon::Explore,
         Icon::Fill,
@@ -319,6 +330,7 @@ mod tests {
         Icon::Unpin,
         Icon::Up,
         Icon::Video,
+        Icon::Waiting,
     ];
 
     #[test]

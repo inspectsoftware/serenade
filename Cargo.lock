@@ -8029,6 +8029,7 @@ dependencies = [
  "serenade-store",
  "serenade-testkit",
  "serenade-win",
+ "thiserror 2.0.27",
  "tokio",
  "tracing",
  "url",
