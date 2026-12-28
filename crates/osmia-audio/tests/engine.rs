@@ -23,10 +23,10 @@ const ONE: LoadId = LoadId(1);
 const TWO: LoadId = LoadId(2);
 
 struct Rig {
-    server: SoundServer,
-    devices: FakeDevices,
     engine: Engine,
     events: UnboundedReceiver<Event>,
+    server: SoundServer,
+    devices: FakeDevices,
 }
 
 impl Rig {
@@ -39,7 +39,8 @@ impl Rig {
         let net = Net::with_stand_in(server.address()).unwrap();
         let for_engine = devices.clone();
         let make = move |notice| for_engine.with_notice(notice);
-        let (engine, events) = Engine::start(net, server.runtime().clone(), make).unwrap();
+        let (songs, runtime) = (server.songs().clone(), server.runtime().clone());
+        let (engine, events) = Engine::start(net, songs, runtime, make).unwrap();
         Self {
             server,
             devices,

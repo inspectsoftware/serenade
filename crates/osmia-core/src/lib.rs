@@ -5,7 +5,12 @@ pub mod catalogue;
 pub mod helper;
 mod ids;
 pub mod link;
+pub mod log;
+pub mod provider;
+pub mod queue;
+pub mod rules;
 mod secret;
+pub mod settings;
 pub mod stream;
 mod volume;
 

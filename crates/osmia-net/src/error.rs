@@ -16,6 +16,8 @@ pub enum NetError {
     BudgetUsed { retry_in: Duration },
     #[error("the answer could not be read")]
     Unreadable,
+    #[error("the answer is too large")]
+    TooLarge,
     #[error("the request failed: {0}")]
     Failed(#[source] reqwest::Error),
 }

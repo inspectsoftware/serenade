@@ -1,0 +1,90 @@
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use osmia_core::{
+    catalogue::Song,
+    provider::Tried,
+    queue::EntryId,
+    stream::{LoadId, Stream, WayId, Why},
+};
+use tokio::task::{AbortHandle, JoinHandle};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    Waiting,
+    Searching,
+    Loaded,
+    Replacing(Why),
+    Failed,
+}
+
+pub struct Slot {
+    pub load: LoadId,
+    pub entry: EntryId,
+    pub song: Arc<Song>,
+    pub start: Duration,
+    pub stage: Stage,
+    pub task: Option<Task>,
+    pub stream: Option<Stream>,
+    pub tried: Tried,
+    pub skip: Vec<WayId>,
+    pub offline_since: Option<Instant>,
+    pub is_near_end: bool,
+    pub is_over: bool,
+    pub failed_successors: usize,
+    replaced_at: Vec<Instant>,
+}
+
+impl Slot {
+    pub fn new(load: LoadId, entry: EntryId, song: Arc<Song>, start: Duration) -> Self {
+        Self {
+            load,
+            entry,
+            song,
+            start,
+            stage: Stage::Waiting,
+            task: None,
+            stream: None,
+            tried: Tried::new(),
+            skip: Vec::new(),
+            offline_since: None,
+            is_near_end: false,
+            is_over: false,
+            failed_successors: 0,
+            replaced_at: Vec::new(),
+        }
+    }
+
+    pub fn is_in_engine(&self) -> bool {
+        matches!(self.stage, Stage::Loaded | Stage::Replacing(_))
+    }
+
+    pub fn wait_at(&mut self, start: Duration) {
+        self.stage = Stage::Waiting;
+        self.task = None;
+        self.start = start;
+        self.offline_since = None;
+    }
+
+    pub fn replacements_within(&mut self, window: Duration, now: Instant) -> usize {
+        self.replaced_at.retain(|at| now - *at < window);
+        self.replaced_at.push(now);
+        self.replaced_at.len()
+    }
+}
+
+pub struct Task(AbortHandle);
+
+impl From<JoinHandle<()>> for Task {
+    fn from(task: JoinHandle<()>) -> Self {
+        Self(task.abort_handle())
+    }
+}
+
+impl Drop for Task {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}

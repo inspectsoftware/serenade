@@ -1,67 +1,165 @@
 use std::{
     io::BufRead,
+    path::PathBuf,
+    sync::Arc,
     thread,
     time::{Duration, Instant},
 };
 
 use clap::Args;
-use osmia_audio::{Command, Engine, Event, Join, PlayState, WindowsDevices};
+use osmia_audio::{Engine, PlayState, WindowsDevices};
 use osmia_core::{
-    VideoId, Volume,
-    stream::{LoadId, Stream},
+    PlaylistId, VideoId, Volume,
+    catalogue::{Song, SongKind},
+    link::{self, Pasted},
+    log,
+    provider::StreamProvider,
+    queue::{EntryId, Repeat},
 };
-use osmia_innertube::{Place, Tube};
-use osmia_net::{Net, Purpose};
+use osmia_innertube::{Place, Resolver, Tube};
+use osmia_net::Net;
+use osmia_player::{Command, Message, Parts, Player, View, windows_network};
+use osmia_services::{Feed, Keys};
+use osmia_store::{Folders, Secrets, SettingsFile, SongStore, Store};
 use tokio::{
-    runtime::Runtime,
+    runtime::{Handle, Runtime},
     sync::mpsc::{UnboundedReceiver, unbounded_channel},
 };
 
 use crate::Failure;
 
+const KEYS: &str = "keys: p, n, b, a second to seek to, v 40, m, s, r, q";
+const HLS: &str = "visionos.hls";
+
 #[derive(Args)]
 pub struct Songs {
-    /// Video ids, played one after another
-    #[arg(required = true)]
+    /// Video ids, playlist ids or links; without any the last queue comes back
     songs: Vec<String>,
-    /// Uses the live-style segments instead of the file
+    /// Uses only the live-style segments, never the file
     #[arg(long)]
     hls: bool,
     /// Loudness in percent
-    #[arg(long, default_value_t = 40)]
-    volume: u8,
+    #[arg(long)]
+    volume: Option<u8>,
+    /// Where the queue, the kept songs and the log are
+    #[arg(long, default_value = "target/play")]
+    folder: PathBuf,
 }
 
-const REPLACEMENTS: u32 = 3;
-
-struct Player {
-    tube: Tube,
-    songs: Vec<VideoId>,
-    hls: bool,
-    engine: Engine,
-    is_playing: bool,
-    replaced: u32,
+struct Screen {
     started: Instant,
+    shown: Option<(Option<EntryId>, PlayState, Option<String>)>,
+    has_played: bool,
 }
 
-pub fn run(songs: Songs) -> Result<(), Failure> {
-    let ids: Option<Vec<_>> = songs.songs.iter().map(|id| VideoId::parse(id)).collect();
+pub fn run(songs: &Songs) -> Result<(), Failure> {
+    let folders = Folders::under(&songs.folder);
+    let _log = log::start(&folders.logs())?;
     let runtime = Runtime::new()?;
+    runtime.block_on(play(songs, &folders))
+}
+
+async fn play(wanted: &Songs, folders: &Folders) -> Result<(), Failure> {
     let net = Net::new()?;
-    let (engine, events) = Engine::start(net.clone(), runtime.handle().clone(), |notice| {
-        WindowsDevices::new(notice).expect("Windows lists its sound devices")
-    })?;
-    engine.send(Command::SetVolume(Volume::from(songs.volume)));
-    let player = Player {
-        tube: Tube::new(net, Place::default(), None),
-        songs: ids.ok_or("a video id is wrong")?,
-        hls: songs.hls,
-        engine,
-        is_playing: true,
-        replaced: 0,
+    let tube = Arc::new(Tube::new(net.clone(), Place::default(), None));
+    let songs = find_songs(&tube, &wanted.songs).await?;
+    let (player, messages) = start(wanted, folders, net, tube).await?;
+    if let Some(volume) = wanted.volume {
+        player.send(Command::SetVolume(Volume::from(volume)));
+    }
+    if !songs.is_empty() {
+        player.send(Command::PlaySongs {
+            songs,
+            origin: None,
+            first: 0,
+            from: Duration::ZERO,
+        });
+    }
+    let screen = Screen {
         started: Instant::now(),
+        shown: None,
+        has_played: false,
     };
-    runtime.block_on(player.play(events))
+    screen.follow(&player, messages).await;
+    player.close().await;
+    Ok(())
+}
+
+async fn start(
+    wanted: &Songs,
+    folders: &Folders,
+    net: Net,
+    tube: Arc<Tube>,
+) -> Result<(Player, UnboundedReceiver<Message>), Failure> {
+    let (store, recovery) = Store::open(&folders.database())?;
+    if let Some(recovery) = recovery {
+        println!("the database was damaged: {recovery:?}");
+    }
+    let settings = SettingsFile::open(folders.settings())?.settings();
+    let key = Secrets::new(folders.secrets()).key("audio")?;
+    let kept = folders.audio().join(if wanted.hls { "hls" } else { "" });
+    let songs = SongStore::open(kept, &key, store.clone(), settings.song_cache_mb)?;
+    let provider = Resolver::new(tube.clone(), store.clone(), songs.clone());
+    let feed = Feed::new(net.clone(), folders.rules(), Keys::built_in());
+    if wanted.hls {
+        let mut rules = feed.best_known();
+        rules.order.guest = vec![HLS.to_owned()];
+        provider.use_rules(rules);
+    }
+    let devices = |notice| WindowsDevices::new(notice).expect("Windows lists its sound devices");
+    let (engine, events) = Engine::start(net, songs.clone(), Handle::current(), devices)?;
+    let parts = Parts {
+        provider: Arc::new(provider),
+        engine,
+        events,
+        store,
+        songs,
+        settings,
+        feed: (!wanted.hls).then(|| Arc::new(feed)),
+        network: Arc::new(windows_network),
+    };
+    Ok(Player::start(parts).await?)
+}
+
+async fn find_songs(tube: &Tube, texts: &[String]) -> Result<Vec<Song>, Failure> {
+    let mut songs = Vec::new();
+    for text in texts {
+        let (song, list) = match link::read(text) {
+            Pasted::Song { song, list, .. } => (Some(song), list),
+            Pasted::Page(page) => (None, PlaylistId::parse(page.id.as_str())),
+            _ => match VideoId::parse(text) {
+                Some(song) => (Some(song), None),
+                None => (None, PlaylistId::parse(text)),
+            },
+        };
+        match (song, list) {
+            (Some(song), None) => songs.push(describe(tube, song).await),
+            (_, Some(list)) => songs.extend(tube.up_next(None, list).await?.songs),
+            (None, None) => return Err(format!("{text} is no song and no playlist").into()),
+        }
+    }
+    Ok(songs)
+}
+
+async fn describe(tube: &Tube, id: VideoId) -> Song {
+    let found = tube.up_next(Some(id.clone()), id.radio()).await;
+    let known = found.ok().and_then(|found| {
+        let mut songs = found.songs.into_iter();
+        songs.find(|song| song.id == id)
+    });
+    known.unwrap_or_else(|| Song {
+        title: id.as_str().to_owned(),
+        id,
+        artists: Vec::new(),
+        album: None,
+        duration: None,
+        cover: None,
+        kind: SongKind::Song,
+        explicit: false,
+        playable: true,
+        note: None,
+        counterpart: None,
+    })
 }
 
 fn typed_lines() -> UnboundedReceiver<String> {
@@ -76,104 +174,80 @@ fn typed_lines() -> UnboundedReceiver<String> {
     lines
 }
 
-impl Player {
-    async fn play(mut self, mut events: UnboundedReceiver<Event>) -> Result<(), Failure> {
+impl Screen {
+    async fn follow(mut self, player: &Player, mut messages: UnboundedReceiver<Message>) {
+        let mut view = player.view();
         let mut lines = typed_lines();
         let mut has_keyboard = true;
-        self.started = Instant::now();
-        let (load, stream) = (LoadId(0), self.stream(0).await?);
-        let sound = describe(&stream);
-        self.say(&format!("found song 1: {sound}"));
-        self.engine.send(Command::Load {
-            load,
-            stream,
-            start: Duration::ZERO,
-            play: true,
-        });
+        self.say(KEYS);
+        self.list(&view.borrow().clone(), player);
         loop {
+            let now = view.borrow_and_update().clone();
+            self.show(&now);
+            let is_idle = now.now.state == PlayState::Idle;
+            if is_idle && (self.has_played || !has_keyboard) {
+                return;
+            }
             tokio::select! {
-                event = events.recv() => {
-                    let event = event.ok_or("the engine stopped")?;
-                    let is_last = event == Event::Ended(LoadId(self.songs.len() as u64 - 1));
-                    self.follow(event).await?;
-                    if is_last {
-                        return Ok(());
-                    }
-                }
+                changed = view.changed() => if changed.is_err() {
+                    return;
+                },
+                Some(message) = messages.recv() => self.say(&describe_message(&message)),
                 line = lines.recv(), if has_keyboard => match line.as_deref().map(str::trim) {
-                    Some("q") => return Ok(()),
-                    Some(line) => self.obey(line),
+                    Some("q") => return,
+                    Some(line) => self.obey(line, player, &now),
                     None => has_keyboard = false,
                 },
             }
         }
     }
 
-    async fn follow(&mut self, event: Event) -> Result<(), Failure> {
-        match &event {
-            Event::Position { .. } => return Ok(()),
-            Event::NearEnd(LoadId(at)) => {
-                let next = at + 1;
-                if (next as usize) < self.songs.len() {
-                    let stream = self.stream(next as usize).await?;
-                    self.engine.send(Command::Prepare {
-                        load: LoadId(next),
-                        stream,
-                        join: Join::Album,
-                    });
-                }
-            }
-            Event::NeedStream { load, why } => {
-                self.replaced += 1;
-                if self.replaced > REPLACEMENTS {
-                    return Err(format!("the stream failed too often, last: {why:?}").into());
-                }
-                match self.replaced {
-                    1 => self.tube.change_listener().await?,
-                    _ => self.hls = true,
-                }
-                let stream = self.stream(load.0 as usize).await?;
-                self.engine.send(Command::Replace {
-                    load: *load,
-                    stream,
-                });
-            }
-            Event::State(state) => self.is_playing = *state != PlayState::Paused,
-            _ => {}
+    fn list(&self, view: &View, player: &Player) {
+        let count = view.queue.len();
+        if let Some(entry) = view.queue.current() {
+            let at = player.position().borrow().at.as_secs_f32();
+            let title = &entry.song.title;
+            self.say(&format!("queue: {count} songs, at {title}, {at:.1} s"));
         }
-        self.say(&format!("{event:?}"));
-        Ok(())
     }
 
-    fn obey(&self, line: &str) {
+    fn show(&mut self, view: &View) {
+        let entry = view.queue.current();
+        let way = view.now.way.as_ref().map(ToString::to_string);
+        let shown = (entry.map(|entry| entry.id), view.now.state, way.clone());
+        self.has_played |= view.now.state == PlayState::Playing;
+        if self.shown.as_ref() == Some(&shown) {
+            return;
+        }
+        self.shown = Some(shown);
+        let title = entry.map_or("nothing", |entry| &entry.song.title);
+        let way = way.unwrap_or_default();
+        self.say(&format!("{:?} {way} {title}", view.now.state));
+    }
+
+    fn obey(&self, line: &str, player: &Player, view: &View) {
         let command = match line {
-            "p" if self.is_playing => Command::Pause,
-            "p" => Command::Play,
-            "n" => Command::Skip,
-            "d" => Command::ListDevices,
+            "p" => Command::Toggle,
+            "n" => Command::Next,
+            "b" => Command::Previous,
+            "m" => Command::Mute(!view.now.is_muted),
+            "s" => Command::Shuffle(!view.queue.is_shuffled()),
+            "r" => Command::Repeat(match view.queue.repeat() {
+                Repeat::Off => Repeat::All,
+                Repeat::All => Repeat::One,
+                Repeat::One => Repeat::Off,
+            }),
             other => match (
                 other.parse(),
                 other.strip_prefix("v ").and_then(Volume::typed),
             ) {
                 (Ok(seconds), _) => Command::Seek(Duration::from_secs(seconds)),
                 (_, Some(volume)) => Command::SetVolume(volume),
-                _ => return self.say("keys: p, n, a second to seek to, v 40, d, q"),
+                _ => return self.say(KEYS),
             },
         };
         self.say(&format!("> {line}"));
-        self.engine.send(command);
-    }
-
-    async fn stream(&self, at: usize) -> Result<Stream, Failure> {
-        let song = self.songs.get(at).ok_or("no such song")?;
-        let answer = self.tube.guest_player(song, Purpose::Play).await?;
-        let stream = if self.hls {
-            answer.guest_hls()
-        } else {
-            answer.guest_file()
-        };
-        let problem = answer.reason.unwrap_or(answer.status);
-        stream.ok_or_else(|| format!("no stream for {}: {problem}", song.as_str()).into())
+        player.send(command);
     }
 
     fn say(&self, text: &str) {
@@ -181,12 +255,10 @@ impl Player {
     }
 }
 
-fn describe(stream: &Stream) -> String {
-    format!(
-        "itag {}, {:?}, {:.1} s, loudness {:?} dB",
-        stream.itag,
-        stream.codec,
-        stream.duration.as_secs_f32(),
-        stream.loudness_db
-    )
+fn describe_message(message: &Message) -> String {
+    match message {
+        Message::CannotPlay { song, why } => format!("{}: {why}", song.title),
+        Message::SavedSongDamaged(song) => format!("{}: the kept file is damaged", song.title),
+        other => format!("{other:?}"),
+    }
 }

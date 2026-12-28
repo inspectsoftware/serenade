@@ -27,9 +27,15 @@ cargo xtask check
 
 `cargo xtask probe browse` opens every kind of page on the real YouTube Music and loads one song, without an account. `cargo xtask fixtures` records the answers for the tests again.
 
-`cargo xtask play <video id> [<video id>]` plays songs one after another without an account. `--hls` uses the segments that Osmia falls back to, and `--volume 40` sets the loudness.
+`cargo xtask play` plays video ids, playlist ids and links without an account. Without any of them it goes on with the last queue. `--hls` uses the segments that Osmia falls back to, and `--volume 40` sets the loudness. Its queue, kept songs and log are in `target/play`.
 
 `cargo xtask probe solver` asks the real YouTube whether its player script still works with Osmia. The other questions of `probe` open a sign-in window. Use a test account for them, never your main one.
+
+## Fixes without an update
+
+YouTube changes often. [`rules/rules.json`](rules/rules.json) says how Osmia introduces itself to YouTube and in which order it tries things. The app has a copy built in and reads a newer one from the `rules` branch, at most once a day and after failures. It accepts only a file that is signed, newer, at most 1 MB, and names no host outside the built-in list. A switch turns this off.
+
+The maintainer makes the keys once with `cargo xtask keys --to <folder outside the repository>`, and signs a changed file with `cargo xtask sign-rules --key <private key>`.
 
 ## Licence
 

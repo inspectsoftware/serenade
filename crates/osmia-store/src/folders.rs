@@ -1,0 +1,62 @@
+use std::{
+    env,
+    path::{Path, PathBuf},
+};
+
+use osmia_core::brand;
+
+#[derive(Clone, Debug)]
+pub struct Folders {
+    data: PathBuf,
+    settings: PathBuf,
+}
+
+impl Folders {
+    pub fn find() -> Option<Self> {
+        let program = env::current_exe().ok()?;
+        let beside = program.parent()?;
+        if beside.join("portable").exists() {
+            return Some(Self::under(&beside.join("data")));
+        }
+        let own = |variable| Some(PathBuf::from(env::var_os(variable)?).join(brand::NAME));
+        Some(Self {
+            data: own("LOCALAPPDATA")?,
+            settings: own("APPDATA")?,
+        })
+    }
+
+    pub fn under(folder: &Path) -> Self {
+        Self {
+            data: folder.to_owned(),
+            settings: folder.to_owned(),
+        }
+    }
+
+    pub fn database(&self) -> PathBuf {
+        self.data.join("osmia.db")
+    }
+
+    pub fn audio(&self) -> PathBuf {
+        self.data.join("audio")
+    }
+
+    pub fn covers(&self) -> PathBuf {
+        self.data.join("covers")
+    }
+
+    pub fn secrets(&self) -> PathBuf {
+        self.data.join("secrets")
+    }
+
+    pub fn rules(&self) -> PathBuf {
+        self.data.join("rules")
+    }
+
+    pub fn logs(&self) -> PathBuf {
+        self.data.join("logs")
+    }
+
+    pub fn settings(&self) -> PathBuf {
+        self.settings.join("settings.json")
+    }
+}

@@ -1,9 +1,14 @@
+use std::{sync::Arc, time::Duration};
+
 use osmia_core::{
     PageId, VideoId,
     catalogue::{Continuation, Cover, Item, PageLink, SongKind},
+    provider::Purpose,
+    rules::Rules,
 };
 use osmia_innertube::{Place, Tube, TubeError, covers};
-use osmia_net::{Net, NetError, Purpose};
+use osmia_net::{Net, NetError};
+use osmia_store::CoverStore;
 use osmia_testkit::fixture;
 use serde_json::{Value, json};
 use wiremock::{
@@ -112,7 +117,10 @@ async fn the_guest_player_never_sends_an_account() {
         .mount(&server)
         .await;
     let song = VideoId::parse("gAjR4_CbPpQ").unwrap();
-    let player = tube.guest_player(&song, Purpose::Play).await.unwrap();
+    let player = tube
+        .guest_player(Rules::built_in().guest_client(), &song, Purpose::Play)
+        .await
+        .unwrap();
     assert_eq!(player.status, "OK");
     let requests = server.received_requests().await.unwrap();
     assert!(requests.iter().all(has_no_cookies));
@@ -142,9 +150,15 @@ async fn a_refused_listener_is_replaced_only_for_streams() {
     let net = Net::with_stand_in(*server.address()).unwrap();
     let tube = Tube::new(net, Place::default(), None);
     let song = VideoId::parse("gAjR4_CbPpQ").unwrap();
-    let before = tube.guest_player(&song, Purpose::Play).await.unwrap();
+    let before = tube
+        .guest_player(Rules::built_in().guest_client(), &song, Purpose::Play)
+        .await
+        .unwrap();
     tube.change_listener().await.unwrap();
-    let after = tube.guest_player(&song, Purpose::Play).await.unwrap();
+    let after = tube
+        .guest_player(Rules::built_in().guest_client(), &song, Purpose::Play)
+        .await
+        .unwrap();
     assert_eq!((&*before.status, &*after.status), ("first", "second"));
     tube.charts("US").await.unwrap();
 }
@@ -178,17 +192,29 @@ async fn only_pictures_count_as_covers() {
         .mount(&server)
         .await;
     }
+    let folder = tempfile::tempdir().unwrap();
+    let covers = Arc::new(CoverStore::new(folder.path().to_owned()));
     let cover = |url: &str| Cover::new(url.parse().unwrap());
     let picture = cover("https://lh3.googleusercontent.com/picture=w60-h60-l90-rj");
-    assert_eq!(covers::load(&net, &picture, 544).await.unwrap(), "bytes");
+    assert_eq!(
+        covers::load(&net, &covers, &picture, 544).await.unwrap(),
+        "bytes"
+    );
     let page = cover("https://lh3.googleusercontent.com/page=w60-h60-l90-rj");
     assert!(matches!(
-        covers::load(&net, &page, 544).await,
+        covers::load(&net, &covers, &page, 544).await,
         Err(NetError::Unreadable)
     ));
     let elsewhere = cover("https://tracker.example/x=w60");
     assert!(matches!(
-        covers::load(&net, &elsewhere, 544).await,
+        covers::load(&net, &covers, &elsewhere, 544).await,
         Err(NetError::HostRefused(_))
     ));
+    while covers.get(&picture.sized(544)).is_none() {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let asked = server.received_requests().await.unwrap().len();
+    let again = covers::load(&net, &covers, &picture, 544).await;
+    assert_eq!(again.unwrap(), "bytes");
+    assert_eq!(server.received_requests().await.unwrap().len(), asked);
 }

@@ -145,7 +145,8 @@ impl Feed {
             Duration::ZERO
         };
         let ahead = since.as_micros() as u64 * u64::from(RATE) / 1_000_000;
-        (beat.heard + ahead).min(self.written)
+        let waiting = (QUEUE - self.room()) as u64;
+        (beat.heard + ahead).min(self.written - waiting)
     }
 }
 
@@ -179,7 +180,12 @@ impl Speaker {
     }
 
     pub fn is_ready(&self, frames: usize) -> bool {
-        self.available() >= frames + FADE
+        let needed = if self.is_waiting {
+            ENOUGH_TO_START
+        } else {
+            frames + FADE
+        };
+        self.available() >= needed
             || self.jump_asked().is_some()
             || self.controls.complete.load(Ordering::Acquire)
             || !self.controls.playing.load(Ordering::Acquire)
@@ -420,5 +426,15 @@ mod tests {
         speaker.fill(&mut block, 960);
         speaker.fill(&mut block, 960);
         assert_eq!(feed.heard(), 960);
+    }
+
+    #[test]
+    fn a_guess_never_goes_past_what_the_device_took() {
+        let (mut feed, mut speaker) = feed_and_speaker();
+        feed.set_playing(true);
+        feed.write(&steady(QUEUE));
+        take(&mut speaker, 1);
+        std::thread::sleep(LONGEST_GUESS);
+        assert_eq!(feed.heard(), BLOCK as u64);
     }
 }

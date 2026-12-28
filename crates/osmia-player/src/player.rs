@@ -1,0 +1,212 @@
+use std::{sync::Arc, time::Duration};
+
+use osmia_audio::{Device, DeviceState, Engine, Event, PlayState};
+use osmia_core::{
+    Volume,
+    catalogue::{Named, Song, UpNext},
+    provider::{ResolveError, SimilarTo, StreamProvider, Tried},
+    queue::{EntryId, Queue, Repeat},
+    rules::Rules,
+    settings::Settings,
+    stream::{LoadId, WayId},
+};
+use osmia_services::Feed;
+use osmia_store::{SongStore, Store, StoreError};
+use tokio::{
+    sync::{
+        mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
+        watch,
+    },
+    task::JoinHandle,
+};
+
+use crate::{
+    core::{Core, Pace},
+    finder::{AskNetwork, Found},
+};
+
+#[derive(Clone, Debug)]
+pub enum Command {
+    PlaySongs {
+        songs: Vec<Song>,
+        origin: Option<Named>,
+        first: usize,
+        from: Duration,
+    },
+    PlaySimilar(SimilarTo),
+    AddNext {
+        songs: Vec<Song>,
+        origin: Option<Named>,
+    },
+    AddLast {
+        songs: Vec<Song>,
+        origin: Option<Named>,
+    },
+    PlayEntry(EntryId),
+    MoveEntry {
+        entry: EntryId,
+        place: usize,
+    },
+    Remove(Vec<EntryId>),
+    Clear,
+    UndoClear,
+    Toggle,
+    Play,
+    Pause,
+    Seek(Duration),
+    Next,
+    Previous,
+    Shuffle(bool),
+    Repeat(Repeat),
+    SetVolume(Volume),
+    Mute(bool),
+    UseSettings(Settings),
+    ListDevices,
+}
+
+#[derive(Clone, Debug)]
+pub struct View {
+    pub queue: Arc<Queue>,
+    pub now: Now,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Now {
+    pub state: PlayState,
+    pub duration: Option<Duration>,
+    pub way: Option<WayId>,
+    pub tried: Tried,
+    pub volume: Volume,
+    pub is_muted: bool,
+    pub can_undo_clear: bool,
+    pub is_finding_similar: bool,
+    pub device: Option<DeviceState>,
+    pub devices: Vec<Device>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Position {
+    pub entry: Option<EntryId>,
+    pub at: Duration,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Message {
+    CannotPlay { song: Arc<Song>, why: ResolveError },
+    SavedSongDamaged(Arc<Song>),
+    StoppedAfterFailures,
+    NothingLeftToPlay,
+    Offline,
+    TooManySongs { retry_in: Duration },
+    CannotKeepSongs,
+    NothingSimilar(ResolveError),
+    NewRules(u64),
+}
+
+pub struct Parts<P> {
+    pub provider: Arc<P>,
+    pub engine: Engine,
+    pub events: UnboundedReceiver<Event>,
+    pub store: Store,
+    pub songs: SongStore,
+    pub settings: Settings,
+    pub feed: Option<Arc<Feed>>,
+    pub network: AskNetwork,
+}
+
+pub struct Player {
+    inputs: UnboundedSender<Input>,
+    view: watch::Receiver<View>,
+    position: watch::Receiver<Position>,
+    task: JoinHandle<()>,
+}
+
+pub(crate) enum Input {
+    Command(Command),
+    Found {
+        load: LoadId,
+        found: Found,
+    },
+    MoveOn(LoadId),
+    Similar {
+        number: u64,
+        answer: Result<UpNext, ResolveError>,
+    },
+    NewRules(Rules),
+    Quit,
+}
+
+pub(crate) struct Outputs {
+    pub view: watch::Sender<View>,
+    pub position: watch::Sender<Position>,
+    pub messages: UnboundedSender<Message>,
+}
+
+impl Player {
+    pub async fn start<P: StreamProvider>(
+        parts: Parts<P>,
+    ) -> Result<(Self, UnboundedReceiver<Message>), StoreError> {
+        Self::start_at_pace(parts, Pace::default()).await
+    }
+
+    pub(crate) async fn start_at_pace<P: StreamProvider>(
+        parts: Parts<P>,
+        pace: Pace,
+    ) -> Result<(Self, UnboundedReceiver<Message>), StoreError> {
+        let record = parts.store.load_player().await?;
+        let (inputs, arriving) = unbounded_channel();
+        let (messages, told) = unbounded_channel();
+        let queue = Arc::new(Queue::from_saved(record.queue));
+        let place = Position {
+            entry: queue.current().map(|entry| entry.id),
+            at: record.position,
+        };
+        let now = Now {
+            state: match place.entry {
+                Some(_) => PlayState::Paused,
+                None => PlayState::Idle,
+            },
+            duration: None,
+            way: None,
+            tried: Tried::new(),
+            volume: record.volume,
+            is_muted: record.is_muted,
+            can_undo_clear: false,
+            is_finding_similar: false,
+            device: None,
+            devices: Vec::new(),
+        };
+        let (view, seen_view) = watch::channel(View { queue, now });
+        let (position, seen_position) = watch::channel(place);
+        let outputs = Outputs {
+            view,
+            position,
+            messages,
+        };
+        let (core, events) = Core::new(parts, pace, inputs.clone(), outputs);
+        let player = Self {
+            inputs,
+            view: seen_view,
+            position: seen_position,
+            task: tokio::spawn(core.run(arriving, events)),
+        };
+        Ok((player, told))
+    }
+
+    pub fn send(&self, command: Command) {
+        let _ = self.inputs.send(Input::Command(command));
+    }
+
+    pub fn view(&self) -> watch::Receiver<View> {
+        self.view.clone()
+    }
+
+    pub fn position(&self) -> watch::Receiver<Position> {
+        self.position.clone()
+    }
+
+    pub async fn close(self) {
+        let _ = self.inputs.send(Input::Quit);
+        let _ = self.task.await;
+    }
+}

@@ -1,2 +1,3 @@
 * text=auto eol=lf
 assets/solver/*.js -text linguist-vendored
+rules/* -text

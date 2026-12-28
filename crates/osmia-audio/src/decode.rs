@@ -401,7 +401,13 @@ mod tests {
 
     fn pieces(server: &SoundServer, stream: &Stream) -> Pieces {
         let net = Net::with_stand_in(server.address()).unwrap();
-        Pieces::load(net, server.runtime(), stream, Arc::new(|_| {}))
+        Pieces::load(
+            net,
+            server.songs().clone(),
+            server.runtime(),
+            stream,
+            Arc::new(|_| {}),
+        )
     }
 
     fn decode_from(pieces: &Pieces, codec: Codec, start: u64) -> (Vec<f32>, End) {

@@ -1,33 +1,32 @@
-use osmia_core::VideoId;
-use osmia_net::{Call, Caller, Purpose};
+use osmia_core::{VideoId, provider::Purpose, rules::Client};
+use osmia_net::{Call, Caller};
 use serde_json::json;
 
-use super::{Tube, VISIONOS, YOUTUBE, endpoint};
+use super::{REASONS_IN, Tube, YOUTUBE, endpoint, user_agent};
 use crate::{TubeError, parse::PlayerAnswer};
-
-const REASONS_IN: &str = "en";
 
 impl Tube {
     pub async fn guest_player(
         &self,
+        client: &Client,
         song: &VideoId,
         purpose: Purpose,
     ) -> Result<PlayerAnswer, TubeError> {
         self.net.count_song(Caller::Guest, purpose)?;
         let listener = self.listener().await?;
         let visitor = listener.expose();
-        let mut client = self.vision_client();
-        client["visitorData"] = visitor.into();
+        let mut context = self.introduce(client, REASONS_IN);
+        context["visitorData"] = visitor.into();
         let body = json!({
-            "context": { "client": client },
+            "context": { "client": context },
             "videoId": song.as_str(),
             "contentCheckOk": true,
             "racyCheckOk": true,
         });
         let call = Call::post_json(endpoint(YOUTUBE, "player"), &body)
-            .header("user-agent", VISIONOS.user_agent)?
-            .header("x-youtube-client-name", VISIONOS.id)?
-            .header("x-youtube-client-version", VISIONOS.version)?
+            .header("user-agent", user_agent(client))?
+            .header("x-youtube-client-name", &client.id.to_string())?
+            .header("x-youtube-client-version", &client.version)?
             .secret_header("x-goog-visitor-id", visitor)?;
         PlayerAnswer::read(&self.net.send(call).await?.json()?)
     }

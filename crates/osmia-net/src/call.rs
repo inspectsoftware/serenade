@@ -11,6 +11,7 @@ use crate::NetError;
 
 pub const BROWSER: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
+const LARGEST_ANSWER: usize = 32 << 20;
 
 pub struct Call {
     pub(crate) method: Method,
@@ -19,6 +20,7 @@ pub struct Call {
     pub(crate) body: Bytes,
     pub(crate) timeout: Duration,
     pub(crate) repeatable: bool,
+    pub(crate) at_most: usize,
 }
 
 impl Call {
@@ -30,6 +32,7 @@ impl Call {
             body: Bytes::new(),
             timeout: DEFAULT_TIMEOUT,
             repeatable: true,
+            at_most: LARGEST_ANSWER,
         }
     }
 
@@ -56,6 +59,11 @@ impl Call {
 
     pub fn timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
+        self
+    }
+
+    pub fn at_most(mut self, bytes: usize) -> Self {
+        self.at_most = bytes;
         self
     }
 

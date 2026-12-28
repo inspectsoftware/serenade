@@ -5,12 +5,17 @@ mod fixtures;
 mod helper;
 mod play;
 mod probe;
+mod signing;
 
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
-use crate::{play::Songs, probe::Question};
+use crate::{
+    play::Songs,
+    probe::Question,
+    signing::{NewKeys, Signing},
+};
 
 #[derive(Parser)]
 #[command(about = "Tasks for working on Osmia")]
@@ -30,8 +35,12 @@ enum Task {
         #[arg(required = true)]
         questions: Vec<Question>,
     },
-    /// Plays songs signed out; keys: p, n, a second to seek to, v 40, d, q
+    /// Plays songs or a playlist signed out, or goes on with the last queue
     Play(Songs),
+    /// Makes the three signing keys; asks for a password for each
+    Keys(NewKeys),
+    /// Signs rules/rules.json for the fixes feed; asks for the password
+    SignRules(Signing),
 }
 
 type Failure = Box<dyn std::error::Error>;
@@ -41,7 +50,9 @@ fn main() -> ExitCode {
         Task::Check => check::run(),
         Task::Fixtures => fixtures::record(),
         Task::Probe { questions } => probe::run(&questions),
-        Task::Play(songs) => play::run(songs),
+        Task::Play(songs) => play::run(&songs),
+        Task::Keys(wanted) => signing::make_keys(&wanted),
+        Task::SignRules(signing) => signing::sign_rules(&signing),
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,

@@ -1,15 +1,17 @@
-use std::time::Instant;
+use std::{sync::Arc, time::Instant};
 
 use osmia_core::{
     PageId, VideoId,
     catalogue::{Item, Page, PageLink, Shelf, Song},
     link::{self, Pasted},
+    provider::Purpose,
 };
 use osmia_innertube::{
     Place, Tube, TubeError, covers,
     request::catalogue::{CHARTS, EXPLORE, HOME, MOODS, NEW_RELEASES, SearchFilter},
 };
-use osmia_net::{Net, Purpose};
+use osmia_net::Net;
+use osmia_store::CoverStore;
 
 use super::{NORMAL_ITAGS, TEST_SONG, load_all};
 use crate::Failure;
@@ -166,13 +168,17 @@ async fn first_song(tube: &Tube) -> Result<Song, Failure> {
 async fn cover(tube: &Tube) -> Result<String, Failure> {
     let song = first_song(tube).await?;
     let cover = song.cover.ok_or("the song has no cover")?;
-    let picture = covers::load(tube.net(), &cover, 544).await?;
+    let folder = tempfile::tempdir()?;
+    let covers = Arc::new(CoverStore::new(folder.path().to_owned()));
+    let picture = covers::load(tube.net(), &covers, &cover, 544).await?;
     Ok(format!("{} bytes", picture.len()))
 }
 
 async fn stream(tube: &Tube) -> Result<String, Failure> {
     let song = first_song(tube).await?;
-    let player = tube.guest_player(&song.id, Purpose::Play).await?;
+    let rules = tube.rules();
+    let client = rules.guest_client();
+    let player = tube.guest_player(client, &song.id, Purpose::Play).await?;
     let format = NORMAL_ITAGS
         .iter()
         .find_map(|itag| player.format(*itag))

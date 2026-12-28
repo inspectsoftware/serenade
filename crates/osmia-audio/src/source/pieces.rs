@@ -13,6 +13,7 @@ use osmia_core::{
     stream::{Stream, StreamSource, Why},
 };
 use osmia_net::{Net, NetError, piece};
+use osmia_store::{Lost, SongFile, SongStore};
 use symphonia::core::io::MediaSource;
 use tokio::{runtime::Handle, sync::Notify};
 
@@ -51,21 +52,33 @@ pub enum NoData {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Plan {
     File {
-        url: SecretUrl,
+        url: Option<SecretUrl>,
         ranges: Vec<Range<u64>>,
+        kept: Option<SongFile>,
     },
     Playlist(SecretUrl),
     Segments(Vec<Segment>),
 }
 
 impl Plan {
-    fn of(source: &StreamSource) -> Self {
-        match source {
-            StreamSource::Hls(url) => Self::Playlist(url.clone()),
-            StreamSource::File { url, length } => Self::File {
-                url: url.clone(),
-                ranges: ranges(*length),
-            },
+    fn of(stream: &Stream, songs: &SongStore) -> Self {
+        let (url, length, kept) = match &stream.source {
+            StreamSource::Hls(url) => return Self::Playlist(url.clone()),
+            StreamSource::File { url, length } => {
+                let kept = stream.keep_in.and_then(|id| songs.file(id));
+                let kept = kept.filter(|file| file.length() == *length);
+                (Some(url.clone()), *length, kept)
+            }
+            StreamSource::Stored(id) => {
+                let kept = songs.file(*id);
+                (None, kept.as_ref().map_or(0, SongFile::length), kept)
+            }
+        };
+        let starts_small = !kept.as_ref().is_some_and(|file| file.has(0));
+        Self::File {
+            url,
+            ranges: ranges(length, starts_small),
+            kept,
         }
     }
 
@@ -78,9 +91,14 @@ impl Plan {
     }
 }
 
-fn ranges(length: u64) -> Vec<Range<u64>> {
-    let first = [0, FIRST_REQUEST];
-    let starts = first.into_iter().chain((PIECE..).step_by(PIECE as usize));
+fn slot_of(range: &Range<u64>) -> usize {
+    (range.start / PIECE) as usize
+}
+
+fn ranges(length: u64, starts_small: bool) -> Vec<Range<u64>> {
+    let first = starts_small.then_some(FIRST_REQUEST);
+    let first = [0].into_iter().chain(first);
+    let starts = first.chain((PIECE..).step_by(PIECE as usize));
     let starts: Vec<u64> = starts.take_while(|start| *start < length).collect();
     let ends = starts.iter().skip(1).copied().chain([length]);
     starts
@@ -108,6 +126,7 @@ struct State {
 }
 
 struct Shared {
+    songs: SongStore,
     duration: Duration,
     expires_at: Mutex<Option<Instant>>,
     state: Mutex<State>,
@@ -128,6 +147,7 @@ enum Job {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Load {
+    Kept(SongFile, Range<u64>),
     Range(SecretUrl, Range<u64>),
     Segment(SecretUrl),
     Playlist(SecretUrl),
@@ -139,9 +159,16 @@ enum Loaded {
 }
 
 impl Pieces {
-    pub fn load(net: Net, runtime: &Handle, stream: &Stream, report: Report) -> Self {
-        let plan = Plan::of(&stream.source);
+    pub fn load(
+        net: Net,
+        songs: SongStore,
+        runtime: &Handle,
+        stream: &Stream,
+        report: Report,
+    ) -> Self {
+        let plan = Plan::of(stream, &songs);
         let pieces = Self(Arc::new(Shared {
+            songs,
             duration: stream.duration,
             expires_at: Mutex::new(stream.expires_at),
             state: Mutex::new(State {
@@ -184,13 +211,25 @@ impl Pieces {
 
     pub fn is_complete(&self) -> bool {
         let state = self.state();
-        !state.parts.is_empty() && state.parts[state.reader_at..].iter().all(Option::is_some)
+        let is_kept = |at: usize| match &state.plan {
+            Plan::File {
+                kept: Some(file),
+                ranges,
+                ..
+            } => file.has(slot_of(&ranges[at])),
+            _ => false,
+        };
+        let count = state.parts.len();
+        count > 0 && (state.reader_at..count).all(|at| state.parts[at].is_some() || is_kept(at))
     }
 
     pub fn accepts(&self, stream: &Stream) -> bool {
         match (&self.state().plan, &stream.source) {
             (Plan::File { ranges, .. }, StreamSource::File { length, .. }) => {
                 ranges.last().is_some_and(|last| last.end == *length)
+            }
+            (Plan::File { kept, .. }, StreamSource::Stored(id)) => {
+                kept.as_ref().is_some_and(|file| file.id() == *id)
             }
             (Plan::Playlist(_) | Plan::Segments(_), StreamSource::Hls(_)) => true,
             _ => false,
@@ -199,8 +238,22 @@ impl Pieces {
 
     pub fn use_address_of(&self, stream: &Stream) {
         *lock(&self.0.expires_at) = stream.expires_at;
+        let new = Plan::of(stream, &self.0.songs);
         let mut state = self.state();
-        state.plan = Plan::of(&stream.source);
+        match (&mut state.plan, new) {
+            (
+                Plan::File { url, kept, .. },
+                Plan::File {
+                    url: new_url,
+                    kept: new_kept,
+                    ..
+                },
+            ) => {
+                *url = new_url;
+                *kept = new_kept;
+            }
+            (plan, new) => *plan = new,
+        }
         state.line = Line::Good;
         drop(state);
         self.0.changed.notify_one();
@@ -326,6 +379,7 @@ impl Pieces {
                     failures = 0;
                     self.keep(at, loaded);
                 }
+                Err(Problem::Lost) if self.has_address() => {}
                 Err(problem) => {
                     failures += 1;
                     if let Some(why) = self.reason_to_ask(&problem, failures) {
@@ -375,7 +429,15 @@ impl Pieces {
         let missing = (state.reader_at..end).find(|at| state.parts[*at].is_none());
         let load = missing.and_then(|at| {
             let what = match &state.plan {
-                Plan::File { url, ranges } => Load::Range(url.clone(), ranges.get(at)?.clone()),
+                Plan::File { url, ranges, kept } => {
+                    let range = ranges.get(at)?.clone();
+                    let is_kept = |file: &&SongFile| url.is_none() || file.has(slot_of(&range));
+                    match (kept.as_ref().filter(is_kept), url) {
+                        (Some(file), _) => Load::Kept(file.clone(), range),
+                        (None, Some(url)) => Load::Range(url.clone(), range),
+                        (None, None) => return None,
+                    }
+                }
                 Plan::Segments(segments) => Load::Segment(segments.get(at)?.url.clone()),
                 Plan::Playlist(_) => return None,
             };
@@ -399,6 +461,7 @@ impl Pieces {
                 if let Some(part) = state.parts.get_mut(at) {
                     *part = Some(bytes);
                 }
+                self.keep_slot(&state, at);
                 state.forget_heard_parts();
             }
             Loaded::Playlist(segments) => {
@@ -408,6 +471,37 @@ impl Pieces {
         }
         drop(state);
         self.0.arrived.notify_all();
+    }
+
+    fn keep_slot(&self, state: &State, at: usize) {
+        let Plan::File {
+            kept: Some(file),
+            ranges,
+            ..
+        } = &state.plan
+        else {
+            return;
+        };
+        let slot = slot_of(&ranges[at]);
+        let of_slot = ranges.iter().zip(&state.parts);
+        let of_slot = of_slot.filter(|(range, _)| slot_of(range) == slot);
+        let parts: Option<Vec<_>> = of_slot.map(|(_, part)| part.clone()).collect();
+        let Some(parts) = parts.filter(|_| !file.has(slot)) else {
+            return;
+        };
+        let (pieces, file) = (self.clone(), file.clone());
+        tokio::task::spawn_blocking(move || {
+            if let Err(error) = file.write(slot, &parts) {
+                tracing::warn!(%error, "a song is played but not kept");
+                if let Plan::File { kept, .. } = &mut pieces.state().plan {
+                    *kept = None;
+                }
+            }
+        });
+    }
+
+    fn has_address(&self) -> bool {
+        matches!(self.state().plan, Plan::File { url: Some(_), .. })
     }
 
     fn reason_to_ask(&self, problem: &Problem, failures: u32) -> Option<Why> {
@@ -422,6 +516,7 @@ impl Pieces {
         let has_expired = lock(&self.0.expires_at).is_some_and(|at| at <= Instant::now());
         let has_parts = self.state().parts.iter().any(Option::is_some);
         Some(match problem {
+            Problem::Lost => Why::Damaged,
             _ if has_expired => Why::Expired,
             Problem::Short => Why::Cut,
             Problem::Net(NetError::Status(_)) if has_parts => Why::Cut,
@@ -446,6 +541,7 @@ enum Problem {
     Net(NetError),
     Short,
     NoSound,
+    Lost,
 }
 
 impl From<NetError> for Problem {
@@ -456,6 +552,14 @@ impl From<NetError> for Problem {
 
 async fn fetch(net: &Net, what: &Load) -> Result<Loaded, Problem> {
     match what {
+        Load::Kept(file, range) => {
+            let (file, slot) = (file.clone(), slot_of(range));
+            let read = tokio::task::spawn_blocking(move || file.read(slot)).await;
+            let bytes = read.unwrap_or(Err(Lost)).map_err(|Lost| Problem::Lost)?;
+            let start = (range.start % PIECE) as usize;
+            let end = start + (range.end - range.start) as usize;
+            Ok(Loaded::Part(bytes.slice(start..end)))
+        }
         Load::Range(url, range) => {
             let bytes = piece(net, url.expose(), range.clone()).await?;
             if bytes.len() as u64 != range.end - range.start {
@@ -477,9 +581,9 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 #[cfg(test)]
 mod tests {
-    use std::{io, sync::mpsc, thread};
+    use std::{fs, io, sync::mpsc, thread};
 
-    use osmia_testkit::{SoundServer, Trouble};
+    use osmia_testkit::{SoundServer, Trouble, song};
 
     use super::*;
 
@@ -493,7 +597,9 @@ mod tests {
         let (send, reports) = mpsc::channel();
         let net = Net::with_stand_in(server.address()).unwrap();
         let report: Report = Arc::new(move |why| send.send(why).unwrap());
-        (Pieces::load(net, server.runtime(), stream, report), reports)
+        let songs = server.songs().clone();
+        let pieces = Pieces::load(net, songs, server.runtime(), stream, report);
+        (pieces, reports)
     }
 
     fn read_from(pieces: &Pieces, byte: u64) -> io::Result<Vec<u8>> {
@@ -535,6 +641,85 @@ mod tests {
         let asked = server.asked();
         let jump = asked.iter().position(|piece| piece == "x 2097152-3145727");
         assert!(jump.unwrap() <= 1, "{asked:?}");
+    }
+
+    fn wait_until(is_so: impl Fn() -> bool) {
+        for _ in 0..1_000 {
+            if is_so() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        panic!("it did not happen in time");
+    }
+
+    fn kept(server: &SoundServer, stream: &Stream) -> (Stream, SongFile) {
+        let id = server.songs().keep(&song("gAjR4_CbPpQ"), stream);
+        let mut stream = stream.clone();
+        stream.keep_in = id.unwrap();
+        let file = server.songs().file(stream.keep_in.unwrap()).unwrap();
+        (stream, file)
+    }
+
+    #[test]
+    fn a_kept_song_needs_no_server_the_next_time() {
+        let server = SoundServer::start();
+        let (stream, file) = kept(&server, &server.file("x", sound()));
+        let (pieces, _reports) = load(&server, &stream);
+        assert!(read_from(&pieces, 0).unwrap() == sound());
+        wait_until(|| file.is_complete());
+        let asked = server.asked().len();
+        for stream in [&stream, &file.stream()] {
+            let (pieces, _reports) = load(&server, stream);
+            assert!(read_from(&pieces, 0).unwrap() == sound());
+            assert!(pieces.is_complete());
+        }
+        assert_eq!(server.asked().len(), asked);
+    }
+
+    #[test]
+    fn a_damaged_part_is_asked_for_once_and_repaired() {
+        let server = SoundServer::start();
+        let (stream, file) = kept(&server, &server.file("x", sound()));
+        let (pieces, _reports) = load(&server, &stream);
+        assert!(read_from(&pieces, 0).unwrap() == sound());
+        wait_until(|| file.is_complete());
+        let damage = || {
+            let mut bytes = fs::read(file.path()).unwrap();
+            let middle = bytes.len() / 2;
+            bytes[middle] ^= 1;
+            fs::write(file.path(), bytes).unwrap();
+        };
+
+        damage();
+        let before = server.asked().len();
+        let (pieces, reports) = load(&server, &stream);
+        assert!(read_from(&pieces, 0).unwrap() == sound());
+        assert!(reports.try_recv().is_err());
+        assert_eq!(server.asked().len(), before + 1);
+        wait_until(|| file.is_complete());
+
+        damage();
+        let (pieces, reports) = load(&server, &file.stream());
+        let reader = pieces.clone();
+        let read = thread::spawn(move || read_from(&reader, 0));
+        assert_eq!(reports.recv().unwrap(), Why::Damaged);
+        assert!(pieces.accepts(&stream));
+        pieces.use_address_of(&stream);
+        assert!(read.join().unwrap().unwrap() == sound());
+        wait_until(|| file.is_complete());
+        assert_eq!(server.asked().len(), before + 2);
+    }
+
+    #[test]
+    fn a_song_plays_on_when_it_cannot_be_kept() {
+        let server = SoundServer::start();
+        let (stream, file) = kept(&server, &server.file("x", sound()));
+        fs::remove_file(file.path()).unwrap();
+        fs::create_dir(file.path()).unwrap();
+        let (pieces, _reports) = load(&server, &stream);
+        assert!(read_from(&pieces, 0).unwrap() == sound());
+        assert!(!file.is_complete());
     }
 
     #[test]
@@ -620,7 +805,7 @@ mod tests {
     fn a_song_is_asked_for_in_aligned_pieces() {
         let end = 2 * PIECE + 10;
         assert_eq!(
-            ranges(end),
+            ranges(end, true),
             [
                 0..FIRST_REQUEST,
                 FIRST_REQUEST..PIECE,
@@ -628,9 +813,13 @@ mod tests {
                 2 * PIECE..end
             ]
         );
-        assert_eq!(ranges(100), [Range { start: 0, end: 100 }]);
-        assert_eq!(ranges(FIRST_REQUEST).len(), 1);
-        assert_eq!(ranges(0), []);
+        assert_eq!(
+            ranges(end, false),
+            [0..PIECE, PIECE..2 * PIECE, 2 * PIECE..end]
+        );
+        assert_eq!(ranges(100, true), [Range { start: 0, end: 100 }]);
+        assert_eq!(ranges(FIRST_REQUEST, true).len(), 1);
+        assert_eq!(ranges(0, true), []);
     }
 
     #[test]

@@ -1,17 +1,18 @@
 use std::{
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
-use bytes::Bytes;
+use bytes::{Bytes, BytesMut};
+use osmia_core::provider::Purpose;
 use reqwest::{
-    Client, Request, StatusCode,
+    Client, Request, Response, StatusCode,
     header::{HeaderMap, RETRY_AFTER},
     redirect::Policy,
 };
 use url::Url;
 
-use crate::{Call, Caller, NetError, Purpose, budget::SongBudget, hosts};
+use crate::{Call, Caller, NetError, budget::SongBudget, hosts};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const LONGEST_SILENCE: Duration = Duration::from_secs(10);
@@ -38,6 +39,7 @@ impl Answer {
 pub struct Net {
     http: Client,
     songs: Arc<Mutex<SongBudget>>,
+    answered_at: Arc<Mutex<Option<Instant>>>,
     #[cfg(feature = "testing")]
     stand_in: Option<std::net::SocketAddr>,
 }
@@ -58,6 +60,7 @@ impl Net {
         Ok(Self {
             http,
             songs: Arc::default(),
+            answered_at: Arc::default(),
             #[cfg(feature = "testing")]
             stand_in: None,
         })
@@ -72,11 +75,17 @@ impl Net {
     }
 
     pub fn count_song(&self, caller: Caller, purpose: Purpose) -> Result<(), NetError> {
-        self.songs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+        lock(&self.songs)
             .take(caller, purpose, Instant::now())
             .map_err(|retry_in| NetError::BudgetUsed { retry_in })
+    }
+
+    pub fn songs_in_the_last_hour(&self, caller: Caller) -> usize {
+        lock(&self.songs).used(caller, Instant::now())
+    }
+
+    pub fn has_answers_since(&self, moment: Instant) -> bool {
+        lock(&self.answered_at).is_some_and(|at| at >= moment)
     }
 
     pub async fn send(&self, call: Call) -> Result<Answer, NetError> {
@@ -109,11 +118,13 @@ impl Net {
         if !status.is_success() {
             return Err(NetError::Status(status.as_u16()));
         }
-        Ok(Answer {
+        let answer = Answer {
             status: status.as_u16(),
             headers: response.headers().clone(),
-            body: response.bytes().await?,
-        })
+            body: read(response, call.at_most).await?,
+        };
+        *lock(&self.answered_at) = Some(Instant::now());
+        Ok(answer)
     }
 
     #[cfg(not(feature = "testing"))]
@@ -132,6 +143,25 @@ impl Net {
             .parse()
             .expect("a listed host makes a valid test address")
     }
+}
+
+async fn read(mut response: Response, at_most: usize) -> Result<Bytes, NetError> {
+    let length = response.content_length().unwrap_or(0);
+    if length > at_most as u64 {
+        return Err(NetError::TooLarge);
+    }
+    let mut body = BytesMut::with_capacity(length as usize);
+    while let Some(chunk) = response.chunk().await? {
+        if body.len() + chunk.len() > at_most {
+            return Err(NetError::TooLarge);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body.freeze())
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn seconds_to_wait(headers: &HeaderMap) -> Option<Duration> {

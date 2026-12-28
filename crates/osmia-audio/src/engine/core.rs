@@ -9,6 +9,7 @@ use osmia_core::{
     stream::{LoadId, Stream, Why},
 };
 use osmia_net::Net;
+use osmia_store::SongStore;
 use tokio::{runtime::Handle, sync::mpsc::UnboundedSender};
 
 use super::{
@@ -39,6 +40,7 @@ const LONGEST_CLOSE: Duration = Duration::from_millis(500);
 
 pub struct Core<D> {
     net: Net,
+    songs: SongStore,
     runtime: Handle,
     inputs: Sender<Input>,
     events: UnboundedSender<Event>,
@@ -62,6 +64,7 @@ pub struct Core<D> {
 impl<D: Devices> Core<D> {
     pub fn new(
         net: Net,
+        songs: SongStore,
         runtime: Handle,
         inputs: Sender<Input>,
         events: UnboundedSender<Event>,
@@ -71,6 +74,7 @@ impl<D: Devices> Core<D> {
         let now = Instant::now();
         Self {
             net,
+            songs,
             runtime,
             inputs,
             events,
@@ -308,7 +312,13 @@ impl<D: Devices> Core<D> {
             });
         });
         let source = Source {
-            pieces: Pieces::load(self.net.clone(), &self.runtime, stream, report),
+            pieces: Pieces::load(
+                self.net.clone(),
+                self.songs.clone(),
+                &self.runtime,
+                stream,
+                report,
+            ),
             codec: stream.codec,
         };
         NumberedSource {
@@ -343,7 +353,7 @@ impl<D: Devices> Core<D> {
 
     fn react(&mut self, reaction: Reaction) {
         if reaction.must_pause {
-            self.set_playing(false);
+            self.pause_itself();
         }
         if let Some(state) = reaction.state {
             self.tell(Event::Device(state));
@@ -508,9 +518,14 @@ impl<D: Devices> Core<D> {
         let is_stalled = song.source.source.pieces.is_stalled();
         let state = state_in_silence(self.state, is_stalled, silent_for);
         if state == PlayState::Paused {
-            self.set_playing(false);
+            self.pause_itself();
         }
         state
+    }
+
+    fn pause_itself(&mut self) {
+        self.set_playing(false);
+        self.tell(Event::PausedItself);
     }
 
     fn tell_position(&mut self) {

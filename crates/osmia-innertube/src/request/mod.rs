@@ -2,11 +2,14 @@ pub mod catalogue;
 mod player;
 
 use std::{
-    sync::{Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
     time::SystemTime,
 };
 
-use osmia_core::Token;
+use osmia_core::{
+    Token,
+    rules::{Client, Rules},
+};
 use osmia_net::{Answer, BROWSER, Call, Net};
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
@@ -16,27 +19,7 @@ use crate::{Session, TubeError};
 
 pub const ORIGIN: &str = "https://music.youtube.com";
 const YOUTUBE: &str = "https://www.youtube.com";
-
-struct WebClient {
-    name: &'static str,
-    id: &'static str,
-    version: &'static str,
-    user_agent: &'static str,
-}
-
-const WEB_REMIX: WebClient = WebClient {
-    name: "WEB_REMIX",
-    id: "67",
-    version: "1.20261213.16.00",
-    user_agent: BROWSER,
-};
-
-const VISIONOS: WebClient = WebClient {
-    name: "VISIONOS",
-    id: "101",
-    version: "1.02",
-    user_agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
-};
+const REASONS_IN: &str = "en";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
@@ -59,6 +42,7 @@ pub struct Tube {
     session: Option<Session>,
     visitor: OnceCell<Token>,
     listener: Mutex<Option<Token>>,
+    rules: Mutex<Arc<Rules>>,
 }
 
 impl Tube {
@@ -69,7 +53,19 @@ impl Tube {
             session,
             visitor: OnceCell::new(),
             listener: Mutex::default(),
+            rules: Mutex::new(Arc::new(Rules::built_in())),
         }
+    }
+
+    pub fn rules(&self) -> Arc<Rules> {
+        self.rules
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn use_rules(&self, rules: Rules) {
+        *self.rules.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(rules);
     }
 
     pub fn net(&self) -> &Net {
@@ -104,9 +100,11 @@ impl Tube {
     }
 
     async fn new_visitor(&self) -> Result<Token, TubeError> {
+        let rules = self.rules();
+        let client = rules.guest_client();
         let url = endpoint(YOUTUBE, "visitor_id");
-        let body = json!({ "context": { "client": self.vision_client() } });
-        let call = Call::post_json(url, &body).header("user-agent", VISIONOS.user_agent)?;
+        let body = json!({ "context": { "client": self.introduce(client, REASONS_IN) } });
+        let call = Call::post_json(url, &body).header("user-agent", user_agent(client))?;
         self.net.send(call).await?.json()?["responseContext"]["visitorData"]
             .as_str()
             .map(Token::new)
@@ -123,24 +121,19 @@ impl Tube {
         name: &str,
         mut body: Value,
     ) -> Result<Value, TubeError> {
-        body["context"] = json!({
-            "client": {
-                "clientName": WEB_REMIX.name,
-                "clientVersion": WEB_REMIX.version,
-                "hl": language,
-                "gl": self.place.country,
-            }
-        });
+        let rules = self.rules();
+        let client = rules.catalogue_client();
+        body["context"] = json!({ "client": self.introduce(client, language) });
         let call = Call::post_json(endpoint(ORIGIN, name), &body)
-            .header("x-youtube-client-name", WEB_REMIX.id)?
-            .header("x-youtube-client-version", WEB_REMIX.version)?;
+            .header("x-youtube-client-name", &client.id.to_string())?
+            .header("x-youtube-client-version", &client.version)?;
         let answer = match &self.session {
             Some(session) => self.send_signed(session, call).await?,
             None => {
                 let call = call
                     .secret_header("x-goog-visitor-id", self.visitor().await?.expose())?
                     .header("origin", ORIGIN)?
-                    .header("user-agent", WEB_REMIX.user_agent)?;
+                    .header("user-agent", user_agent(client))?;
                 self.net.send(call).await?
             }
         };
@@ -150,7 +143,7 @@ impl Tube {
     async fn send_signed(&self, session: &Session, call: Call) -> Result<Answer, TubeError> {
         let call = session
             .sign(call, SystemTime::now())?
-            .header("user-agent", WEB_REMIX.user_agent)?;
+            .header("user-agent", user_agent(self.rules().catalogue_client()))?;
         Ok(self.net.send(call).await?)
     }
 
@@ -158,18 +151,18 @@ impl Tube {
         self.send_signed(self.session()?, call).await
     }
 
-    fn vision_client(&self) -> Value {
-        json!({
-            "clientName": VISIONOS.name,
-            "clientVersion": VISIONOS.version,
-            "osName": "visionOS",
-            "osVersion": "26.5.23O471",
-            "deviceMake": "Apple",
-            "deviceModel": "RealityDevice17,1",
-            "hl": "en",
-            "gl": self.place.country,
-        })
+    fn introduce(&self, client: &Client, language: &str) -> Value {
+        let mut context = Value::Object(client.context.clone());
+        context["clientName"] = client.name.as_str().into();
+        context["clientVersion"] = client.version.as_str().into();
+        context["hl"] = language.into();
+        context["gl"] = self.place.country.as_str().into();
+        context
     }
+}
+
+fn user_agent(client: &Client) -> &str {
+    client.user_agent.as_deref().unwrap_or(BROWSER)
 }
 
 fn endpoint(origin: &str, name: &str) -> Url {

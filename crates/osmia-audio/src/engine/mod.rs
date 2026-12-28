@@ -16,6 +16,7 @@ use osmia_core::{
     stream::{LoadId, Stream, Why},
 };
 use osmia_net::Net;
+use osmia_store::SongStore;
 use tokio::{
     runtime::Handle,
     sync::mpsc::{UnboundedReceiver, unbounded_channel},
@@ -84,6 +85,7 @@ pub enum Event {
     Started(LoadId),
     Ended(LoadId),
     State(PlayState),
+    PausedItself,
     Position { load: LoadId, at: Duration },
     Device(DeviceState),
     Devices(Vec<Device>),
@@ -104,6 +106,7 @@ pub struct Engine {
 impl Engine {
     pub fn start<D: Devices + 'static>(
         net: Net,
+        songs: SongStore,
         runtime: Handle,
         devices: impl FnOnce(Notice) -> D + Send + 'static,
     ) -> io::Result<(Self, UnboundedReceiver<Event>)> {
@@ -117,7 +120,7 @@ impl Engine {
                 let notice: Notice = Arc::new(move |about| {
                     let _ = news.send(Input::Devices(about));
                 });
-                Core::new(net, runtime, own_inputs, events, devices(notice)).run(&arriving);
+                Core::new(net, songs, runtime, own_inputs, events, devices(notice)).run(&arriving);
             })?;
         let engine = Self {
             inputs,

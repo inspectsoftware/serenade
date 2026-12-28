@@ -3,6 +3,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use osmia_core::provider::Purpose;
+
 const HOUR: Duration = Duration::from_secs(3600);
 const GUEST_SONGS: usize = 240;
 const ACCOUNT_SONGS: usize = 1000;
@@ -12,12 +14,6 @@ const SAVED_SONGS: usize = 180;
 pub enum Caller {
     Guest,
     Account,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Purpose {
-    Play,
-    Save,
 }
 
 #[derive(Default)]
@@ -32,12 +28,7 @@ impl SongBudget {
             Caller::Guest => (&mut self.guest, GUEST_SONGS),
             Caller::Account => (&mut self.account, ACCOUNT_SONGS),
         };
-        while used
-            .front()
-            .is_some_and(|(at, _)| now.duration_since(*at) >= HOUR)
-        {
-            used.pop_front();
-        }
+        forget_old(used, now);
         let blocking = match purpose {
             Purpose::Save if saves(used).count() >= SAVED_SONGS => saves(used).next(),
             _ if used.len() >= limit => used.front().map(|(at, _)| *at),
@@ -50,6 +41,22 @@ impl SongBudget {
                 Ok(())
             }
         }
+    }
+
+    pub fn used(&mut self, caller: Caller, now: Instant) -> usize {
+        let used = match caller {
+            Caller::Guest => &mut self.guest,
+            Caller::Account => &mut self.account,
+        };
+        forget_old(used, now);
+        used.len()
+    }
+}
+
+fn forget_old(used: &mut VecDeque<(Instant, Purpose)>, now: Instant) {
+    let is_old = |(at, _): &(Instant, Purpose)| now.duration_since(*at) >= HOUR;
+    while used.front().is_some_and(is_old) {
+        used.pop_front();
     }
 }
 
@@ -84,7 +91,7 @@ mod tests {
                 .filter(|(at, _)| now.duration_since(*at) < HOUR);
             assert!(in_last_hour.count() <= GUEST_SONGS);
         }
-        assert!(played >= 5);
+        assert!(played >= 5 && budget.used(Caller::Guest, now + HOUR) == 0);
         assert!(now.duration_since(start) >= HOUR * 5);
     }
 

@@ -8,13 +8,14 @@ use std::{
 
 use osmia_core::{
     SecretUrl,
-    stream::{Codec, Stream, StreamSource, WayId},
+    stream::{Codec, Form, Stream, StreamSource, WayId},
 };
+use osmia_store::{Folders, SongStore, Store};
 use tokio::runtime::{Handle, Runtime};
 use url::Url;
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate, matchers::any};
 
-use crate::tone;
+use crate::{TemporaryStore, tone};
 
 const HOST: &str = "r1.googlevideo.com";
 const LISTS: &str = "manifest.googlevideo.com";
@@ -32,6 +33,7 @@ struct Shelf {
     files: HashMap<String, Vec<u8>>,
     troubles: HashMap<String, Trouble>,
     asked: Vec<String>,
+    bodies: Vec<(String, String)>,
 }
 
 #[derive(Clone, Default)]
@@ -41,6 +43,9 @@ pub struct SoundServer {
     runtime: Runtime,
     server: MockServer,
     shelf: Shared,
+    store: Store,
+    songs: SongStore,
+    folder: TemporaryStore,
 }
 
 impl SoundServer {
@@ -53,15 +58,28 @@ impl SoundServer {
             mock.mount(&server).await;
             server
         });
+        let folder = TemporaryStore::create();
+        let (store, songs) = folder.open();
         Self {
             runtime,
             server,
             shelf,
+            store,
+            songs,
+            folder,
         }
     }
 
     pub fn address(&self) -> SocketAddr {
         *self.server.address()
+    }
+
+    pub fn store(&self) -> &Store {
+        &self.store
+    }
+
+    pub fn songs(&self) -> &SongStore {
+        &self.songs
     }
 
     pub fn runtime(&self) -> &Handle {
@@ -112,6 +130,16 @@ impl SoundServer {
         self.shelf.lock().troubles.remove(file);
     }
 
+    pub fn bodies_sent_to(&self, name: &str) -> Vec<String> {
+        let shelf = self.shelf.lock();
+        let sent = shelf.bodies.iter().filter(|(to, _)| to == name);
+        sent.map(|(_, body)| body.clone()).collect()
+    }
+
+    pub fn folders(&self) -> Folders {
+        self.folder.folders()
+    }
+
     pub fn asked(&self) -> Vec<String> {
         self.shelf.lock().asked.clone()
     }
@@ -135,6 +163,8 @@ impl Respond for Shared {
         shelf
             .asked
             .push(format!("{name} {}", range.as_deref().unwrap_or("all")));
+        let body = String::from_utf8_lossy(&request.body).into_owned();
+        shelf.bodies.push((name.clone(), body));
         let Some(file) = shelf.files.get(&name) else {
             return ResponseTemplate::new(404);
         };
@@ -174,9 +204,12 @@ fn address(host: &str, path: &str) -> SecretUrl {
 
 fn stream(source: StreamSource, codec: Codec) -> Stream {
     Stream {
-        way: match source {
-            StreamSource::File { .. } => WayId::GuestFile,
-            StreamSource::Hls(_) => WayId::GuestHls,
+        way: WayId::Client {
+            name: "visionos".into(),
+            form: match source {
+                StreamSource::Hls(_) => Form::Hls,
+                _ => Form::File,
+            },
         },
         itag: if codec == Codec::Opus { 251 } else { 140 },
         codec,
@@ -184,5 +217,6 @@ fn stream(source: StreamSource, codec: Codec) -> Stream {
         duration: Duration::from_secs(9),
         loudness_db: None,
         expires_at: None,
+        keep_in: None,
     }
 }

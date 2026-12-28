@@ -1,6 +1,6 @@
 use std::{
     sync::{
-        Arc, Mutex, MutexGuard, OnceLock, PoisonError,
+        Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -12,13 +12,14 @@ use osmia_audio::{
 };
 
 const BLOCK: usize = 480;
+const LENGTH_OF_A_BLOCK: Duration = Duration::from_millis(10);
 const NAP: Duration = Duration::from_millis(1);
 const PATIENCE: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Default)]
 pub struct FakeDevices {
     state: Arc<Mutex<State>>,
-    notice: Arc<OnceLock<Notice>>,
+    notice: Arc<Mutex<Option<Notice>>>,
 }
 
 #[derive(Default)]
@@ -28,6 +29,7 @@ struct State {
     played: Vec<(DeviceId, Vec<f32>)>,
     changes_format: bool,
     is_busy: bool,
+    is_as_slow_as_real_ones: bool,
 }
 
 impl FakeDevices {
@@ -39,8 +41,13 @@ impl FakeDevices {
         devices
     }
 
+    pub fn in_real_time(self) -> Self {
+        self.lock().is_as_slow_as_real_ones = true;
+        self
+    }
+
     pub fn with_notice(&self, notice: Notice) -> Self {
-        let _ = self.notice.set(notice);
+        *self.notice.lock().unwrap_or_else(PoisonError::into_inner) = Some(notice);
         self.clone()
     }
 
@@ -89,7 +96,9 @@ impl FakeDevices {
     }
 
     fn tell(&self, news: DeviceNews) {
-        if let Some(notice) = self.notice.get() {
+        let notice = self.notice.lock().unwrap_or_else(PoisonError::into_inner);
+        let notice = notice.clone();
+        if let Some(notice) = notice {
             notice(news);
         }
     }
@@ -127,6 +136,10 @@ impl FakeDevices {
                 return Closed::Lost;
             }
             state.played[turn].1.extend_from_slice(&block);
+            if state.is_as_slow_as_real_ones {
+                drop(state);
+                thread::sleep(LENGTH_OF_A_BLOCK);
+            }
         }
         Closed::Asked
     }

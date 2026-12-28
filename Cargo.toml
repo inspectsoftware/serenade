@@ -15,34 +15,62 @@ osmia-core = { path = "crates/osmia-core" }
 osmia-net = { path = "crates/osmia-net" }
 osmia-innertube = { path = "crates/osmia-innertube" }
 osmia-audio = { path = "crates/osmia-audio" }
+osmia-player = { path = "crates/osmia-player" }
+osmia-services = { path = "crates/osmia-services" }
+osmia-store = { path = "crates/osmia-store" }
 osmia-win = { path = "crates/osmia-win" }
 osmia-testkit = { path = "crates/osmia-testkit" }
 
+aes-gcm = "0.11.1"
 audioadapter-buffers = "5"
 bytes = "1"
 clap = { version = "4.6.10", features = ["derive"] }
 crossbeam-channel = "0.5.17"
 getrandom = "0.4.4"
 insta = { version = "1.49.0", features = ["yaml"] }
+minisign = "0.11.0"
+minisign-verify = "0.3.2"
+proptest = "1.12.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "gzip", "brotli", "system-proxy"] }
 rquickjs = "0.15.0"
 rtrb = "0.4.1"
 rubato = "5.2.0"
+rusqlite = { version = "0.44.0", features = ["backup", "bundled", "fallible_uint"] }
 rusty-opus = "1.2.4"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha1 = "0.11.0"
+sha2 = "0.11.3"
 symphonia = { version = "0.6.1", default-features = false, features = ["mkv", "isomp4", "aac"] }
 tao = "0.38.0"
+tempfile = "3.27.0"
 thiserror = "2.0.27"
 tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tracing = { version = "0.1.45", default-features = false, features = ["std"] }
+tracing-appender = "0.2.6"
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
 url = { version = "2.5.9", features = ["serde"] }
 wasapi = "0.29.0"
 webview2-com = "0.39.1"
-windows = { version = "0.62.2", default-features = false }
+windows = { version = "0.62.2", default-features = false, features = ["std"] }
 windows-core = "0.62.2"
 wiremock = "0.6.5"
 wry = "0.58.2"
+
+[profile.dev.package.aes]
+opt-level = 3
+
+[profile.dev.package.aes-gcm]
+opt-level = 3
+
+[profile.dev.package.ctr]
+opt-level = 3
+
+[profile.dev.package.ghash]
+opt-level = 3
+
+[profile.dev.package.polyval]
+opt-level = 3
 
 [profile.dev.package.rquickjs-sys]
 opt-level = 3
@@ -54,6 +82,12 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.rustfft]
+opt-level = 3
+
+[profile.dev.package.salsa20]
+opt-level = 3
+
+[profile.dev.package.scrypt]
 opt-level = 3
 
 [profile.dev.package.symphonia-codec-aac]
