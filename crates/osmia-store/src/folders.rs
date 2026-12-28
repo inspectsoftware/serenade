@@ -56,6 +56,14 @@ impl Folders {
         self.data.join("logs")
     }
 
+    pub fn window(&self) -> PathBuf {
+        self.data.join("window.json")
+    }
+
+    pub fn themes(&self) -> PathBuf {
+        self.settings.join("themes")
+    }
+
     pub fn settings(&self) -> PathBuf {
         self.settings.join("settings.json")
     }

@@ -1,8 +1,8 @@
 use osmia_core::{
     PageId, PlaylistId, VideoId,
     catalogue::{
-        Category, Continuation, Found, Header, Item, Named, Page, PageLink, Shelf, Song, SongKind,
-        Suggestions,
+        Category, CollectionKind, Continuation, Found, Header, Item, Named, Page, PageLink, Shelf,
+        Song, SongKind, Suggestions,
     },
 };
 use serde_json::Value;
@@ -241,6 +241,7 @@ impl Reader {
                 for row in list(&inner["contents"]) {
                     self.loose(row);
                 }
+                self.credit_best_artist();
             }
             "itemSectionRenderer" => {
                 for row in list(&inner["contents"]) {
@@ -255,6 +256,27 @@ impl Reader {
                 self.header(block);
             }
             _ => self.loose(block),
+        }
+    }
+
+    fn credit_best_artist(&mut self) {
+        let Some(Item::Collection(best)) = &self.best else {
+            return;
+        };
+        if best.kind != CollectionKind::Artist {
+            return;
+        }
+        let artist = Named {
+            name: best.title.clone(),
+            page: Some(best.link.id.clone()),
+        };
+        let shown_with_the_artist = self.shelves.iter_mut().flat_map(|shelf| &mut shelf.items);
+        for item in shown_with_the_artist {
+            if let Item::Song(song) = item
+                && song.artists.is_empty()
+            {
+                song.artists.push(artist.clone());
+            }
         }
     }
 

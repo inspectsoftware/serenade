@@ -1,0 +1,244 @@
+use std::rc::Rc;
+
+use gpui_kit::{
+    AnyElement, App, ClickEvent, Div, ElementId, Role, SharedString, Stateful, TestSupportExt,
+    Toggled, Window, component::tooltip::Tooltip, div, prelude::*,
+};
+
+use super::{Icon, focus_ring, icon, u};
+use crate::theme::Look;
+
+type Press = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+const FADED: f32 = 0.45;
+
+#[derive(IntoElement)]
+pub struct IconButton {
+    id: ElementId,
+    icon: Icon,
+    label: SharedString,
+    size: f32,
+    room: f32,
+    is_on: Option<bool>,
+    is_main: bool,
+    is_tab_stop: bool,
+    is_off_because: Option<SharedString>,
+    press: Option<Press>,
+}
+
+#[derive(IntoElement)]
+pub struct Button {
+    id: ElementId,
+    icon: Option<Icon>,
+    label: SharedString,
+    is_main: bool,
+    press: Option<Press>,
+}
+
+impl IconButton {
+    pub fn new(id: impl Into<ElementId>, icon: Icon, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            icon,
+            label: label.into(),
+            size: 18.0,
+            room: 32.0,
+            is_on: None,
+            is_main: false,
+            is_tab_stop: true,
+            is_off_because: None,
+            press: None,
+        }
+    }
+
+    pub fn size(mut self, icon: f32, room: f32) -> Self {
+        (self.size, self.room) = (icon, room);
+        self
+    }
+
+    pub fn main(mut self) -> Self {
+        self.is_main = true;
+        self
+    }
+
+    pub fn without_tab_stop(mut self) -> Self {
+        self.is_tab_stop = false;
+        self
+    }
+
+    pub fn on(mut self, is_on: bool) -> Self {
+        self.is_on = Some(is_on);
+        self
+    }
+
+    pub fn off_because(mut self, reason: Option<SharedString>) -> Self {
+        self.is_off_because = reason;
+        self
+    }
+
+    pub fn press(mut self, act: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.press = Some(Rc::new(act));
+        self
+    }
+}
+
+impl Button {
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            icon: None,
+            label: label.into(),
+            is_main: false,
+            press: None,
+        }
+    }
+
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    pub fn main(mut self) -> Self {
+        self.is_main = true;
+        self
+    }
+
+    pub fn press(mut self, act: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.press = Some(Rc::new(act));
+        self
+    }
+}
+
+impl RenderOnce for IconButton {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let look = Look::of(cx);
+        let (raised, accent, on_accent) = (look.raised, look.accent, look.on_accent);
+        let is_on = self.is_on.unwrap_or(false);
+        let colour = match (self.is_main, is_on) {
+            (true, _) => on_accent,
+            (false, true) => accent,
+            (false, false) => look.muted,
+        };
+        let text = look.text;
+        let tip = self.is_off_because.clone().unwrap_or(self.label.clone());
+        let button = div()
+            .id(self.id)
+            .size(u(self.room))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .text_color(colour)
+            .when(self.is_main, |button| button.bg(accent))
+            .when_some(self.is_on, |button, is_on| {
+                button.aria_toggled(if is_on { Toggled::True } else { Toggled::False })
+            })
+            .when(
+                self.is_tab_stop && self.is_off_because.is_none(),
+                |button| button.tab_index(0),
+            )
+            .child(icon(self.icon, self.size).text_color(colour));
+        let hover = move |button: Stateful<Div>| {
+            if self.is_main {
+                button
+                    .hover(move |style| style.bg(accent.opacity(0.9)))
+                    .active(move |style| style.bg(accent.opacity(0.8)))
+            } else {
+                button
+                    .hover(move |style| style.bg(raised.opacity(0.6)).text_color(text))
+                    .active(move |style| style.bg(raised.opacity(0.85)))
+            }
+        };
+        pressable(
+            button,
+            self.label,
+            tip,
+            self.is_off_because.is_some(),
+            self.press,
+            hover,
+            cx,
+        )
+    }
+}
+
+impl RenderOnce for Button {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let look = Look::of(cx);
+        let (raised, accent) = (look.raised, look.accent);
+        let (ground, colour) = if self.is_main {
+            (accent, look.on_accent)
+        } else {
+            (raised, look.text)
+        };
+        let button = div()
+            .id(self.id)
+            .h(u(36.0))
+            .px(u(16.0))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(u(8.0))
+            .rounded_full()
+            .bg(ground)
+            .text_color(colour)
+            .text_size(u(14.0))
+            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+            .whitespace_nowrap()
+            .when_some(self.icon, |button, name| {
+                button.child(icon(name, 16.0).text_color(colour))
+            })
+            .tab_index(0)
+            .child(self.label.clone());
+        let hover = move |button: Stateful<Div>| {
+            button
+                .hover(move |style| style.bg(ground.opacity(0.85)))
+                .active(move |style| style.bg(ground.opacity(0.7)))
+        };
+        pressable(
+            button,
+            self.label,
+            SharedString::default(),
+            false,
+            self.press,
+            hover,
+            cx,
+        )
+    }
+}
+
+fn pressable(
+    button: Stateful<Div>,
+    label: SharedString,
+    tip: SharedString,
+    is_off: bool,
+    press: Option<Press>,
+    hover: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
+    cx: &App,
+) -> AnyElement {
+    let button = button
+        .role(Role::Button)
+        .aria_label(label)
+        .when(!tip.is_empty(), |button| {
+            let tip = tip.clone();
+            button.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+        });
+    if is_off {
+        return button
+            .opacity(FADED)
+            .aria_description(tip)
+            .test_support()
+            .into_any_element();
+    }
+    hover(button)
+        .cursor_pointer()
+        .focus_visible(focus_ring(cx))
+        .when_some(press, |button, press| {
+            button.on_click(move |event, window, cx| {
+                cx.stop_propagation();
+                press(event, window, cx);
+            })
+        })
+        .test_support()
+        .into_any_element()
+}

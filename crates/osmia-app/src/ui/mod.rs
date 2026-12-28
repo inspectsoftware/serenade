@@ -1,0 +1,39 @@
+mod button;
+mod cover;
+mod glide;
+mod icon;
+mod text;
+mod track;
+
+use gpui_kit::{App, Rems, StyleRefinement, Styled, point, px, rems};
+
+pub use self::{
+    button::{Button, IconButton},
+    cover::{cover, wide_cover},
+    glide::glide,
+    icon::{Assets, Icon, icon},
+    text::{chip, link_text},
+    track::{Track, TrackEvent},
+};
+use crate::theme::Look;
+
+const DESIGN_REM: f32 = 16.0;
+
+pub fn u(design_pixels: f32) -> Rems {
+    rems(design_pixels / DESIGN_REM)
+}
+
+pub fn focus_ring(cx: &App) -> impl Fn(StyleRefinement) -> StyleRefinement + use<> {
+    let look = Look::of(cx);
+    let (accent, base) = (look.accent, look.base);
+    move |style| {
+        let ring = |spread_radius, color| gpui_kit::BoxShadow {
+            color,
+            offset: point(px(0.0), px(0.0)),
+            blur_radius: px(0.0),
+            spread_radius: px(spread_radius),
+            inset: false,
+        };
+        style.shadow(vec![ring(4.0, accent), ring(2.0, base)])
+    }
+}

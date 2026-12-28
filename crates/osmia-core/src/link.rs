@@ -30,6 +30,23 @@ pub enum BrokenLink {
     Unknown,
 }
 
+const MUSIC: &str = "https://music.youtube.com";
+
+pub fn to_song(song: &VideoId) -> String {
+    format!("{MUSIC}/watch?v={song}")
+}
+
+pub fn to_page(page: &PageId) -> String {
+    let id = page.as_str();
+    if let Some(list) = id.strip_prefix("VL") {
+        format!("{MUSIC}/playlist?list={list}")
+    } else if let Some(podcast) = id.strip_prefix("MPSP") {
+        format!("{MUSIC}/podcast/{podcast}")
+    } else {
+        format!("{MUSIC}/browse/{id}")
+    }
+}
+
 pub fn read(text: &str) -> Pasted {
     let Some(url) = youtube_url(text.trim()) else {
         return Pasted::Words;
@@ -122,7 +139,7 @@ fn open(id: PageId) -> Pasted {
 }
 
 fn channel(path: &str) -> Pasted {
-    Url::parse("https://music.youtube.com")
+    Url::parse(MUSIC)
         .and_then(|music| music.join(path))
         .map_or(Pasted::Broken(BrokenLink::Unknown), Pasted::Channel)
 }
@@ -145,6 +162,22 @@ fn moment(text: &str) -> Option<Duration> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copied_link_leads_back_to_the_same_page() {
+        for id in [
+            "VLPL4fGSI1p",
+            "MPREb_7ltM34kr0mH",
+            "MPSPPLOpQdHiqzlE0",
+            "UCRr1xG_2WIDs18a6cIiCxeA",
+        ] {
+            let id = PageId::parse(id).unwrap();
+            assert_eq!(read(&to_page(&id)), open(id));
+        }
+        let song = VideoId::parse("gAjR4_CbPpQ").unwrap();
+        let copied = read(&to_song(&song));
+        assert!(matches!(copied, Pasted::Song { song: again, .. } if again == song));
+    }
 
     const SONG: &str = "gAjR4_CbPpQ";
 

@@ -1,0 +1,298 @@
+use std::{sync::Arc, thread};
+
+use gpui_kit::{
+    App, AppContext, Bounds, Context, Entity, Pixels, Task, WindowOptions, component::TitleBar, px,
+    size,
+};
+use osmia_audio::{Engine, WindowsDevices};
+use osmia_core::{log, settings::Settings};
+use osmia_innertube::{Place, Resolver, Tube};
+use osmia_net::Net;
+use osmia_player::{Message, Parts, Player, windows_network};
+use osmia_services::{Feed, Keys};
+use osmia_store::{CoverStore, Folders, Secrets, SettingsFile, SongStore, Store};
+use tokio::{
+    runtime::Runtime,
+    sync::{mpsc::UnboundedReceiver, oneshot},
+};
+
+use crate::{
+    catalogue::Online,
+    desk::{Backstage, Desk, Shown},
+    frame::SMALLEST_WINDOW,
+    keys,
+    notices::Notice,
+    playing::Remote,
+    router::{self, Route},
+    texts,
+    theme::{FONT_FILE, Look, WindowsLook, Wishes},
+    ui::Assets,
+    views::shell::Shell,
+    window_memory::WindowMemory,
+};
+
+type Failure = Box<dyn std::error::Error + Send + Sync>;
+
+struct Ready {
+    runtime: Runtime,
+    net: Net,
+    tube: Arc<Tube>,
+    store: Store,
+    was_damaged: bool,
+}
+
+struct Music {
+    player: Player,
+    messages: UnboundedReceiver<Message>,
+    songs: SongStore,
+}
+
+pub fn run() -> Result<(), Failure> {
+    let folders = find_folders().ok_or("Windows does not name a folder for this app's data")?;
+    let _log = log::start(&folders.logs())?;
+    let settings = SettingsFile::open(folders.settings())?;
+    let memory = WindowMemory::read(&folders.window());
+    let ready = thread::spawn({
+        let folders = folders.clone();
+        move || prepare(&folders)
+    });
+    gpui_kit::application().with_assets(Assets).run(move |cx| {
+        gpui_kit::init(cx);
+        if let Err(error) = cx.text_system().add_fonts(vec![FONT_FILE.into()]) {
+            tracing::warn!(%error, "the app's font cannot be used");
+        }
+        keys::bind(cx);
+        let ready = ready
+            .join()
+            .unwrap_or_else(|_| Err("the start crashed".into()));
+        let opened = ready.and_then(|ready| open(folders, settings, memory, ready, cx));
+        if let Err(error) = opened {
+            tracing::error!(%error, "the app cannot start");
+            cx.quit();
+        }
+    });
+    Ok(())
+}
+
+#[cfg(not(feature = "workbench"))]
+fn find_folders() -> Option<Folders> {
+    Folders::find()
+}
+
+#[cfg(feature = "workbench")]
+fn find_folders() -> Option<Folders> {
+    crate::workbench::folders().or_else(Folders::find)
+}
+
+fn prepare(folders: &Folders) -> Result<Ready, Failure> {
+    let runtime = Runtime::new()?;
+    let net = {
+        let _inside = runtime.enter();
+        Net::new()?
+    };
+    let tube = Arc::new(Tube::new(net.clone(), Place::default(), None));
+    let (store, recovery) = Store::open(&folders.database())?;
+    Ok(Ready {
+        runtime,
+        net,
+        tube,
+        store,
+        was_damaged: recovery.is_some(),
+    })
+}
+
+fn open(
+    folders: Folders,
+    settings: SettingsFile,
+    memory: WindowMemory,
+    ready: Ready,
+    cx: &mut App,
+) -> Result<(), Failure> {
+    let chosen = settings.settings();
+    let covers = CoverStore::new(folders.covers());
+    let handle = ready.runtime.handle().clone();
+    let catalogue = Arc::new(Online::new(handle, ready.tube.clone(), covers));
+    #[cfg(feature = "workbench")]
+    let catalogue = Arc::new(crate::workbench::Stage(catalogue));
+    Look::start(
+        Wishes {
+            choice: chosen.theme,
+            tint_percent: chosen.tint_percent,
+            file_name: None,
+            file: None,
+            hues: memory.hues,
+            windows: WindowsLook::ask(cx),
+        },
+        cx,
+    );
+    let had_broken_settings = settings.was_broken;
+    Desk::set_up(
+        Backstage {
+            catalogue,
+            store: Some(ready.store.clone()),
+            settings,
+            folders: Shown {
+                themes: Some(folders.themes()),
+                logs: Some(folders.logs()),
+            },
+            has_open_panel: memory.has_open_panel,
+        },
+        cx,
+    );
+    Desk::use_theme_file(cx);
+    #[cfg(feature = "workbench")]
+    crate::workbench::start(cx);
+    router::open(Route::Home, cx);
+    show_window(folders.clone(), memory, cx);
+    if had_broken_settings {
+        Notice::problem(texts::settings_were_broken()).show(cx);
+    }
+    if ready.was_damaged {
+        Notice::problem(texts::database_was_damaged()).show(cx);
+    }
+    start_music(folders, chosen, ready, cx);
+    Ok(())
+}
+
+fn show_window(folders: Folders, memory: WindowMemory, cx: &mut App) {
+    let screens: Vec<Bounds<Pixels>> = cx
+        .displays()
+        .iter()
+        .map(|screen| screen.visible_bounds())
+        .collect();
+    let main = cx.primary_display().map_or_else(
+        || Bounds::new(Default::default(), size(px(1920.0), px(1040.0))),
+        |screen| screen.visible_bounds(),
+    );
+    let options = WindowOptions {
+        window_bounds: Some(memory.bounds(&screens, main)),
+        window_min_size: Some(size(px(SMALLEST_WINDOW[0]), px(SMALLEST_WINDOW[1]))),
+        focus: !cfg!(feature = "workbench"),
+        #[cfg(feature = "workbench")]
+        inactive_frame_interval: None,
+        app_id: Some(osmia_core::brand::APP_USER_MODEL_ID.to_owned()),
+        ..TitleBar::window_options()
+    };
+    let opening = gpui_kit::open_window(options, cx, move |window, cx| {
+        window.set_window_title(osmia_core::brand::NAME);
+        window.on_window_should_close(cx, move |window, cx| {
+            let has_open_panel = Desk::of(cx).panel.read(cx).is_open;
+            let hues = Look::of(cx).wishes().hues;
+            WindowMemory::of(window, has_open_panel, hues).write(&folders.window());
+            true
+        });
+        #[cfg(feature = "workbench")]
+        crate::workbench::tell_when_ready(window);
+        cx.new(|cx| Shell::new(window, cx))
+    });
+    cx.spawn(async move |cx| {
+        if let Err(error) = opening.await {
+            tracing::error!(%error, "the window cannot open");
+            cx.update(|cx| cx.quit());
+        }
+    })
+    .detach();
+    cx.on_window_closed(|cx, _| {
+        if cx.windows().is_empty() {
+            cx.quit();
+        }
+    })
+    .detach();
+}
+
+fn start_music(folders: Folders, settings: Settings, ready: Ready, cx: &mut App) {
+    let (tell, told) = oneshot::channel();
+    let Ready {
+        runtime,
+        net,
+        tube,
+        store,
+        ..
+    } = ready;
+    let work = runtime.handle().clone();
+    runtime.spawn(async move {
+        let started = make_music(folders, settings, net, tube, store, work).await;
+        let _ = tell.send(started);
+    });
+    let music: Entity<Running> = cx.new(|_| Running {
+        runtime: Some(runtime),
+        player: None,
+    });
+    cx.on_app_quit({
+        let music = music.clone();
+        move |cx| music.update(cx, |music, cx| music.close(cx))
+    })
+    .detach();
+    cx.spawn(async move |cx| {
+        let started = told.await.unwrap_or_else(|_| Err("it crashed".into()));
+        cx.update(|cx| match started {
+            Ok(Music {
+                player,
+                messages,
+                songs,
+            }) => {
+                let remote = Remote::to(&player, messages);
+                music.update(cx, |music, _| music.player = Some(player));
+                Desk::use_songs(songs, cx);
+                let playing = Desk::of(cx).playing.clone();
+                playing.update(cx, |playing, cx| playing.connect(remote, cx));
+            }
+            Err(error) => {
+                tracing::error!(%error, "the player cannot start");
+                Notice::problem(texts::player_cannot_start()).show(cx);
+            }
+        });
+    })
+    .detach();
+}
+
+struct Running {
+    runtime: Option<Runtime>,
+    player: Option<Player>,
+}
+
+impl Running {
+    fn close(&mut self, cx: &mut Context<Self>) -> Task<()> {
+        let preferences = Desk::of(cx).preferences.clone();
+        preferences.update(cx, |preferences, _| preferences.save_now());
+        let (runtime, player) = (self.runtime.take(), self.player.take());
+        cx.background_spawn(async move {
+            if let (Some(runtime), Some(player)) = (runtime, player) {
+                runtime.block_on(player.close());
+                runtime.shutdown_background();
+            }
+        })
+    }
+}
+
+async fn make_music(
+    folders: Folders,
+    settings: Settings,
+    net: Net,
+    tube: Arc<Tube>,
+    store: Store,
+    work: tokio::runtime::Handle,
+) -> Result<Music, Failure> {
+    let key = Secrets::new(folders.secrets()).key("audio")?;
+    let songs = SongStore::open(folders.audio(), &key, store.clone(), settings.song_cache_mb)?;
+    let provider = Resolver::new(tube, store.clone(), songs.clone());
+    let feed = Feed::new(net.clone(), folders.rules(), Keys::built_in());
+    let devices = |notice| WindowsDevices::new(notice).expect("Windows lists its sound devices");
+    let (engine, events) = Engine::start(net, songs.clone(), work, devices)?;
+    let parts = Parts {
+        provider: Arc::new(provider),
+        engine,
+        events,
+        store,
+        songs: songs.clone(),
+        settings,
+        feed: Some(Arc::new(feed)),
+        network: Arc::new(windows_network),
+    };
+    let (player, messages) = Player::start(parts).await?;
+    Ok(Music {
+        player,
+        messages,
+        songs,
+    })
+}

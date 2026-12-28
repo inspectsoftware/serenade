@@ -25,7 +25,7 @@ use crate::{
     finder::{AskNetwork, Found},
 };
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     PlaySongs {
         songs: Vec<Song>,
@@ -62,6 +62,7 @@ pub enum Command {
     Mute(bool),
     UseSettings(Settings),
     ListDevices,
+    LookForFixes,
 }
 
 #[derive(Clone, Debug)]
@@ -194,7 +195,14 @@ impl Player {
     }
 
     pub fn send(&self, command: Command) {
-        let _ = self.inputs.send(Input::Command(command));
+        self.sender()(command);
+    }
+
+    pub fn sender(&self) -> impl Fn(Command) + use<> {
+        let inputs = self.inputs.clone();
+        move |command| {
+            let _ = inputs.send(Input::Command(command));
+        }
     }
 
     pub fn view(&self) -> watch::Receiver<View> {

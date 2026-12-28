@@ -244,6 +244,7 @@ impl<P: StreamProvider> Core<P> {
                 self.look_ahead();
             }
             Command::ListDevices => self.engine.send(audio::Command::ListDevices),
+            Command::LookForFixes => self.ask_feed(Cause::Trouble),
         }
     }
 

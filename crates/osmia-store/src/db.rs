@@ -8,7 +8,10 @@ use rusqlite::{Connection, MAIN_DB, OpenFlags, backup::Progress};
 
 use crate::{StoreError, whole_file};
 
-const UPGRADES: [&str; 1] = [include_str!("migrations/1.sql")];
+const UPGRADES: [&str; 2] = [
+    include_str!("migrations/1.sql"),
+    include_str!("migrations/2.sql"),
+];
 const UPGRADE_COPIES: usize = 2;
 const DAILY_COPIES: usize = 3;
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -242,8 +245,9 @@ mod tests {
             upgrade(&mut database, &path, &upgrades).unwrap();
         }
         let kept: Vec<_> = copies(&path, ".bak-").unwrap();
-        let kept: Vec<_> = kept.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(kept, ["0002", "0003"]);
+        let kept: Vec<_> = kept.into_iter().map(|(name, _)| name).collect();
+        let newest = [1, 2].map(|later| format!("{:04}", UPGRADES.len() + later));
+        assert_eq!(kept, newest);
         let broken = [&upgrades[..], &["CREATE TABLE four (x INTEGER); nonsense"]].concat();
         assert!(upgrade(&mut database, &path, &broken).is_err());
         assert!(database.execute("SELECT * FROM four", []).is_err());

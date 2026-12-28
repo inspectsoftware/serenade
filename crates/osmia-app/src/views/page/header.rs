@@ -1,0 +1,548 @@
+use gpui_kit::{
+    AnyElement, App, ClickEvent, Context, FontWeight, LineFragment, SharedString, Window, div,
+    font, prelude::*, px,
+};
+use osmia_core::{
+    catalogue::{Header, Named, PageLink},
+    settings::{ListKind, WHOLE_WORLD},
+};
+use osmia_innertube::request::catalogue::SearchFilter;
+
+use super::{
+    COLLAPSED_ABOUT, Content, PageView,
+    content::{Layout, Section},
+    plan::{ABOUT_LINE, header_cover},
+};
+use crate::{
+    catalogue::Trouble,
+    desk::Desk,
+    menus,
+    playing::{How, Rest, describe},
+    router::{self, Route},
+    texts,
+    theme::Look,
+    ui::{Button, Icon, IconButton, chip, cover, icon, link_text, u},
+};
+
+const ABOUT_TEXT: f32 = 14.0;
+
+pub fn wrapped_lines(text: &str, width: f32, window: &Window, cx: &App) -> usize {
+    let scale = window.rem_size() / px(16.0);
+    let text_system = cx.text_system();
+    let font = font(Look::of(cx).font.clone());
+    let mut wrapper = text_system.line_wrapper(font, px(ABOUT_TEXT * scale));
+    let wrap_at = px(width * scale);
+    text.trim()
+        .lines()
+        .map(|line| {
+            let line = [LineFragment::text(line)];
+            1 + wrapper
+                .wrap_line(&line, wrap_at, Default::default())
+                .count()
+        })
+        .sum()
+}
+
+impl PageView {
+    pub(super) fn header(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let Some(Content {
+            header: Some(header),
+            countries,
+            ..
+        }) = self.content().cloned()
+        else {
+            return div().into_any_element();
+        };
+        let width = self.width();
+        let muted = Look::of(cx).muted;
+        let is_artist = self.kind == Some(ListKind::Artist);
+        let title = div()
+            .text_size(u(30.0))
+            .line_height(u(36.0))
+            .font_weight(FontWeight::BOLD)
+            .line_clamp(2)
+            .child(header.title.clone());
+        let Some(picture) = &header.cover else {
+            return div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(u(16.0))
+                .child(title)
+                .child(
+                    div()
+                        .flex()
+                        .gap(u(8.0))
+                        .when(!countries.is_empty(), |tools| {
+                            tools.child(self.country_button(countries, cx))
+                        })
+                        .children(self.compact_button(cx)),
+                )
+                .into_any_element();
+        };
+        let size = header_cover(width);
+        let look_corners = Look::of(cx).corners(12.0);
+        let corners = if is_artist { size / 2.0 } else { look_corners };
+        let picture = cover(Some(picture), size, corners, window, cx);
+        let notes = header.notes.join(" · ");
+        div()
+            .flex()
+            .gap(u(22.0))
+            .h(u(size))
+            .child(picture)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .justify_center()
+                    .child(title)
+                    .when(!header.by.is_empty(), |text| {
+                        text.child(names("by", &header.by).mt(u(4.0)))
+                    })
+                    .when(!notes.is_empty(), |text| {
+                        text.child(
+                            div()
+                                .mt(u(2.0))
+                                .text_color(muted)
+                                .text_size(u(13.0))
+                                .truncate()
+                                .child(notes),
+                        )
+                    })
+                    .child(
+                        div()
+                            .mt(u(14.0))
+                            .flex()
+                            .items_center()
+                            .gap(u(8.0))
+                            .children(self.play_buttons(&header, is_artist, cx))
+                            .child(self.more_button(cx))
+                            .children(self.compact_button(cx)),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn play_buttons(
+        &self,
+        header: &Header,
+        is_artist: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let mut buttons = Vec::new();
+        let has_songs = self.first_rows().is_some();
+        if is_artist {
+            if header.plays.is_some() {
+                let shuffle = Button::new("shuffle", texts::shuffle()).icon(Icon::Shuffle);
+                let shuffle = shuffle.main().press(cx.listener(|page, _, _, cx| {
+                    page.play_header(How::InOrder, cx);
+                }));
+                buttons.push(shuffle.into_any_element());
+            }
+        } else if has_songs || header.plays.is_some() {
+            let play = Button::new("play", texts::play()).icon(Icon::Play).main();
+            let play = play.press(cx.listener(|page, _, _, cx| {
+                page.play_header(How::InOrder, cx);
+            }));
+            let shuffle = Button::new("shuffle", texts::shuffle()).icon(Icon::Shuffle);
+            let shuffle = shuffle.press(cx.listener(|page, _, _, cx| {
+                page.play_header(How::Shuffled, cx);
+            }));
+            buttons.extend([play.into_any_element(), shuffle.into_any_element()]);
+        }
+        if let Some(radio) = header.radio.clone() {
+            let button = Button::new("radio", texts::radio()).icon(Icon::Radio);
+            let button = button.press(move |_, _, cx| menus::start_radio(radio.clone(), cx));
+            buttons.push(button.into_any_element());
+        }
+        buttons
+    }
+
+    fn first_rows(&self) -> Option<&Section> {
+        let sections = &self.content()?.sections;
+        let rows = sections
+            .iter()
+            .find(|section| section.layout == Layout::Rows)?;
+        rows.songs().next().is_some().then_some(rows)
+    }
+
+    fn play_header(&mut self, how: How, cx: &mut Context<Self>) {
+        let origin = self.origin();
+        let plays = self
+            .content()
+            .and_then(|content| content.header.as_ref()?.plays.clone());
+        let playing = Desk::of(cx).playing.clone();
+        let is_list = self.kind != Some(ListKind::Artist);
+        if let Some(rows) = self.first_rows().filter(|_| is_list) {
+            let songs: Vec<_> = rows.songs().map(|(_, song)| song.clone()).collect();
+            let rest = rows.next.clone().map_or(Rest::Nothing, Rest::OfPage);
+            playing.update(cx, |playing, cx| {
+                playing.play_all(songs, origin, how, rest, cx);
+            });
+        } else if let Some(list) = plays {
+            playing.update(cx, |playing, cx| playing.play_list(&list, origin, how, cx));
+        }
+    }
+
+    fn more_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        IconButton::new("more", Icon::More, texts::more()).press(cx.listener(
+            |page, event: &ClickEvent, window, cx| {
+                let header = page.content().and_then(|content| content.header.clone());
+                if let (Some(header), Some(link)) = (header, page.route.link()) {
+                    menus::show(event.position(), window, cx, |menu| {
+                        menus::for_header(menu, &header, &link)
+                    });
+                }
+            },
+        ))
+    }
+
+    pub(super) fn compact_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.has_rows() {
+            return None;
+        }
+        let button = IconButton::new("compact", Icon::Compact, texts::compact_list())
+            .on(self.is_compact(cx))
+            .press(cx.listener(|page, _, _, cx| page.toggle_compact(cx)));
+        Some(button.into_any_element())
+    }
+
+    fn country_button(
+        &self,
+        countries: Vec<String>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let chosen = Desk::of(cx).preferences.read(cx).settings();
+        let chosen = chosen.chart_country.clone();
+        Button::new("country", country_label(&chosen))
+            .icon(Icon::Down)
+            .press(cx.listener(move |_, event: &ClickEvent, window, cx| {
+                let page = cx.entity();
+                let mut names: Vec<_> = countries
+                    .iter()
+                    .map(|code| (country_label(code), code.clone()))
+                    .collect();
+                names.sort_by_key(|(name, code)| (code != WHOLE_WORLD, name.to_lowercase()));
+                let chosen = chosen.clone();
+                menus::show(event.position(), window, cx, move |menu| {
+                    let menu = menu.scrollable(true).max_h(px(420.0));
+                    names.into_iter().fold(menu, |menu, (name, code)| {
+                        let page = page.clone();
+                        let is_chosen = code == chosen;
+                        menu.item(menus::choice(name, is_chosen, move |_, cx| {
+                            page.update(cx, |page, cx| page.choose_country(&code, cx));
+                        }))
+                    })
+                });
+            }))
+    }
+
+    fn choose_country(&mut self, code: &str, cx: &mut Context<Self>) {
+        let preferences = Desk::of(cx).preferences.clone();
+        preferences.update(cx, |preferences, cx| {
+            preferences.change(cx, |settings| code.clone_into(&mut settings.chart_country));
+        });
+        self.start_over(cx);
+    }
+
+    pub(super) fn about(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let about = self
+            .content()
+            .and_then(|content| content.header.as_ref()?.description.clone());
+        let lines = self.planned_for.map_or(0, |(room, _)| room.about_lines);
+        let has_button = lines > COLLAPSED_ABOUT;
+        let label = if self.shows_all_about {
+            texts::show_less()
+        } else {
+            texts::show_more()
+        };
+        let text_lines = lines - usize::from(has_button);
+        let text = about.unwrap_or_default().trim().to_owned();
+        div()
+            .text_size(u(ABOUT_TEXT))
+            .line_height(u(ABOUT_LINE))
+            .text_color(Look::of(cx).muted)
+            .child(
+                div()
+                    .h(u(ABOUT_LINE * text_lines as f32))
+                    .overflow_hidden()
+                    .when(!self.shows_all_about, |about| {
+                        about.line_clamp(COLLAPSED_ABOUT).text_ellipsis()
+                    })
+                    .child(text),
+            )
+            .when(has_button, |about| {
+                about.child(div().flex().child(link_text(
+                    "more-about",
+                    label,
+                    cx.listener(|page, _, _, cx| {
+                        page.shows_all_about = !page.shows_all_about;
+                        cx.notify();
+                    }),
+                    cx,
+                )))
+            })
+            .into_any_element()
+    }
+
+    pub(super) fn chips(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let chips: Vec<_> = if let Route::Search { text, filter } = &self.route {
+            let kinds = [
+                (None, texts::all()),
+                (Some(SearchFilter::Songs), texts::filter_songs()),
+                (Some(SearchFilter::Videos), texts::filter_videos()),
+                (Some(SearchFilter::Albums), texts::filter_albums()),
+                (Some(SearchFilter::Artists), texts::filter_artists()),
+                (Some(SearchFilter::Playlists), texts::filter_playlists()),
+                (Some(SearchFilter::Podcasts), texts::filter_podcasts()),
+                (Some(SearchFilter::Episodes), texts::filter_episodes()),
+            ];
+            let kinds = kinds.into_iter().enumerate();
+            kinds
+                .map(|(number, (kind, label))| {
+                    let route = Route::Search {
+                        text: text.clone(),
+                        filter: kind,
+                    };
+                    let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                        router::open(route.clone(), cx);
+                    };
+                    chip(("chip", number), label, kind == *filter, open, cx)
+                })
+                .collect()
+        } else {
+            let chips = self.content().map(|content| content.chips.clone());
+            let chips = chips.unwrap_or_default().into_iter().enumerate();
+            chips
+                .map(|(number, category)| {
+                    let is_on = self.chip.as_ref() == Some(&category.link);
+                    let choose = cx.listener(move |page: &mut Self, _: &ClickEvent, _, cx| {
+                        page.choose_chip(category.link.clone(), cx);
+                    });
+                    chip(("chip", number), category.title, is_on, choose, cx)
+                })
+                .collect()
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap(u(8.0))
+            .child(
+                div()
+                    .id("chips")
+                    .flex_1()
+                    .min_w_0()
+                    .h(u(40.0))
+                    .flex()
+                    .items_center()
+                    .gap(u(8.0))
+                    .overflow_x_scroll()
+                    .restrict_scroll_to_axis()
+                    .children(chips),
+            )
+            .children(self.compact_button(cx))
+            .into_any_element()
+    }
+
+    fn choose_chip(&mut self, link: PageLink, cx: &mut Context<Self>) {
+        self.chip = (self.chip.as_ref() != Some(&link)).then_some(link);
+        self.load(cx);
+        cx.notify();
+    }
+
+    pub(super) fn corrected(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let corrected = self.content().and_then(|content| content.corrected.clone());
+        let text = corrected.unwrap_or_default();
+        div()
+            .flex()
+            .items_center()
+            .gap(u(6.0))
+            .text_color(Look::of(cx).muted)
+            .child(texts::did_you_mean())
+            .child(link_text(
+                "corrected",
+                text.clone().into(),
+                move |_, _, cx| {
+                    let text = text.clone();
+                    router::open(Route::Search { text, filter: None }, cx);
+                },
+                cx,
+            ))
+            .into_any_element()
+    }
+
+    pub(super) fn nothing_here(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let (title, hint) = match &self.route {
+            Route::Search { text, .. } => {
+                let shown: String = text.chars().take(80).collect();
+                (texts::nothing_found(shown), texts::nothing_found_hint())
+            }
+            _ => (texts::nothing_here(), texts::nothing_here_hint()),
+        };
+        let is_filtered = matches!(
+            self.route,
+            Route::Search {
+                filter: Some(_),
+                ..
+            }
+        );
+        let chips = matches!(self.route, Route::Search { .. }).then(|| self.chips(cx));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .pt(u(22.0))
+            .px(u(24.0))
+            .children(chips)
+            .child(
+                message(Icon::Search, title, hint, cx).when(is_filtered, |message| {
+                    message.child(Button::new("all", texts::search_everything()).press(
+                        cx.listener(|page, _, _, cx| {
+                            if let Route::Search { text, .. } = &page.route {
+                                let text = text.clone();
+                                router::open(Route::Search { text, filter: None }, cx);
+                            }
+                        }),
+                    ))
+                }),
+            )
+            .into_any_element()
+    }
+
+    pub(super) fn failure(&mut self, trouble: &Trouble, cx: &mut Context<Self>) -> AnyElement {
+        let (title, details) = match trouble {
+            Trouble::Offline => (texts::page_offline(), None),
+            Trouble::SlowDown { .. } => (texts::page_slow_down(), None),
+            Trouble::Changed(what) => (texts::page_changed(), Some(what.clone())),
+            Trouble::NotFound => (texts::page_not_found(), None),
+            Trouble::NeedsAccount => (texts::page_needs_account(), None),
+            Trouble::Other(what) => (texts::page_failed(), Some(what.clone())),
+        };
+        let hint = describe(trouble);
+        let address = self
+            .route
+            .link()
+            .map(|link| osmia_core::link::to_page(&link.id));
+        let shows_details = self.shows_details;
+        let buttons = div()
+            .flex()
+            .gap(u(8.0))
+            .child(
+                Button::new("retry", texts::try_again())
+                    .main()
+                    .press(cx.listener(|page, _, _, cx| page.start_over(cx))),
+            )
+            .children(address.map(|address| {
+                Button::new("browser", texts::open_in_browser())
+                    .icon(Icon::Open)
+                    .press(move |_, _, cx| cx.open_url(&address))
+            }))
+            .when(details.is_some(), |buttons| {
+                buttons.child(Button::new("details", texts::details()).press(cx.listener(
+                    |page, _, _, cx| {
+                        page.shows_details = !page.shows_details;
+                        cx.notify();
+                    },
+                )))
+            });
+        message(Icon::Problem, title, hint, cx)
+            .child(buttons)
+            .children(details.filter(|_| shows_details).map(|details| {
+                div()
+                    .max_w(u(480.0))
+                    .text_size(u(12.0))
+                    .text_color(Look::of(cx).muted)
+                    .child(details)
+            }))
+            .into_any_element()
+    }
+}
+
+fn message(icon_name: Icon, title: SharedString, hint: SharedString, cx: &App) -> gpui_kit::Div {
+    let muted = Look::of(cx).muted;
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(u(12.0))
+        .p(u(24.0))
+        .text_center()
+        .child(icon(icon_name, 34.0).text_color(muted))
+        .child(
+            div()
+                .text_size(u(17.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title),
+        )
+        .child(div().text_color(muted).max_w(u(420.0)).child(hint))
+}
+
+pub fn names(id: &'static str, names: &[Named]) -> Names {
+    Names {
+        id,
+        names: names.to_vec(),
+        style: Default::default(),
+    }
+}
+
+#[derive(IntoElement)]
+pub struct Names {
+    id: &'static str,
+    names: Vec<Named>,
+    style: gpui_kit::StyleRefinement,
+}
+
+impl gpui_kit::Styled for Names {
+    fn style(&mut self) -> &mut gpui_kit::StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for Names {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let last = self.names.len().saturating_sub(1);
+        let id = self.id;
+        let mut line = div().flex().min_w_0().overflow_hidden().whitespace_nowrap();
+        *line.style() = {
+            let mut style = line.style().clone();
+            gpui_kit::Refineable::refine(&mut style, &self.style);
+            style
+        };
+        line.children(self.names.into_iter().enumerate().map(|(number, named)| {
+            let comma = if number < last { ", " } else { "" };
+            let name = match named.page {
+                Some(page) => link_text(
+                    (id, number),
+                    named.name.into(),
+                    move |_, _, cx| {
+                        let link = PageLink {
+                            id: page.clone(),
+                            params: None,
+                        };
+                        router::open(Route::from(link), cx);
+                    },
+                    cx,
+                ),
+                None => div().child(named.name).into_any_element(),
+            };
+            div()
+                .flex()
+                .min_w_0()
+                .when(number < last, |name| name.flex_none())
+                .child(div().min_w_0().child(name))
+                .child(comma)
+        }))
+    }
+}
+
+fn country_label(code: &str) -> SharedString {
+    if code == WHOLE_WORLD {
+        return texts::whole_world();
+    }
+    let name = osmia_win::country_name(code);
+    name.unwrap_or_else(|| code.to_owned()).into()
+}

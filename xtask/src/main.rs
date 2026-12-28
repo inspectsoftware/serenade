@@ -3,6 +3,7 @@
 mod check;
 mod fixtures;
 mod helper;
+mod measure;
 mod play;
 mod probe;
 mod signing;
@@ -37,6 +38,8 @@ enum Task {
     },
     /// Plays songs or a playlist signed out, or goes on with the last queue
     Play(Songs),
+    /// Measures the app's speed, memory and processor use, muted
+    Measure(measure::Wishes),
     /// Makes the three signing keys; asks for a password for each
     Keys(NewKeys),
     /// Signs rules/rules.json for the fixes feed; asks for the password
@@ -51,6 +54,7 @@ fn main() -> ExitCode {
         Task::Fixtures => fixtures::record(),
         Task::Probe { questions } => probe::run(&questions),
         Task::Play(songs) => play::run(&songs),
+        Task::Measure(wishes) => measure::run(&wishes),
         Task::Keys(wanted) => signing::make_keys(&wanted),
         Task::SignRules(signing) => signing::sign_rules(&signing),
     };

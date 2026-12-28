@@ -1,0 +1,35 @@
+#![forbid(unsafe_code)]
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod catalogue;
+mod covers;
+mod desk;
+mod frame;
+mod keys;
+mod menus;
+mod notices;
+mod playing;
+mod preferences;
+mod router;
+mod start;
+#[cfg(test)]
+mod tests;
+mod texts;
+mod theme;
+mod ui;
+mod views;
+mod window_memory;
+#[cfg(feature = "workbench")]
+mod workbench;
+
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    match start::run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            tracing::error!(%error, "the app stopped");
+            ExitCode::FAILURE
+        }
+    }
+}

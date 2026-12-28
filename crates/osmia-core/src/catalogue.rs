@@ -133,12 +133,19 @@ pub struct UpNext {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Continuation(pub String);
 
+const SMALL_STILL: u32 = 180;
+
 impl Cover {
     pub fn new(url: Url) -> Self {
         Self(url)
     }
 
     pub fn sized(&self, pixels: u32) -> Url {
+        if pixels <= SMALL_STILL
+            && let Some(small) = self.still("mqdefault.jpg")
+        {
+            return small;
+        }
         let mut url = self.0.clone();
         if let Some((picture, options)) = self.0.path().rsplit_once('=')
             && options.starts_with(['w', 's'])
@@ -146,6 +153,21 @@ impl Cover {
             url.set_path(&format!("{picture}=w{pixels}-h{pixels}-l90-rj"));
         }
         url
+    }
+
+    pub fn always_there(&self) -> Option<Url> {
+        self.still("hqdefault.jpg")
+    }
+
+    fn still(&self, name: &str) -> Option<Url> {
+        if self.0.host_str() != Some("i.ytimg.com") {
+            return None;
+        }
+        let (folder, _) = self.0.path().rsplit_once('/')?;
+        let mut url = self.0.clone();
+        url.set_path(&format!("{folder}/{name}"));
+        url.set_query(None);
+        Some(url)
     }
 }
 
@@ -174,5 +196,14 @@ mod tests {
     fn video_pictures_keep_their_address() {
         let url = "https://i.ytimg.com/vi/gAjR4_CbPpQ/hqdefault.jpg?sqp=a%3D%3D&rs=b";
         assert_eq!(sized(url), url);
+    }
+
+    #[test]
+    fn small_video_pictures_need_little_data() {
+        let cover = Cover::new("https://i.ytimg.com/vi/a/hq720.jpg?sqp=b".parse().unwrap());
+        let small = cover.sized(128);
+        assert_eq!(small.as_str(), "https://i.ytimg.com/vi/a/mqdefault.jpg");
+        let spare = cover.always_there().unwrap();
+        assert_eq!(spare.as_str(), "https://i.ytimg.com/vi/a/hqdefault.jpg");
     }
 }

@@ -1,9 +1,32 @@
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
 use crate::provider::QualityChoice;
 
 pub const LARGEST_CACHE_MB: u32 = 50 * 1024;
+pub const WHOLE_WORLD: &str = "ZZ";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeChoice {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ListKind {
+    Album,
+    Playlist,
+    Artist,
+    Podcast,
+    Charts,
+    Search,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -14,6 +37,11 @@ pub struct Settings {
     pub similar_songs_at_end: bool,
     pub song_cache_mb: u32,
     pub fetch_fixes: bool,
+    pub theme: ThemeChoice,
+    pub theme_file: Option<String>,
+    pub tint_percent: u8,
+    pub compact_lists: BTreeSet<ListKind>,
+    pub chart_country: String,
 }
 
 impl Default for Settings {
@@ -25,6 +53,11 @@ impl Default for Settings {
             similar_songs_at_end: true,
             song_cache_mb: 1024,
             fetch_fixes: true,
+            theme: ThemeChoice::System,
+            theme_file: None,
+            tint_percent: 100,
+            compact_lists: BTreeSet::new(),
+            chart_country: WHOLE_WORLD.to_owned(),
         }
     }
 }
@@ -49,6 +82,7 @@ impl SettingsText {
     pub fn settings(&self) -> Settings {
         let mut settings: Settings = accept_valid_values(&self.written);
         settings.song_cache_mb = settings.song_cache_mb.min(LARGEST_CACHE_MB);
+        settings.tint_percent = settings.tint_percent.min(100);
         settings
     }
 
@@ -123,9 +157,10 @@ mod tests {
     }
 
     #[test]
-    fn the_cache_has_a_largest_size() {
-        let settings = read(json!({"song_cache_mb": 4_000_000_000_u32}));
+    fn sizes_have_a_largest_value() {
+        let settings = read(json!({"song_cache_mb": 4_000_000_000_u32, "tint_percent": 250}));
         assert_eq!(settings.song_cache_mb, LARGEST_CACHE_MB);
+        assert_eq!(settings.tint_percent, 100);
     }
 
     #[test]
@@ -149,7 +184,7 @@ mod tests {
 
     proptest! {
         #[test]
-        fn a_wrong_value_never_changes_another_one(name in 0..6_usize, value in any_value()) {
+        fn a_wrong_value_never_changes_another_one(name in 0..11_usize, value in any_value()) {
             let Value::Object(defaults) = serde_json::to_value(Settings::default()).unwrap() else {
                 unreachable!()
             };

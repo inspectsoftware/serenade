@@ -1,0 +1,65 @@
+use gpui_kit::{App, KeyBinding, actions};
+
+pub const APP: &str = "Osmia";
+pub const SEARCH_BOX: &str = "SearchBox";
+pub const QUEUE: &str = "Queue";
+
+const EVERYWHERE: Option<&str> = Some(APP);
+const NOT_WHILE_TYPING: Option<&str> = Some("Osmia && !Input");
+const IN_SEARCH: Option<&str> = Some("SearchBox > Input");
+const IN_QUEUE: Option<&str> = Some(QUEUE);
+
+actions!(
+    osmia,
+    [
+        TogglePlay,
+        NextSong,
+        PreviousSong,
+        SeekBack,
+        SeekForward,
+        Louder,
+        Quieter,
+        Mute,
+        FindMusic,
+        ToggleQueue,
+        GoBack,
+        GoForward,
+        OpenSettings,
+        CloseTop,
+        ChooseNext,
+        ChoosePrevious,
+        LeaveSearch,
+        MoveUp,
+        MoveDown,
+        RemoveSong,
+        Quit,
+    ]
+);
+
+pub fn bind(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("space", TogglePlay, NOT_WHILE_TYPING),
+        KeyBinding::new("ctrl-right", NextSong, NOT_WHILE_TYPING),
+        KeyBinding::new("ctrl-left", PreviousSong, NOT_WHILE_TYPING),
+        KeyBinding::new("shift-left", SeekBack, NOT_WHILE_TYPING),
+        KeyBinding::new("shift-right", SeekForward, NOT_WHILE_TYPING),
+        KeyBinding::new("ctrl-up", Louder, EVERYWHERE),
+        KeyBinding::new("ctrl-down", Quieter, EVERYWHERE),
+        KeyBinding::new("m", Mute, NOT_WHILE_TYPING),
+        KeyBinding::new("q", ToggleQueue, NOT_WHILE_TYPING),
+        KeyBinding::new("ctrl-k", FindMusic, EVERYWHERE),
+        KeyBinding::new("ctrl-f", FindMusic, EVERYWHERE),
+        KeyBinding::new("ctrl-k", FindMusic, IN_SEARCH),
+        KeyBinding::new("ctrl-f", FindMusic, IN_SEARCH),
+        KeyBinding::new("alt-left", GoBack, EVERYWHERE),
+        KeyBinding::new("alt-right", GoForward, EVERYWHERE),
+        KeyBinding::new("ctrl-,", OpenSettings, EVERYWHERE),
+        KeyBinding::new("escape", CloseTop, EVERYWHERE),
+        KeyBinding::new("down", ChooseNext, IN_SEARCH),
+        KeyBinding::new("up", ChoosePrevious, IN_SEARCH),
+        KeyBinding::new("escape", LeaveSearch, IN_SEARCH),
+        KeyBinding::new("alt-up", MoveUp, IN_QUEUE),
+        KeyBinding::new("alt-down", MoveDown, IN_QUEUE),
+        KeyBinding::new("delete", RemoveSong, IN_QUEUE),
+    ]);
+}

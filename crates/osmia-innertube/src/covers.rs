@@ -18,7 +18,10 @@ pub async fn load(
     if let Ok(Some(picture)) = spawn_blocking(move || known.get(&address)).await {
         return Ok(picture);
     }
-    let picture = fetch(net, url.clone()).await?;
+    let picture = match (fetch(net, url.clone()).await, cover.always_there()) {
+        (Err(NetError::Status(404)), Some(spare)) => fetch(net, spare).await?,
+        (picture, _) => picture?,
+    };
     let (covers, bytes) = (covers.clone(), picture.clone());
     spawn_blocking(move || {
         if let Err(error) = covers.put(&url, &bytes) {

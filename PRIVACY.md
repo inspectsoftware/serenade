@@ -18,6 +18,17 @@ Osmia's network code refuses every host that is not on the list in [`hosts.rs`](
 
 These services see your IP address, as they do when you open their websites. Google's own privacy policy applies to everything on YouTube.
 
+## What stays on your PC
+
+Osmia keeps these in `%LOCALAPPDATA%\Osmia` and `%APPDATA%\Osmia`, and nowhere else:
+
+- your settings and theme files
+- the queue, the volume, the last 50 searches and the last Home page
+- covers, and songs you played, encrypted for your Windows account
+- a log of limited size, without song names, links or cookies
+
+Delete both folders to remove everything.
+
 ## The browser window
 
 Signing in, the backup player and music videos use Microsoft's WebView2, the browser part of Windows, in a separate program called `osmia-web.exe`. It opens the pages of Google and YouTube, and of your company if your account signs in there. Osmia tells WebView2 not to send crash dumps to Microsoft. WebView2's required diagnostic data can't be turned off by an app.

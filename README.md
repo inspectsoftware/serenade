@@ -4,7 +4,7 @@ A native YouTube Music player for Windows. Free, open source and without telemet
 
 Osmia is **not made by, connected to or endorsed by Google or YouTube**. YouTube and YouTube Music are trademarks of Google LLC. Osmia uses parts of YouTube that Google does not offer to other apps, so it can stop working at any time, and using it may be against YouTube's terms.
 
-> Osmia is at the very beginning. There is nothing to install yet.
+> Osmia is being built. There is no download yet, but the window already plays music without an account when you [build it](#build-it).
 
 ## What it will do
 
@@ -23,7 +23,11 @@ cargo install cargo-deny --version 0.22.3 --locked
 cargo xtask check
 ```
 
+`cargo run --release -p osmia-app` starts Osmia. The first build takes several minutes.
+
 `cargo xtask check` runs formatting, lints, tests and the licence check.
+
+`cargo xtask measure` plays about 30 songs without sound and fails when starting, scrolling, a click, memory or processor use is over its limit.
 
 `cargo xtask probe browse` opens every kind of page on the real YouTube Music and loads one song, without an account. `cargo xtask fixtures` records the answers for the tests again.
 

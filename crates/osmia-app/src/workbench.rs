@@ -1,0 +1,226 @@
+use std::{env, path::Path, sync::Arc, time::Duration};
+
+use bytes::Bytes;
+use gpui_kit::{
+    AnyWindowHandle, App, KeyBinding, Modifiers, PlatformInput, ScrollDelta, ScrollEvent,
+    ScrollSource, TouchPhase, Window, actions, point, px,
+};
+use osmia_audio::PlayState;
+use osmia_core::{
+    PageId, PlaylistId, VideoId,
+    catalogue::{
+        Continuation, Cover, Found, Header, Item, Page, PageLink, Shelf, Song, SongKind,
+        Suggestions, UpNext,
+    },
+};
+use osmia_innertube::request::catalogue::SearchFilter;
+use osmia_store::Folders;
+use serde_json::json;
+use url::Url;
+
+use crate::{
+    catalogue::{Answer, Catalogue},
+    desk::Desk,
+    router::{self, Shown},
+    texts,
+};
+
+const DATA_VARIABLE: &str = "OSMIA_DATA";
+const LONG_TEXTS_VARIABLE: &str = "OSMIA_LONG_TEXTS";
+const LONG_LIST: &str = "VLPLosmia-long-test-list";
+const SONGS_IN_LONG_LIST: usize = 5_000;
+const FRAMES_IN_ROLL: usize = 600;
+const PIXELS_IN_FRAME: f32 = 90.0;
+
+actions!(workbench, [OpenLongList, RollPage, TellFrames]);
+
+pub struct Stage(pub Arc<dyn Catalogue>);
+
+pub fn folders() -> Option<Folders> {
+    let folder = env::var_os(DATA_VARIABLE)?;
+    Some(Folders::under(Path::new(&folder)))
+}
+
+pub fn start(cx: &mut App) {
+    if env::var_os(LONG_TEXTS_VARIABLE).is_some() {
+        texts::use_long_test_language();
+    }
+    cx.bind_keys([
+        KeyBinding::new("ctrl-alt-f5", OpenLongList, None),
+        KeyBinding::new("ctrl-alt-f6", RollPage, None),
+        KeyBinding::new("ctrl-alt-f7", TellFrames, None),
+    ]);
+    cx.on_action(|_: &OpenLongList, cx| {
+        let link = PageLink {
+            id: PageId::fixed(LONG_LIST),
+            params: None,
+        };
+        router::open(link, cx);
+    });
+    cx.on_action(|_: &RollPage, cx| {
+        in_window(cx, |window, _| roll(window, FRAMES_IN_ROLL));
+    });
+    cx.on_action(|_: &TellFrames, cx| in_window(cx, |window, _| tell_frames(window)));
+    let playing = Desk::of(cx).playing.clone();
+    let mut heard = None;
+    cx.observe(&playing, move |playing, cx| {
+        let playing = playing.read(cx);
+        let has_sound = playing.now().state == PlayState::Playing;
+        let hears = playing.queue().current().map(|entry| entry.id);
+        let hears = hears.filter(|_| has_sound);
+        if hears != heard && hears.is_some() {
+            println!("{}", json!({ "event": "sound" }));
+        }
+        heard = hears;
+    })
+    .detach();
+}
+
+pub fn tell_when_ready(window: &Window) {
+    window.on_next_frame(|window, cx| {
+        let is_ready = match Desk::of(cx).router.read(cx).shown() {
+            Some(Shown::Page(page)) => page.read(cx).is_ready(),
+            _ => false,
+        };
+        if is_ready {
+            println!("{}", json!({ "event": "ready" }));
+        } else {
+            window.refresh();
+            tell_when_ready(window);
+        }
+    });
+}
+
+fn in_window(cx: &mut App, act: impl FnOnce(&mut Window, &mut App) + 'static) {
+    cx.defer(|cx| {
+        let window: Option<AnyWindowHandle> = cx.windows().first().copied();
+        if let Some(window) = window {
+            let _ = window.update(cx, |_, window, cx| act(window, cx));
+        }
+    });
+}
+
+fn roll(window: &Window, frames_left: usize) {
+    if frames_left == 0 {
+        println!("{}", json!({ "event": "rolled" }));
+        return;
+    }
+    window.on_next_frame(move |window, cx| {
+        let size = window.viewport_size();
+        let step = PlatformInput::Scroll(ScrollEvent {
+            position: point(size.width * 0.5, size.height * 0.5),
+            delta: ScrollDelta::Pixels(point(px(0.0), px(-PIXELS_IN_FRAME))),
+            modifiers: Modifiers::default(),
+            touch_phase: TouchPhase::Moved,
+            source: ScrollSource::default(),
+        });
+        window.dispatch_event(step, cx);
+        roll(window, frames_left - 1);
+    });
+}
+
+fn tell_frames(window: &Window) {
+    let frames = window.frame_duration_snapshot();
+    let told = [
+        ("draw", &frames.draw_duration_histogram),
+        ("change_to_screen", &frames.dirty_to_present_histogram),
+        ("between_frames", &frames.present_interval_histogram),
+    ]
+    .map(|(name, times)| {
+        let at = |share| times.value_at_quantile(share) as f64 / 1e6;
+        let values = json!({
+            "frames": times.len(),
+            "median_ms": at(0.5),
+            "p95_ms": at(0.95),
+            "most_ms": at(1.0),
+        });
+        (name.to_owned(), values)
+    });
+    let told: serde_json::Map<_, _> = told.into_iter().collect();
+    println!("{}", json!({ "event": "frames", "times": told }));
+}
+
+fn long_list() -> Page {
+    let songs = (0..SONGS_IN_LONG_LIST).map(|number| {
+        Item::Song(Song {
+            id: VideoId::parse(&format!("long-{number:06}")).expect("a valid test id"),
+            title: format!("Song number {number}"),
+            artists: Vec::new(),
+            album: None,
+            duration: Some(Duration::from_secs(90 + number as u64 % 300)),
+            cover: None,
+            kind: SongKind::Song,
+            explicit: number % 7 == 0,
+            playable: number % 50 != 49,
+            note: None,
+            counterpart: None,
+        })
+    });
+    Page {
+        header: Some(Header {
+            title: "Five thousand songs".to_owned(),
+            by: Vec::new(),
+            notes: Vec::new(),
+            description: None,
+            cover: None,
+            explicit: false,
+            plays: None,
+            radio: None,
+        }),
+        chips: Vec::new(),
+        countries: Vec::new(),
+        shelves: vec![Shelf {
+            title: None,
+            more: None,
+            items: songs.collect(),
+            next: None,
+        }],
+        next: None,
+        skipped: Vec::new(),
+    }
+}
+
+impl Catalogue for Stage {
+    fn page(&self, link: &PageLink) -> Answer<Page> {
+        if link.id.as_str() == LONG_LIST {
+            return Box::pin(async { Ok(long_list()) });
+        }
+        self.0.page(link)
+    }
+
+    fn charts(&self, country: &str) -> Answer<Page> {
+        self.0.charts(country)
+    }
+
+    fn more_of_page(&self, next: &Continuation) -> Answer<Page> {
+        self.0.more_of_page(next)
+    }
+
+    fn search(&self, text: &str, filter: Option<SearchFilter>) -> Answer<Found> {
+        self.0.search(text, filter)
+    }
+
+    fn more_of_search(&self, next: &Continuation) -> Answer<Found> {
+        self.0.more_of_search(next)
+    }
+
+    fn suggestions(&self, text: &str) -> Answer<Suggestions> {
+        self.0.suggestions(text)
+    }
+
+    fn songs(&self, song: Option<&VideoId>, list: &PlaylistId) -> Answer<UpNext> {
+        self.0.songs(song, list)
+    }
+
+    fn more_songs(&self, next: &Continuation) -> Answer<UpNext> {
+        self.0.more_songs(next)
+    }
+
+    fn channel(&self, address: &Url) -> Answer<PageLink> {
+        self.0.channel(address)
+    }
+
+    fn cover(&self, cover: &Cover, pixels: u32) -> Answer<Bytes> {
+        self.0.cover(cover, pixels)
+    }
+}

@@ -1,9 +1,13 @@
 mod com;
+mod country;
 mod dpapi;
+mod ease_of_access;
 mod network;
 mod thread_priority;
 
 pub use com::use_com_on_this_thread;
+pub use country::country_name;
 pub use dpapi::{protect, unprotect};
+pub use ease_of_access::{ContrastColours, contrast_colours, text_scale};
 pub use network::{CurrentNetwork, current_network};
 pub use thread_priority::ProAudio;
