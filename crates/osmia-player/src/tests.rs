@@ -31,6 +31,7 @@ use self::backup::FakeHelper;
 use crate::{Command, Message, Parts, Player, Position, View, backup::Patience, core::Pace};
 
 const LONGEST: Duration = Duration::from_secs(20);
+const SHORT_PATIENCE: Duration = Duration::from_secs(1);
 const CHANNELS: usize = 2;
 
 struct Rig<P: StreamProvider> {
@@ -41,6 +42,7 @@ struct Rig<P: StreamProvider> {
     settings: Settings,
     feed: Option<Arc<Feed>>,
     helper: FakeHelper,
+    pace: Pace,
     server: SoundServer,
 }
 
@@ -55,7 +57,7 @@ fn quick() -> Pace {
         between_saves: short,
         between_feed_checks: Duration::from_hours(1),
         with_backup: Patience {
-            without_progress: Duration::from_millis(300),
+            without_progress: LONGEST,
             while_paused: Duration::from_millis(150),
             while_unused: Duration::from_millis(150),
         },
@@ -80,6 +82,13 @@ impl Rig<FakeProvider> {
 
     fn slow() -> Self {
         Self::on(FakeDevices::plugged(&["speakers"]).in_real_time())
+    }
+
+    fn impatient() -> Self {
+        let mut rig = Self::new();
+        rig.pace.with_backup.without_progress = SHORT_PATIENCE;
+        rig.restart();
+        rig
     }
 
     fn on(devices: FakeDevices) -> Self {
@@ -120,6 +129,7 @@ impl<P: StreamProvider> Rig<P> {
             settings,
             feed: None,
             helper: FakeHelper::default(),
+            pace: quick(),
             server,
         };
         rig.restart();
@@ -146,7 +156,7 @@ impl<P: StreamProvider> Rig<P> {
             start_helper: self.helper.starter(),
             consent_title: "YouTube asks".to_owned(),
         };
-        let started = runtime.block_on(Player::start_at_pace(parts, quick()));
+        let started = runtime.block_on(Player::start_at_pace(parts, self.pace));
         let (player, messages) = started.unwrap();
         self.player = Some(player);
         self.messages = messages;

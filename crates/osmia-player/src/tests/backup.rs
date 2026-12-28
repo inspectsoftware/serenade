@@ -15,7 +15,7 @@ use osmia_core::{
 use osmia_testkit::{FRAMES_IN_A, FakeProvider};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
-use super::{LONGEST, Rig, assert_about, songs};
+use super::{LONGEST, Rig, SHORT_PATIENCE, assert_about, songs};
 use crate::{Command, Link, Message, StartHelper};
 
 const LENGTH: u64 = 200_000;
@@ -227,7 +227,7 @@ fn a_helper_that_ends_is_started_once_more_at_the_same_place() {
 
 #[test]
 fn a_helper_that_hangs_is_replaced() {
-    let rig = Rig::new();
+    let rig = Rig::impatient();
     let load = rig.play_officially(&songs(1));
     rig.helper.sound(load, Doing::Playing, 1_000);
     rig.until_at(Duration::from_secs(1));
@@ -287,14 +287,14 @@ fn the_page_says_why_a_song_is_not_there() {
 
 #[test]
 fn a_closed_consent_page_is_not_shown_again() {
-    let mut rig = Rig::new();
+    let mut rig = Rig::impatient();
     let songs = songs(3);
     rig.playable(&songs);
     rig.provider.plays_officially(&songs[1]);
     rig.play_officially(&songs);
     rig.helper.tell(FromHelper::Consent(Consent::Asked));
     assert_eq!(rig.message(), Message::AsksConsent);
-    std::thread::sleep(Duration::from_millis(500));
+    std::thread::sleep(SHORT_PATIENCE * 3 / 2);
     assert_eq!(rig.helper.starts(), 1);
     rig.helper.tell(FromHelper::Consent(Consent::Closed));
     let song = Arc::new(songs[0].clone());
