@@ -45,7 +45,9 @@ fn connected_network(list: &INetworkListManager) -> Result<Option<String>> {
 }
 
 fn is_metered(list: &INetworkListManager) -> Result<bool> {
-    let costs: INetworkCostManager = list.cast()?;
+    let Ok(costs) = list.cast::<INetworkCostManager>() else {
+        return Ok(false);
+    };
     let mut cost = 0;
     unsafe { costs.GetCost(&mut cost, std::ptr::null())? };
     let expensive = [
