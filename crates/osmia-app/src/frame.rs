@@ -11,6 +11,9 @@ pub const FOOTER: f32 = 92.0;
 pub const MARGIN: f32 = 10.0;
 pub const PAGE_PADDING: [f32; 2] = [22.0, 24.0];
 
+const LARGEST_COVER: f32 = 388.0;
+const SMALLEST_COVER: f32 = 120.0;
+const ROOM_FOR_NAMES: f32 = 150.0;
 const SIDE_PANEL_FITS: f32 = 1060.0;
 const SIDEBAR_FITS: f32 = 900.0;
 const VOLUME_FITS: f32 = 820.0;
@@ -21,6 +24,41 @@ pub struct Frame {
     pub has_wide_sidebar: bool,
     pub side_panel_covers: bool,
     pub has_volume_track: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FullWindow {
+    pub cover: f32,
+    pub edge: f32,
+    pub column: f32,
+    pub words: f32,
+    pub title: f32,
+}
+
+impl FullWindow {
+    pub fn of(window: &Window, cx: &App) -> Self {
+        let size = window.viewport_size();
+        let scale = px(Look::of(cx).text_scale);
+        Self::new(size.width / scale, size.height / scale)
+    }
+
+    pub fn new(width: f32, height: f32) -> Self {
+        let room = height - TITLE_BAR - FOOTER;
+        let cover = LARGEST_COVER
+            .min(room - ROOM_FOR_NAMES)
+            .min(width * 0.38)
+            .max(SMALLEST_COVER);
+        let is_roomy = width >= SIDE_PANEL_FITS;
+        let edge = if is_roomy { 76.0 } else { 32.0 };
+        let column = edge + cover + edge * 0.75;
+        Self {
+            cover,
+            edge,
+            column,
+            words: width - column - edge * 0.5,
+            title: if is_roomy { 30.0 } else { 24.0 },
+        }
+    }
 }
 
 impl Frame {
@@ -74,6 +112,17 @@ mod tests {
         assert_eq!(parts(1059.0), [false, true, true]);
         assert_eq!(parts(899.0), [false, false, true]);
         assert_eq!(parts(SMALLEST_WINDOW[0]), [false, false, false]);
+    }
+
+    #[test]
+    fn cover_and_lyrics_share_the_window() {
+        let large = FullWindow::new(1920.0, 1040.0);
+        assert_eq!(large.cover, LARGEST_COVER);
+        for [width, height] in [SMALLEST_WINDOW, [506.0, 346.0], [1096.0, 690.0]] {
+            let full = FullWindow::new(width, height);
+            assert!(full.words > width * 0.4, "{full:?}");
+            assert!(full.cover >= SMALLEST_COVER, "{full:?}");
+        }
     }
 
     #[test]

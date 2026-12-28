@@ -1,8 +1,15 @@
 pub mod footer;
+pub mod lyrics;
+pub mod mini;
+pub mod now_playing;
 pub mod page;
 pub mod queue;
 pub mod search;
+pub mod seek;
 pub mod settings;
 pub mod shell;
+pub mod side_panel;
 pub mod sidebar;
 pub mod title_bar;
+pub mod transport;
+pub mod welcome;

@@ -1,6 +1,7 @@
 use osmia_core::{
     PageId, PlaylistId, VideoId,
     catalogue::{Continuation, Found, Page, PageLink, Suggestions, UpNext},
+    lyrics::Lyrics,
 };
 use serde_json::{Value, json};
 use url::Url;
@@ -63,6 +64,7 @@ pub enum Question {
         list: PlaylistId,
     },
     MoreUpNext(Continuation),
+    Tabs(VideoId),
 }
 
 impl Question {
@@ -104,6 +106,7 @@ impl Question {
                 }
                 ("next", body)
             }
+            Self::Tabs(song) => ("next", json!({ "videoId": song, "isAudioOnly": true })),
             Self::MoreOfPage(token) => ("browse", json!({ "continuation": token })),
             Self::MoreOfSearch(token) => ("search", json!({ "continuation": token })),
             Self::MoreUpNext(token) => ("next", json!({ "continuation": token })),
@@ -185,6 +188,14 @@ impl Tube {
 
     pub async fn more_up_next(&self, next: Continuation) -> Result<UpNext, TubeError> {
         parse::up_next(&self.answer(&Question::MoreUpNext(next)).await?)
+    }
+
+    pub async fn lyrics(&self, song: &VideoId) -> Result<Option<Lyrics>, TubeError> {
+        let tabs = self.answer(&Question::Tabs(song.clone())).await?;
+        match parse::lyrics_page(&tabs) {
+            Some(page) => parse::lyrics(&self.ask_for_lyrics(&page).await?),
+            None => Ok(None),
+        }
     }
 
     pub async fn channel(&self, address: &Url) -> Result<PageLink, TubeError> {

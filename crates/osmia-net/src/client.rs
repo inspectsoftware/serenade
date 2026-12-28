@@ -111,8 +111,9 @@ impl Net {
         *request.timeout_mut() = Some(call.timeout);
         let response = self.http.execute(request).await?;
         let status = response.status();
-        if status == StatusCode::TOO_MANY_REQUESTS {
-            let retry_after = seconds_to_wait(response.headers());
+        let retry_after = seconds_to_wait(response.headers());
+        let is_overloaded = status == StatusCode::SERVICE_UNAVAILABLE && retry_after.is_some();
+        if status == StatusCode::TOO_MANY_REQUESTS || is_overloaded {
             return Err(NetError::RateLimited { retry_after });
         }
         if !status.is_success() {

@@ -1,5 +1,6 @@
 mod button;
 mod cover;
+mod flowing;
 mod glide;
 mod icon;
 mod text;
@@ -10,6 +11,7 @@ use gpui_kit::{App, Rems, StyleRefinement, Styled, point, px, rems};
 pub use self::{
     button::{Button, IconButton},
     cover::{cover, wide_cover},
+    flowing::{Flowing, in_reading_order},
     glide::glide,
     icon::{Assets, Icon, icon},
     text::{chip, link_text},

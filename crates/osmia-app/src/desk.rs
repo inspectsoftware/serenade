@@ -5,6 +5,7 @@ use osmia_player::Command;
 use osmia_store::{SettingsFile, SongStore, Store};
 
 use crate::{
+    arrangement::{Arrangement, Side},
     catalogue::Catalogue,
     covers::Covers,
     menus::OpenMenu,
@@ -12,6 +13,8 @@ use crate::{
     playing::Playing,
     preferences::Preferences,
     router::Router,
+    singing::Singing,
+    songbook::Songbook,
     theme::{Look, ThemeFile},
 };
 
@@ -26,7 +29,8 @@ pub struct Desk {
     pub notices: Entity<Notices>,
     pub menu: Entity<OpenMenu>,
     pub router: Entity<Router>,
-    pub panel: Entity<Panel>,
+    pub arrangement: Entity<Arrangement>,
+    pub singing: Entity<Singing>,
     pub rest: FocusHandle,
 }
 
@@ -36,16 +40,13 @@ pub struct Shown {
     pub logs: Option<PathBuf>,
 }
 
-pub struct Panel {
-    pub is_open: bool,
-}
-
 pub struct Backstage {
     pub catalogue: Arc<dyn Catalogue>,
     pub store: Option<Store>,
     pub settings: SettingsFile,
     pub folders: Shown,
-    pub has_open_panel: bool,
+    pub songbook: Box<dyn Songbook>,
+    pub arrangement: Arrangement,
 }
 
 impl Global for Desk {}
@@ -61,7 +62,8 @@ impl Desk {
             store,
             settings,
             folders,
-            has_open_panel,
+            songbook,
+            arrangement,
         } = backstage;
         let covers = cx.new(|_| Covers::new(catalogue.clone()));
         let preferences = cx.new(|_| Preferences::new(settings));
@@ -69,8 +71,15 @@ impl Desk {
         let notices = cx.new(|_| Notices::default());
         let menu = cx.new(|_| OpenMenu::default());
         let router = cx.new(|_| Router::default());
-        let panel = cx.new(|_| Panel {
-            is_open: has_open_panel,
+        let arrangement = cx.new(|_| arrangement);
+        let singing = cx.new(|cx| {
+            Singing::new(
+                songbook,
+                playing.clone(),
+                preferences.clone(),
+                arrangement.clone(),
+                cx,
+            )
         });
         cx.subscribe(&playing, {
             let notices = notices.clone();
@@ -95,7 +104,7 @@ impl Desk {
                     });
                 }
                 playing.update(cx, |playing, cx| {
-                    playing.send(Command::UseSettings(settings), cx);
+                    playing.send(Command::UseSettings(settings.in_force()), cx);
                 });
             }
         })
@@ -111,7 +120,8 @@ impl Desk {
             notices,
             menu,
             router,
-            panel,
+            arrangement,
+            singing,
             rest: cx.focus_handle(),
         });
     }
@@ -145,11 +155,22 @@ impl Desk {
         window.focus(&rest, cx);
     }
 
-    pub fn toggle_panel(window: &mut Window, cx: &mut App) {
-        let panel = Self::of(cx).panel.clone();
-        panel.update(cx, |panel, cx| {
-            panel.is_open = !panel.is_open;
+    pub fn arrange(cx: &mut App, change: impl FnOnce(&mut Arrangement)) {
+        let arrangement = Self::of(cx).arrangement.clone();
+        arrangement.update(cx, |arrangement, cx| {
+            change(arrangement);
             cx.notify();
+        });
+    }
+
+    pub fn toggle_side(side: Side, window: &mut Window, cx: &mut App) {
+        Self::arrange(cx, |arrangement| arrangement.toggle(side));
+        window.refresh();
+    }
+
+    pub fn toggle_now_playing(window: &mut Window, cx: &mut App) {
+        Self::arrange(cx, |arrangement| {
+            arrangement.fill_window(!arrangement.fills_window());
         });
         window.refresh();
     }

@@ -6,7 +6,7 @@ use osmia_core::catalogue::Cover;
 use super::{Icon, icon, u};
 use crate::{covers::Shape, desk::Desk, theme::Look};
 
-const SIZES: [u32; 7] = [64, 96, 128, 192, 256, 384, 544];
+const SIZES: [u32; 8] = [64, 96, 128, 192, 256, 384, 544, 800];
 
 pub fn cover(
     picture: Option<&Cover>,

@@ -41,6 +41,7 @@ use crate::{
 
 const LOAD_AHEAD: usize = 12;
 const SHAPES_AFTER: Duration = Duration::from_millis(150);
+const SLIDE: Duration = Duration::from_millis(200);
 const COLLAPSED_ABOUT: usize = 2;
 const LINES_IN_PAGE: usize = 8;
 
@@ -354,7 +355,8 @@ impl PageView {
             strip.offset().x + step
         };
         let to = to.clamp(-strip.max_offset().x, px(0.0));
-        glide(strip, to, window, cx);
+        let to = point(to, strip.offset().y);
+        glide(strip, to, SLIDE, cx.entity_id(), window, cx);
     }
 
     fn sort_by(&mut self, section: usize, column: Column, cx: &mut Context<Self>) {
@@ -486,7 +488,7 @@ impl Focusable for PageView {
 
 impl Render for PageView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let has_panel = Desk::of(cx).panel.read(cx).is_open;
+        let has_panel = Desk::of(cx).arrangement.read(cx).side().is_some();
         let width = Frame::of(window, cx).page_width(has_panel);
         self.fit(width, window, cx);
         let is_empty = self.content().is_some_and(Content::is_empty);

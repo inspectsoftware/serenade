@@ -6,6 +6,7 @@ pub mod helper;
 mod ids;
 pub mod link;
 pub mod log;
+pub mod lyrics;
 pub mod provider;
 pub mod queue;
 pub mod rules;

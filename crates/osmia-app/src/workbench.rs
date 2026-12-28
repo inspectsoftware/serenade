@@ -12,8 +12,10 @@ use osmia_core::{
         Continuation, Cover, Found, Header, Item, Page, PageLink, Shelf, Song, SongKind,
         Suggestions, UpNext,
     },
+    lyrics::{Lyrics, LyricsSource, LyricsText, Shift, Sung, TimedLine, TimedWord},
 };
 use osmia_innertube::request::catalogue::SearchFilter;
+use osmia_services::{LyricsMatch, SongLyrics};
 use osmia_store::Folders;
 use serde_json::json;
 use url::Url;
@@ -22,11 +24,18 @@ use crate::{
     catalogue::{Answer, Catalogue},
     desk::Desk,
     router::{self, Shown},
+    songbook::{OnlineSongbook, Songbook},
     texts,
 };
 
 const DATA_VARIABLE: &str = "OSMIA_DATA";
 const LONG_TEXTS_VARIABLE: &str = "OSMIA_LONG_TEXTS";
+const TEST_LYRICS_VARIABLE: &str = "OSMIA_TEST_LYRICS";
+const TEST_LINES: u32 = 100;
+const WORD_MS: u32 = 300;
+const WORDS: [&str; 8] = [
+    "One ", "word ", "after ", "another ", "for ", "every ", "line ", "here",
+];
 const LONG_LIST: &str = "VLPLosmia-long-test-list";
 const SONGS_IN_LONG_LIST: usize = 5_000;
 const FRAMES_IN_ROLL: usize = 600;
@@ -35,6 +44,8 @@ const PIXELS_IN_FRAME: f32 = 90.0;
 actions!(workbench, [OpenLongList, RollPage, TellFrames]);
 
 pub struct Stage(pub Arc<dyn Catalogue>);
+
+pub struct Prompter(pub OnlineSongbook);
 
 pub fn folders() -> Option<Folders> {
     let folder = env::var_os(DATA_VARIABLE)?;
@@ -74,6 +85,106 @@ pub fn start(cx: &mut App) {
         heard = hears;
     })
     .detach();
+    if env::var_os(TEST_LYRICS_VARIABLE).is_some() {
+        tell_lines(cx);
+    }
+}
+
+fn tell_lines(cx: &mut App) {
+    let (playing, singing) = (Desk::of(cx).playing.clone(), Desk::of(cx).singing.clone());
+    let position = playing.read(cx).position.clone();
+    cx.observe(&position, |position, cx| {
+        let at = position.read(cx).at.as_millis();
+        println!("{}", json!({ "event": "position", "at_ms": at }));
+    })
+    .detach();
+    let lyrics = test_lyrics();
+    let mut told = Sung::default();
+    cx.observe(&singing, move |singing, cx| {
+        let sung = singing.read(cx).sung();
+        if sung == told {
+            return;
+        }
+        told = sung;
+        let LyricsText::Timed(lines) = &lyrics.text else {
+            return;
+        };
+        let words = sung
+            .line
+            .and_then(|line| lines.get(line))
+            .map(|line| &line.words);
+        let word = words.and_then(|words| {
+            let mut words = words.iter();
+            words.find(|word| word.end_in_text == sung.until_in_text)
+        });
+        if let Some(start) = word.map(|word| word.start_ms) {
+            in_window(cx, move |window, _| {
+                window.on_next_frame(move |_, _| {
+                    println!("{}", json!({ "event": "word", "start_ms": start }));
+                });
+            });
+        }
+    })
+    .detach();
+}
+
+fn test_lyrics() -> Lyrics {
+    let lines = (0..TEST_LINES).map(|line| {
+        let start_ms = line * WORDS.len() as u32 * WORD_MS;
+        let mut text = String::new();
+        let words = WORDS.iter().zip(0..).map(|(word, number)| {
+            text.push_str(word);
+            TimedWord {
+                start_ms: start_ms + number * WORD_MS,
+                end_in_text: text.len(),
+            }
+        });
+        let words = words.collect();
+        TimedLine {
+            start_ms,
+            text,
+            words,
+        }
+    });
+    Lyrics {
+        source: LyricsSource::YouTube,
+        credit: None,
+        text: LyricsText::Timed(lines.collect()),
+    }
+}
+
+impl Songbook for Prompter {
+    fn find(
+        &self,
+        song: &Song,
+        length: Option<Duration>,
+        may_ask_lrclib: bool,
+    ) -> Answer<SongLyrics> {
+        if env::var_os(TEST_LYRICS_VARIABLE).is_none() {
+            return self.0.find(song, length, may_ask_lrclib);
+        }
+        let lyrics = SongLyrics {
+            lyrics: Some(test_lyrics()),
+            ..SongLyrics::default()
+        };
+        Box::pin(async { Ok(lyrics) })
+    }
+
+    fn search(&self, text: &str) -> Answer<Vec<LyricsMatch>> {
+        self.0.search(text)
+    }
+
+    fn choose(&self, song: &VideoId, lyrics: &Lyrics) {
+        self.0.choose(song, lyrics);
+    }
+
+    fn shift(&self, song: &VideoId, shift: Shift) {
+        self.0.shift(song, shift);
+    }
+
+    fn start_over(&self, song: &VideoId) {
+        self.0.start_over(song);
+    }
 }
 
 pub fn tell_when_ready(window: &Window) {

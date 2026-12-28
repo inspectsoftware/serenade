@@ -13,15 +13,17 @@ use osmia_audio::PlayState;
 use osmia_core::{
     PageId, PlaylistId, VideoId, Volume,
     catalogue::{Continuation, Cover, Found, Item, Page, PageLink, Song, Suggestions, UpNext},
+    lyrics::{Lyrics, LyricsSource, LyricsText, Shift, TimedLine},
     provider::Tried,
     queue::{AddedBy, Batch, EntryId, Queue},
-    settings::ThemeChoice,
+    settings::{Settings, ThemeChoice},
 };
 use osmia_innertube::{
     parse,
     request::catalogue::{EXPLORE, HOME, MOODS, NEW_RELEASES, SearchFilter},
 };
 use osmia_player::{Command, Message, Now, Position, View};
+use osmia_services::{LyricsMatch, SongLyrics};
 use osmia_store::SettingsFile;
 use osmia_testkit::{fixture, song};
 use tempfile::TempDir;
@@ -32,13 +34,15 @@ use tokio::sync::{
 use url::Url;
 
 use crate::{
+    arrangement::{Arrangement, Mini},
     catalogue::{Answer, Catalogue, Trouble},
     desk::{Backstage, Desk, Shown},
     keys,
     playing::Remote,
     router::{self, Route},
+    songbook::Songbook,
     theme::{Hues, Look, WindowsLook, Wishes},
-    views::shell::Shell,
+    views::{mini, shell::Shell},
 };
 
 const ARTIST: &str = "UCRr1xG_2WIDs18a6cIiCxeA";
@@ -46,6 +50,7 @@ const ALBUM: &str = "MPREb_K8qWMWVqXGi";
 const LONG_PLAYLIST: &str = "VLPL0long0list";
 const SONGS_IN_RECORDING: usize = 4;
 const PATIENCE: Duration = Duration::from_secs(5);
+const HALF_A_SECOND: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 struct Recorded {
@@ -138,13 +143,68 @@ impl Catalogue for Recorded {
     }
 }
 
+#[derive(Default)]
+struct Lyricist {
+    lyrics: Mutex<Option<Lyrics>>,
+    others: Mutex<Vec<LyricsMatch>>,
+    asked_lrclib: Mutex<Vec<bool>>,
+    chosen: Mutex<Vec<Lyrics>>,
+    shifts: Mutex<Vec<i32>>,
+}
+
+impl Songbook for Arc<Lyricist> {
+    fn find(&self, _: &Song, _: Option<Duration>, may_ask_lrclib: bool) -> Answer<SongLyrics> {
+        self.asked_lrclib.lock().unwrap().push(may_ask_lrclib);
+        let found = SongLyrics {
+            lyrics: self.lyrics.lock().unwrap().clone(),
+            ..SongLyrics::default()
+        };
+        Box::pin(async { Ok(found) })
+    }
+
+    fn search(&self, _: &str) -> Answer<Vec<LyricsMatch>> {
+        let others = self.others.lock().unwrap().clone();
+        Box::pin(async { Ok(others) })
+    }
+
+    fn choose(&self, _: &VideoId, lyrics: &Lyrics) {
+        self.chosen.lock().unwrap().push(lyrics.clone());
+    }
+
+    fn shift(&self, _: &VideoId, shift: Shift) {
+        self.shifts.lock().unwrap().push(shift.ms());
+    }
+
+    fn start_over(&self, _: &VideoId) {
+        self.chosen.lock().unwrap().clear();
+    }
+}
+
+fn timed(lines: &[(u32, &str)]) -> Lyrics {
+    let lines = lines.iter().map(|(start_ms, text)| TimedLine {
+        start_ms: *start_ms,
+        text: (*text).to_owned(),
+        words: Vec::new(),
+    });
+    Lyrics {
+        source: LyricsSource::YouTube,
+        credit: Some("Somebody".to_owned()),
+        text: LyricsText::Timed(lines.collect()),
+    }
+}
+
+fn three_lines() -> Lyrics {
+    timed(&[(1000, "one"), (2000, "two"), (4000, "three")])
+}
+
 struct Stand {
     window: AnyWindowHandle,
     catalogue: Arc<Recorded>,
+    lyricist: Arc<Lyricist>,
     sent: Arc<Mutex<Vec<Command>>>,
     view: watch::Sender<View>,
     messages: UnboundedSender<Message>,
-    _position: watch::Sender<Position>,
+    position: watch::Sender<Position>,
     _folder: TempDir,
 }
 
@@ -153,9 +213,19 @@ impl Stand {
         Self::sized([1200.0, 800.0], cx).await
     }
 
-    async fn sized([width, height]: [f32; 2], cx: &mut TestAppContext) -> Self {
+    async fn sized(size: [f32; 2], cx: &mut TestAppContext) -> Self {
+        Self::with(size, true, cx).await
+    }
+
+    async fn with([width, height]: [f32; 2], is_set_up: bool, cx: &mut TestAppContext) -> Self {
         let folder = TempDir::new().unwrap();
-        let settings = SettingsFile::open(folder.path().join("settings.json")).unwrap();
+        let mut settings = SettingsFile::open(folder.path().join("settings.json")).unwrap();
+        let known = Settings {
+            is_set_up,
+            ..Settings::default()
+        };
+        settings.save(&known).unwrap();
+        let lyricist = Arc::new(Lyricist::default());
         let catalogue = Arc::new(Recorded::default());
         let sent = Arc::new(Mutex::new(Vec::new()));
         let (view, seen_view) = watch::channel(playing_nothing());
@@ -181,11 +251,14 @@ impl Stand {
                     store: None,
                     settings,
                     folders: Shown::default(),
-                    has_open_panel: false,
+                    songbook: Box::new(lyricist.clone()),
+                    arrangement: Arrangement::default(),
                 },
                 cx,
             );
-            router::open(Route::Home, cx);
+            if is_set_up {
+                router::open(Route::Home, cx);
+            }
             let remote = Remote {
                 send: Box::new({
                     let sent = sent.clone();
@@ -212,10 +285,11 @@ impl Stand {
         Self {
             window,
             catalogue,
+            lyricist,
             sent,
             view,
             messages,
-            _position: position,
+            position,
             _folder: folder,
         }
     }
@@ -262,6 +336,35 @@ impl Stand {
         std::mem::take(&mut *self.sent.lock().unwrap())
     }
 
+    fn play_at(&self, at: Duration, cx: &mut TestAppContext) {
+        self.view
+            .send_modify(|view| view.now.state = PlayState::Playing);
+        self.position.send_modify(|position| position.at = at);
+        cx.run_until_parked();
+    }
+
+    fn line_after(&self, time: Duration, cx: &mut TestAppContext) -> Option<String> {
+        cx.executor().advance_clock(time);
+        cx.run_until_parked();
+        cx.update(|cx| {
+            let singing = Desk::of(cx).singing.read(cx);
+            singing.line_now().map(str::to_owned)
+        })
+    }
+
+    fn unnamed_controls(&self, cx: &mut TestAppContext) -> (usize, Vec<String>) {
+        let elements = self.act(cx, |window, _| window.elements());
+        let controls: Vec<_> = elements
+            .iter()
+            .filter(|element| is_control(element))
+            .collect();
+        let is_named =
+            |control: &ElementSnapshot| control.label().is_some_and(|name| !name.trim().is_empty());
+        let unnamed = controls.iter().filter(|control| !is_named(control));
+        let unnamed = unnamed.map(|control| format!("{:?}", control.path()));
+        (controls.len(), unnamed.collect())
+    }
+
     fn queue(&self, songs: &[&str], cx: &mut TestAppContext) {
         let songs = songs.iter().map(|id| song(id)).collect();
         self.view.send_modify(|view| {
@@ -276,6 +379,21 @@ impl Stand {
         });
         cx.run_until_parked();
     }
+}
+
+fn is_control(element: &ElementSnapshot) -> bool {
+    matches!(
+        element.role(),
+        Some(
+            Role::Button
+                | Role::Link
+                | Role::Slider
+                | Role::Switch
+                | Role::Tab
+                | Role::TextInput
+                | Role::ListItem
+        )
+    )
 }
 
 fn entry_number(entry: EntryId) -> usize {
@@ -357,27 +475,34 @@ async fn every_control_on_every_page_has_a_name(cx: &mut TestAppContext) {
     ];
     for route in routes {
         stand.open(route.clone(), cx).await;
-        let elements = stand.act(cx, |window, _| window.elements());
-        let is_control = |element: &&ElementSnapshot| {
-            matches!(
-                element.role(),
-                Some(
-                    Role::Button
-                        | Role::Link
-                        | Role::Slider
-                        | Role::Switch
-                        | Role::TextInput
-                        | Role::ListItem
-                )
-            )
-        };
-        let controls: Vec<_> = elements.iter().filter(is_control).collect();
-        assert!(controls.len() > 12, "{route:?}: {}", controls.len());
-        for control in controls {
-            let is_named = control.label().is_some_and(|name| !name.trim().is_empty());
-            assert!(is_named, "{route:?}: {:?}", control.path());
-        }
+        let (count, unnamed) = stand.unnamed_controls(cx);
+        assert!(count > 12, "{route:?}: {count}");
+        assert_eq!(unnamed, Vec::<String>::new(), "{route:?}");
     }
+}
+
+#[gpui_kit::test]
+async fn every_control_of_the_lyrics_views_has_a_name(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    *stand.lyricist.lyrics.lock().unwrap() = Some(three_lines());
+    stand.queue(&["aaaaaaaaaaa"], cx);
+    let no_names = Vec::<String>::new();
+    for key in ["y", "f"] {
+        stand.press(&[key], cx);
+        stand.line_after(HALF_A_SECOND, cx);
+        stand.act(cx, |window, _| window.find(("lyric", 2usize)));
+        assert_eq!(stand.unnamed_controls(cx).1, no_names, "{key}");
+    }
+    stand.press(&["ctrl-m"], cx);
+    let mini = *cx.windows().last().unwrap();
+    assert_ne!(mini, stand.window);
+    let stand = Stand {
+        window: mini,
+        ..stand
+    };
+    let (count, unnamed) = stand.unnamed_controls(cx);
+    assert_eq!(unnamed, no_names);
+    assert_eq!(count, 6);
 }
 
 #[gpui_kit::test]
@@ -512,4 +637,156 @@ async fn a_song_that_cannot_play_is_named_in_a_notice(cx: &mut TestAppContext) {
     stand.act(cx, |window, cx| window.click("close-notice", cx));
     let notice = stand.act(cx, |window, _| window.try_find("notice"));
     assert!(notice.is_none());
+}
+
+#[gpui_kit::test]
+async fn lyrics_follow_the_song_and_a_click_jumps(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    *stand.lyricist.lyrics.lock().unwrap() = Some(three_lines());
+    stand.queue(&["aaaaaaaaaaa"], cx);
+    stand.press(&["y"], cx);
+    stand.line_after(HALF_A_SECOND, cx);
+    stand.play_at(Duration::ZERO, cx);
+    let ms = Duration::from_millis;
+    assert_eq!(stand.line_after(ms(999), cx), None);
+    assert_eq!(stand.line_after(ms(1), cx).as_deref(), Some("one"));
+    assert_eq!(stand.line_after(ms(999), cx).as_deref(), Some("one"));
+    assert_eq!(stand.line_after(ms(1), cx).as_deref(), Some("two"));
+    stand.play_at(ms(2090), cx);
+    assert_eq!(stand.line_after(ms(1909), cx).as_deref(), Some("two"));
+    assert_eq!(stand.line_after(ms(1), cx).as_deref(), Some("three"));
+    stand.sent();
+    stand.act(cx, |window, cx| window.click(("lyric", 1usize), cx));
+    assert_eq!(stand.sent(), [Command::Seek(ms(2000))]);
+    stand.press(&["up", "up", "enter"], cx);
+    assert_eq!(stand.sent(), [Command::Seek(ms(1000))]);
+    stand.act(cx, |window, cx| window.click("lyrics-later", cx));
+    stand.act(cx, |window, cx| window.click("lyrics-later", cx));
+    assert_eq!(*stand.lyricist.shifts.lock().unwrap(), [50, 100]);
+    stand.act(cx, |window, cx| window.click(("lyric", 1usize), cx));
+    assert_eq!(stand.sent(), [Command::Seek(ms(2100))]);
+}
+
+#[gpui_kit::test]
+async fn a_song_without_lyrics_says_so_and_offers_help(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    stand.queue(&["aaaaaaaaaaa"], cx);
+    stand.press(&["y"], cx);
+    stand.act(cx, |window, _| window.find("lyrics-waiting"));
+    stand.line_after(HALF_A_SECOND, cx);
+    stand.act(cx, |window, _| {
+        assert!(window.try_find("lyrics-waiting").is_none());
+        window.find("lyrics-message");
+    });
+    stand.act(cx, |window, cx| window.click("use-lrclib", cx));
+    stand.line_after(HALF_A_SECOND, cx);
+    assert_eq!(*stand.lyricist.asked_lrclib.lock().unwrap(), [false, true]);
+    *stand.lyricist.others.lock().unwrap() = vec![LyricsMatch {
+        title: "Another title".to_owned(),
+        artist: "Somebody".to_owned(),
+        album: None,
+        length: Some(HALF_A_SECOND * 300),
+        lyrics: three_lines(),
+    }];
+    stand.act(cx, |window, cx| window.click("search-lyrics-now", cx));
+    stand.see("lyrics-matches", cx).await;
+    stand.act(cx, |window, cx| window.click(("lyrics-match", 0usize), cx));
+    stand.act(cx, |window, _| window.find(("lyric", 0usize)));
+    assert_eq!(*stand.lyricist.chosen.lock().unwrap(), [three_lines()]);
+    stand.act(cx, |window, cx| window.click("lyrics-automatic", cx));
+    assert!(stand.lyricist.chosen.lock().unwrap().is_empty());
+}
+
+#[gpui_kit::test]
+async fn nothing_is_asked_before_the_first_start_is_done(cx: &mut TestAppContext) {
+    let stand = Stand::with([760.0, 520.0], false, cx).await;
+    stand.catalogue.has_changed.store(true, Relaxed);
+    let welcome = stand.act(cx, |window, _| window.find("welcome").bounds());
+    assert_eq!(welcome.size.width, px(760.0));
+    stand.act(cx, |window, cx| window.click("welcome-lrclib", cx));
+    let lets_ask = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            let desk = Desk::of(cx);
+            assert!(desk.preferences.read(cx).settings().lrclib_lyrics);
+            desk.singing.read(cx).may_ask_lrclib(cx)
+        })
+    };
+    assert!(!lets_ask(cx));
+    cx.update(|cx| assert!(Desk::of(cx).router.read(cx).route().is_none()));
+    stand.act(cx, |window, cx| window.click("welcome-done", cx));
+    assert!(lets_ask(cx));
+    stand.see("retry", cx).await;
+    stand.act(cx, |window, _| {
+        assert!(window.try_find("welcome").is_none());
+    });
+}
+
+#[gpui_kit::test]
+async fn the_large_view_fits_and_closes_when_a_page_opens(cx: &mut TestAppContext) {
+    for [width, height, text_percent] in [
+        [760.0, 520.0, 100.0],
+        [760.0, 520.0, 150.0],
+        [1096.0, 690.0, 100.0],
+        [3840.0, 2160.0, 100.0],
+    ] {
+        let stand = Stand::sized([width, height], cx).await;
+        *stand.lyricist.lyrics.lock().unwrap() = Some(three_lines());
+        cx.update(|cx| {
+            Look::change(cx, |wishes| {
+                wishes.windows.text_scale = text_percent / 100.0
+            });
+        });
+        stand.queue(&["aaaaaaaaaaa"], cx);
+        stand.press(&["f"], cx);
+        stand.line_after(HALF_A_SECOND, cx);
+        let [cover, line] = stand.act(cx, |window, _| {
+            let line = window.find(("lyric", 2usize)).bounds();
+            [window.find("large-cover").bounds(), line]
+        });
+        let size = format!("{width}×{height}, {text_percent} %: {cover:?} {line:?}");
+        assert!(cover.top() >= px(0.0) && cover.left() > px(0.0), "{size}");
+        assert!(cover.right() < line.left(), "{size}");
+        assert!(line.right() <= px(width), "{size}");
+        assert!(line.size.width > px(200.0), "{size}");
+        stand.act(cx, |window, cx| window.click("lyrics-later", cx));
+        stand.press(&["f", "f"], cx);
+        stand.act(cx, |window, _| window.find("now-playing"));
+        stand.press(&["escape"], cx);
+        let is_open = |window: &Window| window.try_find("now-playing").is_some();
+        assert!(!stand.act(cx, |window, _| is_open(window)));
+        stand.act(cx, |window, cx| window.click("playing-cover", cx));
+        assert!(stand.act(cx, |window, _| is_open(window)));
+        stand.open(Route::Explore, cx).await;
+        assert!(!stand.act(cx, |window, _| is_open(window)));
+        cx.update_window(stand.window, |_, window, _| window.remove_window())
+            .unwrap();
+        cx.run_until_parked();
+    }
+}
+
+#[gpui_kit::test]
+async fn the_mini_player_plays_and_leads_back(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    stand.queue(&["aaaaaaaaaaa", "bbbbbbbbbbb"], cx);
+    let window = stand.window;
+    cx.update(|cx| {
+        window.update(cx, |_, window, cx| {
+            mini::open(window, cx);
+            mini::open(window, cx);
+        })
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), 2);
+    let mini = Stand {
+        window: *cx.windows().last().unwrap(),
+        ..stand
+    };
+    mini.act(cx, |window, cx| window.click("next", cx));
+    mini.press(&["space"], cx);
+    assert_eq!(mini.sent(), [Command::Next, Command::Toggle]);
+    mini.act(cx, |window, cx| window.click("mini-leave", cx));
+    assert_eq!(cx.windows().len(), 1);
+    let mini = cx.update(|cx| Desk::of(cx).arrangement.read(cx).mini);
+    assert_eq!(mini, Mini::Closed);
 }

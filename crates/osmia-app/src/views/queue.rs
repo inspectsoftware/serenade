@@ -12,7 +12,9 @@ use gpui_kit::{
 use osmia_core::queue::{AddedBy, Entry, EntryId, Queue};
 use osmia_player::Command;
 
+use super::side_panel;
 use crate::{
+    arrangement::Side,
     desk::Desk,
     keys::{MoveDown, MoveUp, QUEUE, RemoveSong},
     menus,
@@ -405,22 +407,17 @@ impl Render for QueuePanel {
         let muted = Look::of(cx).muted;
         let is_on_row = self.chosen.is_some() && self.chosen_focus.is_focused(window);
         let is_finding = Desk::of(cx).playing.read(cx).now().is_finding_similar;
-        let head = div()
+        let about = div()
+            .flex_1()
+            .min_w_0()
             .flex()
             .items_center()
-            .h(u(44.0))
-            .pl(u(22.0))
-            .pr(u(12.0))
-            .child(
-                div()
-                    .text_size(u(15.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(texts::queue_title()),
-            )
             .child(
                 div()
                     .flex_1()
-                    .ml(u(10.0))
+                    .min_w_0()
+                    .truncate()
+                    .ml(u(8.0))
                     .text_size(u(13.0))
                     .text_color(muted)
                     .child(if is_finding {
@@ -433,11 +430,8 @@ impl Render for QueuePanel {
                 IconButton::new("clear-queue", Icon::Clear, texts::clear_queue())
                     .off_because((count == 0).then(texts::queue_is_empty))
                     .press(cx.listener(|_, _, _, cx| Self::clear(cx))),
-            )
-            .child(
-                IconButton::new("close-queue", Icon::Close, texts::close())
-                    .press(|_, window, cx| Desk::toggle_panel(window, cx)),
             );
+        let head = side_panel::head(Side::Queue, about.into_any_element(), cx);
         let body = if count == 0 {
             div()
                 .p(u(22.0))

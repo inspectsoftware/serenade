@@ -9,7 +9,7 @@ use osmia_core::{log, settings::Settings};
 use osmia_innertube::{Place, Resolver, Tube};
 use osmia_net::Net;
 use osmia_player::{Message, Parts, Player, windows_network};
-use osmia_services::{Feed, Keys};
+use osmia_services::{Feed, Keys, LyricsFinder};
 use osmia_store::{CoverStore, Folders, Secrets, SettingsFile, SongStore, Store};
 use tokio::{
     runtime::Runtime,
@@ -17,6 +17,7 @@ use tokio::{
 };
 
 use crate::{
+    arrangement::Arrangement,
     catalogue::Online,
     desk::{Backstage, Desk, Shown},
     frame::SMALLEST_WINDOW,
@@ -24,6 +25,7 @@ use crate::{
     notices::Notice,
     playing::Remote,
     router::{self, Route},
+    songbook::OnlineSongbook,
     texts,
     theme::{FONT_FILE, Look, WindowsLook, Wishes},
     ui::Assets,
@@ -126,6 +128,10 @@ fn open(
         cx,
     );
     let had_broken_settings = settings.was_broken;
+    let finder = LyricsFinder::new(ready.tube.clone(), ready.store.clone());
+    let songbook = OnlineSongbook::new(ready.runtime.handle().clone(), finder);
+    #[cfg(feature = "workbench")]
+    let songbook = crate::workbench::Prompter(songbook);
     Desk::set_up(
         Backstage {
             catalogue,
@@ -135,14 +141,17 @@ fn open(
                 themes: Some(folders.themes()),
                 logs: Some(folders.logs()),
             },
-            has_open_panel: memory.has_open_panel,
+            songbook: Box::new(songbook),
+            arrangement: Arrangement::new(memory.side, memory.mini_place),
         },
         cx,
     );
     Desk::use_theme_file(cx);
     #[cfg(feature = "workbench")]
     crate::workbench::start(cx);
-    router::open(Route::Home, cx);
+    if chosen.is_set_up {
+        router::open(Route::Home, cx);
+    }
     show_window(folders.clone(), memory, cx);
     if had_broken_settings {
         Notice::problem(texts::settings_were_broken()).show(cx);
@@ -150,7 +159,7 @@ fn open(
     if ready.was_damaged {
         Notice::problem(texts::database_was_damaged()).show(cx);
     }
-    start_music(folders, chosen, ready, cx);
+    start_music(folders, chosen.in_force(), ready, cx);
     Ok(())
 }
 
@@ -176,9 +185,10 @@ fn show_window(folders: Folders, memory: WindowMemory, cx: &mut App) {
     let opening = gpui_kit::open_window(options, cx, move |window, cx| {
         window.set_window_title(osmia_core::brand::NAME);
         window.on_window_should_close(cx, move |window, cx| {
-            let has_open_panel = Desk::of(cx).panel.read(cx).is_open;
+            Desk::arrange(cx, |arrangement| arrangement.fill_window(false));
+            let arrangement = Desk::of(cx).arrangement.read(cx);
             let hues = Look::of(cx).wishes().hues;
-            WindowMemory::of(window, has_open_panel, hues).write(&folders.window());
+            WindowMemory::of(window, arrangement, hues).write(&folders.window());
             true
         });
         #[cfg(feature = "workbench")]

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod arrangement;
 mod catalogue;
 mod covers;
 mod desk;
@@ -11,6 +12,8 @@ mod notices;
 mod playing;
 mod preferences;
 mod router;
+mod singing;
+mod songbook;
 mod start;
 #[cfg(test)]
 mod tests;

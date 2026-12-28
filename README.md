@@ -27,7 +27,7 @@ cargo xtask check
 
 `cargo xtask check` runs formatting, lints, tests and the licence check.
 
-`cargo xtask measure` plays about 30 songs without sound and fails when starting, scrolling, a click, memory or processor use is over its limit.
+`cargo xtask measure` plays about 30 songs without sound and prints how long starting, scrolling and a click take, how exactly lyrics follow a song, and how much memory and processor time the app uses, each beside its limit.
 
 `cargo xtask probe browse` opens every kind of page on the real YouTube Music and loads one song, without an account. `cargo xtask fixtures` records the answers for the tests again.
 

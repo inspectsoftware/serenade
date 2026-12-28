@@ -8,9 +8,10 @@ use rusqlite::{Connection, MAIN_DB, OpenFlags, backup::Progress};
 
 use crate::{StoreError, whole_file};
 
-const UPGRADES: [&str; 2] = [
+const UPGRADES: [&str; 3] = [
     include_str!("migrations/1.sql"),
     include_str!("migrations/2.sql"),
+    include_str!("migrations/3.sql"),
 ];
 const UPGRADE_COPIES: usize = 2;
 const DAILY_COPIES: usize = 3;

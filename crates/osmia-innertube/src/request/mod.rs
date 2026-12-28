@@ -7,7 +7,7 @@ use std::{
 };
 
 use osmia_core::{
-    Token,
+    PageId, Token,
     rules::{Client, Rules},
 };
 use osmia_net::{Answer, BROWSER, Call, Net};
@@ -138,6 +138,21 @@ impl Tube {
             }
         };
         Ok(answer.json()?)
+    }
+
+    async fn ask_for_lyrics(&self, page: &PageId) -> Result<Value, TubeError> {
+        let rules = self.rules();
+        let client = json!({
+            "clientName": rules.lyrics_client.name,
+            "clientVersion": rules.lyrics_client.version,
+            "hl": REASONS_IN,
+            "gl": self.place.country,
+        });
+        let body = json!({ "context": { "client": client }, "browseId": page });
+        let call = Call::post_json(endpoint(ORIGIN, "browse"), &body)
+            .header("origin", ORIGIN)?
+            .header("user-agent", BROWSER)?;
+        Ok(self.net.send(call).await?.json()?)
     }
 
     async fn send_signed(&self, session: &Session, call: Call) -> Result<Answer, TubeError> {

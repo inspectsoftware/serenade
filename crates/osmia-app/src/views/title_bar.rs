@@ -20,6 +20,8 @@ impl TopBar {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let router = Desk::of(cx).router.clone();
         cx.observe(&router, |_, _, cx| cx.notify()).detach();
+        let arrangement = Desk::of(cx).arrangement.clone();
+        cx.observe(&arrangement, |_, _, cx| cx.notify()).detach();
         Self {
             search: cx.new(|cx| SearchBox::new(window, cx)),
         }
@@ -28,6 +30,14 @@ impl TopBar {
 
 impl Render for TopBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if Desk::of(cx).arrangement.read(cx).fills_window() {
+            let back = IconButton::new("leave-now-playing", Icon::Down, texts::back_to_pages())
+                .press(|_, window, cx| Desk::toggle_now_playing(window, cx));
+            let back = div()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(back);
+            return bare_bar().child(back);
+        }
         let is_wide = Frame::of(window, cx).has_wide_sidebar;
         let router = Desk::of(cx).router.read(cx);
         let (can_go_back, can_go_forward) = (router.can_go_back(), router.can_go_forward());
@@ -62,20 +72,23 @@ impl Render for TopBar {
                         router.update(cx, |router, cx| router.forward(cx));
                     }),
             );
-        TitleBar::new()
-            .h(u(TITLE_BAR))
-            .pl(u(10.0))
-            .border_b_0()
-            .bg(transparent_black())
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_w_0()
-                    .items_center()
-                    .gap(u(10.0))
-                    .child(start.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()))
-                    .child(self.search.clone()),
-            )
+        bare_bar().child(
+            div()
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .items_center()
+                .gap(u(10.0))
+                .child(start.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()))
+                .child(self.search.clone()),
+        )
     }
+}
+
+pub fn bare_bar() -> TitleBar {
+    TitleBar::new()
+        .h(u(TITLE_BAR))
+        .pl(u(10.0))
+        .border_b_0()
+        .bg(transparent_black())
 }

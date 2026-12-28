@@ -1,11 +1,16 @@
 use std::path::Path;
 
-use gpui_kit::{Bounds, Pixels, Window, WindowBounds, point, px, size};
+use gpui_kit::{Bounds, Pixels, Size, Window, WindowBounds, point, px, size};
 use osmia_store::whole_file;
 use serde::{Deserialize, Serialize};
 
-use crate::{frame::SMALLEST_WINDOW, theme::Hues};
+use crate::{
+    arrangement::{Arrangement, Side},
+    frame::SMALLEST_WINDOW,
+    theme::Hues,
+};
 
+const HANDLE: Pixels = px(24.0);
 const FIRST_SIZE: [f32; 2] = [1096.0, 690.0];
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -14,7 +19,8 @@ pub struct WindowMemory {
     pub place: Option<[f32; 2]>,
     pub size: [f32; 2],
     pub is_maximized: bool,
-    pub has_open_panel: bool,
+    pub side: Option<Side>,
+    pub mini_place: Option<[f32; 2]>,
     pub hues: Hues,
 }
 
@@ -24,7 +30,8 @@ impl Default for WindowMemory {
             place: None,
             size: FIRST_SIZE,
             is_maximized: false,
-            has_open_panel: false,
+            side: None,
+            mini_place: None,
             hues: Hues::NEUTRAL,
         }
     }
@@ -45,14 +52,15 @@ impl WindowMemory {
         }
     }
 
-    pub fn of(window: &Window, has_open_panel: bool, hues: Hues) -> Self {
+    pub fn of(window: &Window, arrangement: &Arrangement, hues: Hues) -> Self {
         let shown = window.window_bounds();
         let bounds = shown.get_bounds();
         Self {
             place: Some([bounds.left() / px(1.0), bounds.top() / px(1.0)]),
             size: [bounds.size.width / px(1.0), bounds.size.height / px(1.0)],
             is_maximized: matches!(shown, WindowBounds::Maximized(_)),
-            has_open_panel,
+            side: arrangement.side(),
+            mini_place: arrangement.mini_place,
             hues,
         }
     }
@@ -71,14 +79,7 @@ impl WindowMemory {
             px(self.size[0].max(SMALLEST_WINDOW[0])),
             px(self.size[1].max(SMALLEST_WINDOW[1])),
         );
-        let remembered = self
-            .place
-            .map(|[x, y]| Bounds::new(point(px(x), px(y)), wanted));
-        let is_reachable = |bounds: &Bounds<Pixels>| {
-            let handle = point(bounds.center().x, bounds.top() + px(24.0));
-            screens.iter().any(|screen| screen.contains(&handle))
-        };
-        remembered.filter(is_reachable).unwrap_or_else(|| {
+        place_on_screen(self.place, wanted, screens).unwrap_or_else(|| {
             let fitting = size(
                 wanted.width.min(main.size.width),
                 wanted.height.min(main.size.height),
@@ -86,6 +87,17 @@ impl WindowMemory {
             Bounds::centered_at(main.center(), fitting)
         })
     }
+}
+
+pub fn place_on_screen(
+    place: Option<[f32; 2]>,
+    size: Size<Pixels>,
+    screens: &[Bounds<Pixels>],
+) -> Option<Bounds<Pixels>> {
+    let bounds = place.map(|[x, y]| Bounds::new(point(px(x), px(y)), size))?;
+    let handle = point(bounds.center().x, bounds.top() + HANDLE);
+    let is_reachable = screens.iter().any(|screen| screen.contains(&handle));
+    is_reachable.then_some(bounds)
 }
 
 #[cfg(test)]
@@ -116,6 +128,21 @@ mod tests {
     }
 
     #[test]
+    fn a_small_window_on_a_missing_screen_is_not_placed_there() {
+        let screens = [screen(0.0, 1920.0, 1040.0), screen(1920.0, 1920.0, 1040.0)];
+        let small = size(px(400.0), px(128.0));
+        let at = |place, screens| place_on_screen(Some(place), small, screens);
+        assert_eq!(
+            at([3000.0, 900.0], &screens),
+            Some(Bounds::new(point(px(3000.0), px(900.0)), small))
+        );
+        assert_eq!(at([3000.0, 900.0], &screens[..1]), None);
+        assert_eq!(at([1800.0, 20.0], &screens[..1]), None);
+        assert_eq!(at([100.0, -200.0], &screens), None);
+        assert_eq!(place_on_screen(None, small, &screens), None);
+    }
+
+    #[test]
     fn a_broken_file_gives_the_first_size() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("window.json");
@@ -124,6 +151,8 @@ mod tests {
         assert_eq!(WindowMemory::read(&path), WindowMemory::default());
         let memory = WindowMemory {
             is_maximized: true,
+            side: Some(Side::Lyrics),
+            mini_place: Some([-900.0, 40.0]),
             hues: Hues::new(20.0, 250.0),
             ..WindowMemory::default()
         };

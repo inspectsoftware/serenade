@@ -58,14 +58,21 @@ impl Online {
         T: Send + 'static,
         F: Future<Output = Result<T, TubeError>> + Send + 'static,
     {
-        let mut asked = Stopping(self.runtime.spawn(question(self.tube.clone())));
-        Box::pin(async move {
-            match (&mut asked.0).await {
-                Ok(answer) => Ok(answer?),
-                Err(crash) => Err(Trouble::Other(crash.to_string())),
-            }
-        })
+        answer_on(&self.runtime, question(self.tube.clone()))
     }
+}
+
+pub fn answer_on<T: Send + 'static>(
+    runtime: &Handle,
+    question: impl Future<Output = Result<T, TubeError>> + Send + 'static,
+) -> Answer<T> {
+    let mut asked = Stopping(runtime.spawn(question));
+    Box::pin(async move {
+        match (&mut asked.0).await {
+            Ok(answer) => Ok(answer?),
+            Err(crash) => Err(Trouble::Other(crash.to_string())),
+        }
+    })
 }
 
 impl<T> Drop for Stopping<T> {

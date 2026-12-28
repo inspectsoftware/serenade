@@ -9,8 +9,8 @@ use std::{
 };
 
 use clap::Args;
-use osmia_core::Volume;
-use osmia_store::{Folders, Store};
+use osmia_core::{Volume, settings::Settings};
+use osmia_store::{Folders, SettingsFile, Store};
 use serde_json::Value;
 
 use crate::Failure;
@@ -32,6 +32,9 @@ pub struct Wishes {
     /// Uses the app that was built before
     #[arg(long)]
     built: bool,
+    /// Measures only the lyrics, with the songs of the run before
+    #[arg(long)]
+    lyrics: bool,
 }
 
 struct App {
@@ -54,16 +57,20 @@ pub fn run(wishes: &Wishes) -> Result<(), Failure> {
         build()?;
     }
     let data = target.join("measure");
+    let program = target.join("release/osmia.exe");
+    if wishes.lyrics {
+        return lyrics(&program, &data);
+    }
     if data.exists() {
         fs::remove_dir_all(&data)?;
     }
     fs::create_dir_all(&data)?;
-    let program = target.join("release/osmia.exe");
+    set_up(&data)?;
     App::open(&program, &data)?.quit()?;
-    mute(&data)?;
     start_times(&program, &data)?;
     frames(&program, &data)?;
-    listening(&program, &data)
+    listening(&program, &data)?;
+    lyrics(&program, &data)
 }
 
 fn build() -> Result<(), Failure> {
@@ -78,7 +85,13 @@ fn build() -> Result<(), Failure> {
     }
 }
 
-fn mute(data: &Path) -> Result<(), Failure> {
+fn set_up(data: &Path) -> Result<(), Failure> {
+    let mut settings = SettingsFile::open(Folders::under(data).settings())?;
+    settings.save(&Settings {
+        is_set_up: true,
+        fetch_fixes: false,
+        ..Settings::default()
+    })?;
     let runtime = tokio::runtime::Runtime::new()?;
     let (store, _) = Store::open(&Folders::under(data).database())?;
     store.save_volume(Volume::from(0), false);
@@ -144,6 +157,39 @@ fn listening(program: &Path, data: &Path) -> Result<(), Failure> {
     app.quit()
 }
 
+fn lyrics(program: &Path, data: &Path) -> Result<(), Failure> {
+    let mut app = App::open(program, data)?;
+    app.ask("key f")?;
+    app.ask("key space")?;
+    app.hear("sound")?;
+    app.usage_while("playing with moving lyrics (N3: 6 %)", WATCHED)?;
+    app.ask("wait 100")?;
+    let seen = |name: &str, value: &str| -> Vec<(Instant, u64)> {
+        let events = app.events.iter().filter(|(_, line)| line["event"] == name);
+        events
+            .filter_map(|(at, line)| Some((*at, line[value].as_u64()?)))
+            .collect()
+    };
+    let positions = seen("position", "at_ms");
+    let mut late: Vec<_> = seen("word", "start_ms")
+        .into_iter()
+        .skip(1)
+        .filter_map(|(shown, start)| {
+            let (told, position) = *positions.iter().find(|(told, _)| *told > shown)?;
+            let since_start = Duration::from_millis(position.checked_sub(start)?);
+            let should_show = told.checked_sub(since_start)?;
+            let is_early = shown < should_show;
+            Some(if is_early {
+                should_show - shown
+            } else {
+                shown - should_show
+            })
+        })
+        .collect();
+    tell("words against the song (F23: 50 ms)", &mut late);
+    app.quit()
+}
+
 fn tell(what: &str, times: &mut [Duration]) {
     times.sort();
     let at = |share: f64| times[((times.len() - 1) as f64 * share).round() as usize].as_millis();
@@ -161,6 +207,7 @@ impl App {
         let started = Instant::now();
         let mut process = Command::new(program)
             .env("OSMIA_DATA", data)
+            .env("OSMIA_TEST_LYRICS", "1")
             .env("GPUI_KIT_DRIVER", "stdin")
             .env("GPUI_KIT_DRIVER_SIZE", "1200x800")
             .stdin(Stdio::piped())

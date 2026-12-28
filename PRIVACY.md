@@ -11,12 +11,14 @@ Osmia's network code refuses every host that is not on the list in [`hosts.rs`](
 | `music.youtube.com`, `www.youtube.com`, `*.googlevideo.com`, `*.ytimg.com`, `*.ggpht.com`, `*.googleusercontent.com` | Always: this is where the music, the catalogue and the covers come from |
 | `s.youtube.com` | Signed in: adds a play to your YouTube history |
 | `accounts.youtube.com` | Signed in: keeps the session alive |
-| `lrclib.net` | Only if you turn on LRCLIB lyrics |
+| `lrclib.net` | Only if you turn on LRCLIB lyrics. It gets the title, artist, album and length of a song whose lyrics you open, or the words you search for |
 | `sponsor.ajay.app` | Only if you turn on SponsorBlock |
 | `ws.audioscrobbler.com`, `api.listenbrainz.org` | Only if you connect Last.fm or ListenBrainz |
 | `raw.githubusercontent.com`, `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | Fixes and updates, each with its own switch |
 
 These services see your IP address, as they do when you open their websites. Google's own privacy policy applies to everything on YouTube.
+
+On the first start, Osmia contacts nobody until you press "Start listening".
 
 ## What stays on your PC
 
@@ -24,6 +26,7 @@ Osmia keeps these in `%LOCALAPPDATA%\Osmia` and `%APPDATA%\Osmia`, and nowhere e
 
 - your settings and theme files
 - the queue, the volume, the last 50 searches and the last Home page
+- the lyrics you opened, and the lyrics and times you chose yourself
 - covers, and songs you played, encrypted for your Windows account
 - a log of limited size, without song names, links or cookies
 

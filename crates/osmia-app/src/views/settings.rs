@@ -241,6 +241,16 @@ impl SettingsView {
                     |settings, is_on| settings.fetch_fixes = is_on,
                 ),
             ),
+            row(
+                texts::lrclib_lyrics(),
+                texts::lrclib_lyrics_hint(),
+                switch(
+                    "lrclib-lyrics",
+                    texts::lrclib_lyrics(),
+                    settings.lrclib_lyrics,
+                    |settings, is_on| settings.lrclib_lyrics = is_on,
+                ),
+            ),
             row(texts::log_files(), texts::log_files_hint(), logs),
         ]
     }

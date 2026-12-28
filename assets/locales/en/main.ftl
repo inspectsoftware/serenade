@@ -134,6 +134,43 @@ added-last = { $count ->
    *[other] { $count } songs added to the queue
 }
 
+## Lyrics and other views
+
+lyrics = Lyrics
+lyrics-from = From { $source }
+lyrics-have-no-times = These lyrics have no times, so they do not move with the song.
+lyrics-failed = The lyrics could not be loaded
+instrumental = Instrumental
+no-lyrics = No lyrics for this song
+lrclib-offer = LRCLIB is a free, open lyrics site. It gets the song’s title, artist, album and length, and nothing about you.
+lrclib-is-off = LRCLIB is switched off
+use-lrclib = Use LRCLIB
+search-lyrics = Search other lyrics
+title-and-artist = Title and artist
+search-failed = The search did not work
+no-other-lyrics = No lyrics found
+times-for-words = Timed word by word
+times-for-lines = Timed line by line
+no-times = Without times
+lyrics-sooner = Lyrics earlier (with Shift: half a second)
+lyrics-later = Lyrics later (with Shift: half a second)
+in-time = In time
+automatic-lyrics = Back to the automatic lyrics
+now-playing-title = Now playing
+open-now-playing = Show cover and lyrics large
+back-to-pages = Back to the pages
+mini-player = Mini player
+stay-on-top = Stay on top of other windows
+back-to-window = Back to the large window
+mini-cannot-open = The mini player could not open.
+
+## First start
+
+welcome = Welcome to { $name }
+welcome-what = It plays the music of YouTube Music. You need no account, and signing in comes with a later version.
+welcome-terms = YouTube and Google did not make or approve this app. YouTube’s terms do not allow unofficial apps, so using it is your own choice and risk.
+start-listening = Start listening
+
 ## Problems while playing
 
 cannot-play = “{ $title }” cannot be played. { $why }
@@ -206,6 +243,8 @@ past-searches = Past searches
 past-searches-hint = The last 50 searches, kept only on this PC.
 searches-cleared = Past searches cleared
 privacy = Privacy
+lrclib-lyrics = Lyrics from LRCLIB
+lrclib-lyrics-hint = When YouTube has no lyrics that move with the song, this free site is asked. It gets the song’s title, artist, album and length.
 fetch-fixes = Fetch fixes when YouTube changes
 fetch-fixes-hint = A small signed file from GitHub, once a day. Nothing about you is sent.
 log-files = Log files

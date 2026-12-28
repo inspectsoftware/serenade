@@ -7,13 +7,24 @@ use gpui_kit::{
 };
 use osmia_player::Command;
 
-use super::{footer::Footer, page, queue::QueuePanel, sidebar::Sidebar, title_bar::TopBar};
+use super::{
+    footer::Footer,
+    mini,
+    now_playing::NowPlaying,
+    page,
+    side_panel::SidePanel,
+    sidebar::Sidebar,
+    title_bar::{TopBar, bare_bar},
+    transport,
+    welcome::Welcome,
+};
 use crate::{
+    arrangement::{Arrangement, Side},
     desk::Desk,
     frame::{Frame, MARGIN, SIDE_PANEL},
     keys::{
-        APP, CloseTop, FindMusic, GoBack, GoForward, Louder, Mute, NextSong, OpenSettings,
-        PreviousSong, Quieter, SeekBack, SeekForward, TogglePlay, ToggleQueue,
+        APP, CloseTop, FindMusic, GoBack, GoForward, OpenSettings, ToggleLyrics, ToggleMini,
+        ToggleNowPlaying, TogglePlay, ToggleQueue,
     },
     router::{self, Moved, Route, Shown},
     texts,
@@ -22,14 +33,15 @@ use crate::{
 };
 
 const FADE: Duration = Duration::from_millis(400);
-const JUMP: Duration = Duration::from_secs(5);
 
 pub struct Shell {
     focus: FocusHandle,
     top_bar: Entity<TopBar>,
     sidebar: Entity<Sidebar>,
     footer: Entity<Footer>,
-    queue: Entity<QueuePanel>,
+    side: Entity<SidePanel>,
+    now_playing: Entity<NowPlaying>,
+    welcome: Entity<Welcome>,
     is_using_keyboard: bool,
 }
 
@@ -38,13 +50,24 @@ impl Shell {
         let desk = Desk::of(cx);
         let (router, notices, menu) =
             (desk.router.clone(), desk.notices.clone(), desk.menu.clone());
+        let (arrangement, preferences) = (desk.arrangement.clone(), desk.preferences.clone());
         cx.observe(&router, |_, _, cx| cx.notify()).detach();
         cx.subscribe_in(&router, window, |shell, _, _: &Moved, window, cx| {
             window.focus(&shell.focus, cx);
+            Desk::arrange(cx, |arrangement| arrangement.fill_window(false));
         })
         .detach();
         cx.observe(&notices, |_, _, cx| cx.notify()).detach();
         cx.observe(&menu, |_, _, cx| cx.notify()).detach();
+        cx.observe(&arrangement, |_, _, cx| cx.notify()).detach();
+        let mut was_set_up = is_set_up(cx);
+        cx.observe(&preferences, move |_, _, cx| {
+            if was_set_up != is_set_up(cx) {
+                was_set_up = is_set_up(cx);
+                cx.notify();
+            }
+        })
+        .detach();
         cx.observe_window_activation(window, |_, window, cx| {
             if window.is_window_active() {
                 look_at_windows(cx);
@@ -55,12 +78,16 @@ impl Shell {
             .detach();
         let focus = Desk::of(cx).rest.clone();
         window.focus(&focus, cx);
+        cx.on_focus_lost(window, |shell, window, cx| window.focus(&shell.focus, cx))
+            .detach();
         Self {
             focus,
             top_bar: cx.new(|cx| TopBar::new(window, cx)),
             sidebar: cx.new(Sidebar::new),
             footer: cx.new(Footer::new),
-            queue: cx.new(QueuePanel::new),
+            side: cx.new(SidePanel::new),
+            now_playing: cx.new(NowPlaying::new),
+            welcome: cx.new(Welcome::new),
             is_using_keyboard: false,
         }
     }
@@ -93,57 +120,16 @@ impl Shell {
         Self::page(cx).is_some_and(|page| page.read(cx).owns(focused))
     }
 
-    fn seek(forward: bool, cx: &mut App) {
-        let playing = Desk::of(cx).playing.read(cx);
-        let now = playing.position.read(cx).at;
-        let to = if forward {
-            now + JUMP
-        } else {
-            now.saturating_sub(JUMP)
-        };
-        Desk::play(cx, Command::Seek(to));
-    }
-
-    fn step_volume(step: i32, cx: &mut App) {
-        let volume = Desk::of(cx).playing.read(cx).now().volume;
-        Desk::play(cx, Command::SetVolume(volume.step(step)));
-    }
-
     fn close_top(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_covering = Frame::of(window, cx).side_panel_covers;
-        if is_covering && Desk::of(cx).panel.read(cx).is_open {
-            Desk::toggle_panel(window, cx);
+        let arrangement = Desk::of(cx).arrangement.read(cx);
+        if arrangement.fills_window() {
+            Desk::toggle_now_playing(window, cx);
+        } else if is_covering && arrangement.side().is_some() {
+            Desk::arrange(cx, Arrangement::close_side);
+            window.refresh();
         }
         window.focus(&self.focus, cx);
-    }
-
-    fn backdrop(cx: &App) -> AnyElement {
-        let look = Look::of(cx);
-        let ground = div().absolute().size_full().bg(look.base);
-        let Some(glow) = look.glow.clone() else {
-            return ground.into_any_element();
-        };
-        let picture = |picture| {
-            img(gpui_kit::ImageSource::Render(picture))
-                .absolute()
-                .size_full()
-                .object_fit(gpui_kit::ObjectFit::Fill)
-        };
-        let has_motion = !cx.reduce_motion();
-        ground
-            .children(glow.before.filter(|_| has_motion).map(picture))
-            .child(if glow.number > 0 && has_motion {
-                picture(glow.now)
-                    .with_animation(
-                        ("glow", glow.number),
-                        Animation::new(FADE).with_easing(gpui_kit::ease_out_quint()),
-                        |picture, part| picture.opacity(part),
-                    )
-                    .into_any_element()
-            } else {
-                picture(glow.now).into_any_element()
-            })
-            .into_any_element()
     }
 
     fn notice(cx: &App) -> Option<AnyElement> {
@@ -207,6 +193,29 @@ impl Shell {
         )
     }
 
+    fn first_start(&self, cx: &App) -> impl IntoElement + use<> {
+        div()
+            .id("osmia")
+            .key_context(APP)
+            .track_focus(&self.focus)
+            .relative()
+            .size_full()
+            .text_size(u(14.0))
+            .line_height(relative(1.35))
+            .text_color(Look::of(cx).text)
+            .child(backdrop(cx))
+            .child(
+                div()
+                    .relative()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .child(bare_bar())
+                    .child(div().flex_1().min_h_0().child(self.welcome.clone())),
+            )
+            .children(Self::notice(cx))
+    }
+
     fn menu(cx: &App) -> Option<AnyElement> {
         let (menu, at) = Desk::of(cx).menu.read(cx).shown()?.clone();
         let menu = anchored()
@@ -228,7 +237,11 @@ impl Render for Shell {
         let covers = Desk::of(cx).covers.clone();
         covers.update(cx, |covers, cx| covers.begin_draw(window, cx));
         let frame = Frame::of(window, cx);
-        let has_panel = Desk::of(cx).panel.read(cx).is_open;
+        if !is_set_up(cx) {
+            return self.first_start(cx).into_any_element();
+        }
+        let arrangement = Desk::of(cx).arrangement.read(cx);
+        let (has_panel, fills_window) = (arrangement.side().is_some(), arrangement.fills_window());
         let shown = Desk::of(cx).router.read(cx).shown();
         let look = Look::of(cx);
         let (panel, line) = (look.panel, look.text.opacity(0.12));
@@ -260,7 +273,7 @@ impl Render for Shell {
                     })),
             );
         let side = has_panel.then(|| {
-            let queue = gpui_kit::AnyView::from(self.queue.clone()).cached(fill());
+            let panel_view = gpui_kit::AnyView::from(self.side.clone()).cached(fill());
             let side = div().w(u(SIDE_PANEL)).h_full();
             if frame.side_panel_covers {
                 side.id("side")
@@ -277,17 +290,25 @@ impl Render for Shell {
                             .border_1()
                             .border_color(line)
                             .shadow_lg()
-                            .child(queue),
+                            .child(panel_view),
                     )
                     .into_any_element()
             } else {
-                side.flex_none().child(queue).into_any_element()
+                side.flex_none().child(panel_view).into_any_element()
             }
         });
-        div()
-            .id("osmia")
-            .key_context(APP)
-            .track_focus(&self.focus)
+        let middle = div().relative().flex_1().min_h_0();
+        let middle = if fills_window {
+            middle.child(self.now_playing.clone())
+        } else {
+            middle
+                .flex()
+                .child(self.sidebar.clone())
+                .child(main)
+                .children(side)
+        };
+        let root = div().id("osmia").key_context(APP).track_focus(&self.focus);
+        transport::with_keys(root)
             .capture_any_mouse_down(cx.listener(|shell, _, _, _| shell.is_using_keyboard = false))
             .capture_key_down(cx.listener(|shell, event: &KeyDownEvent, _, _| {
                 let is_walking = matches!(
@@ -300,21 +321,23 @@ impl Render for Shell {
             .on_action(cx.listener(|shell, _: &TogglePlay, window, cx| {
                 shell.toggle_play(window, cx);
             }))
-            .on_action(|_: &NextSong, _, cx| Desk::play(cx, Command::Next))
-            .on_action(|_: &PreviousSong, _, cx| Desk::play(cx, Command::Previous))
-            .on_action(|_: &SeekBack, _, cx| Self::seek(false, cx))
-            .on_action(|_: &SeekForward, _, cx| Self::seek(true, cx))
-            .on_action(|_: &Louder, _, cx| Self::step_volume(5, cx))
-            .on_action(|_: &Quieter, _, cx| Self::step_volume(-5, cx))
-            .on_action(|_: &Mute, _, cx| {
-                let is_muted = Desk::of(cx).playing.read(cx).now().is_muted;
-                Desk::play(cx, Command::Mute(!is_muted));
-            })
             .on_action(cx.listener(|shell, _: &FindMusic, window, cx| {
+                if Desk::of(cx).arrangement.read(cx).fills_window() {
+                    Desk::toggle_now_playing(window, cx);
+                }
                 let search = shell.top_bar.read(cx).search.clone();
                 search.update(cx, |search, cx| search.focus(window, cx));
             }))
-            .on_action(|_: &ToggleQueue, window, cx| Desk::toggle_panel(window, cx))
+            .on_action(|_: &ToggleQueue, window, cx| {
+                Desk::toggle_side(Side::Queue, window, cx);
+            })
+            .on_action(|_: &ToggleLyrics, window, cx| {
+                Desk::toggle_side(Side::Lyrics, window, cx);
+            })
+            .on_action(|_: &ToggleNowPlaying, window, cx| {
+                Desk::toggle_now_playing(window, cx);
+            })
+            .on_action(|_: &ToggleMini, window, cx| mini::open(window, cx))
             .on_action(|_: &GoBack, _, cx| {
                 let router = Desk::of(cx).router.clone();
                 router.update(cx, |router, cx| router.back(cx));
@@ -330,7 +353,7 @@ impl Render for Shell {
             .text_size(u(14.0))
             .line_height(relative(1.35))
             .text_color(look.text)
-            .child(Self::backdrop(cx))
+            .child(backdrop(cx))
             .child(
                 div()
                     .relative()
@@ -338,21 +361,46 @@ impl Render for Shell {
                     .flex()
                     .flex_col()
                     .child(self.top_bar.clone())
-                    .child(
-                        div()
-                            .relative()
-                            .flex_1()
-                            .min_h_0()
-                            .flex()
-                            .child(self.sidebar.clone())
-                            .child(main)
-                            .children(side),
-                    )
+                    .child(middle)
                     .child(self.footer.clone()),
             )
             .children(Self::notice(cx))
             .children(Self::menu(cx))
+            .into_any_element()
     }
+}
+
+fn is_set_up(cx: &App) -> bool {
+    Desk::of(cx).preferences.read(cx).settings().is_set_up
+}
+
+pub fn backdrop(cx: &App) -> AnyElement {
+    let look = Look::of(cx);
+    let ground = div().absolute().size_full().bg(look.base);
+    let Some(glow) = look.glow.clone() else {
+        return ground.into_any_element();
+    };
+    let picture = |picture| {
+        img(gpui_kit::ImageSource::Render(picture))
+            .absolute()
+            .size_full()
+            .object_fit(gpui_kit::ObjectFit::Fill)
+    };
+    let has_motion = !cx.reduce_motion();
+    ground
+        .children(glow.before.filter(|_| has_motion).map(picture))
+        .child(if glow.number > 0 && has_motion {
+            picture(glow.now)
+                .with_animation(
+                    ("glow", glow.number),
+                    Animation::new(FADE).with_easing(gpui_kit::ease_out_quint()),
+                    |picture, part| picture.opacity(part),
+                )
+                .into_any_element()
+        } else {
+            picture(glow.now).into_any_element()
+        })
+        .into_any_element()
 }
 
 fn look_at_windows(cx: &mut App) {

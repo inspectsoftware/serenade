@@ -1,4 +1,5 @@
 mod item;
+mod lyrics;
 mod menu;
 mod page;
 mod player;
@@ -7,6 +8,7 @@ mod text;
 
 use serde_json::Value;
 
+pub use lyrics::{lyrics, lyrics_page};
 pub use menu::is_signed_in;
 pub use page::{has_videos, page, prefer_songs, resolved_page, search, suggestions};
 pub use player::{AudioFormat, LockedUrl, PlayerAnswer};

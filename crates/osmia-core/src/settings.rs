@@ -37,11 +37,14 @@ pub struct Settings {
     pub similar_songs_at_end: bool,
     pub song_cache_mb: u32,
     pub fetch_fixes: bool,
+    pub lrclib_lyrics: bool,
     pub theme: ThemeChoice,
     pub theme_file: Option<String>,
     pub tint_percent: u8,
     pub compact_lists: BTreeSet<ListKind>,
     pub chart_country: String,
+    pub mini_on_top: bool,
+    pub is_set_up: bool,
 }
 
 impl Default for Settings {
@@ -53,12 +56,24 @@ impl Default for Settings {
             similar_songs_at_end: true,
             song_cache_mb: 1024,
             fetch_fixes: true,
+            lrclib_lyrics: false,
             theme: ThemeChoice::System,
             theme_file: None,
             tint_percent: 100,
             compact_lists: BTreeSet::new(),
             chart_country: WHOLE_WORLD.to_owned(),
+            mini_on_top: true,
+            is_set_up: false,
         }
+    }
+}
+
+impl Settings {
+    pub fn in_force(&self) -> Self {
+        let mut settings = self.clone();
+        settings.fetch_fixes &= self.is_set_up;
+        settings.lrclib_lyrics &= self.is_set_up;
+        settings
     }
 }
 
@@ -164,6 +179,18 @@ mod tests {
     }
 
     #[test]
+    fn nothing_optional_is_sent_before_the_first_start_is_done() {
+        let mut settings = Settings {
+            lrclib_lyrics: true,
+            ..Settings::default()
+        };
+        let in_force = settings.in_force();
+        assert!(!in_force.fetch_fixes && !in_force.lrclib_lyrics);
+        settings.is_set_up = true;
+        assert_eq!(settings.in_force(), settings);
+    }
+
+    #[test]
     fn a_broken_file_is_an_error_and_a_byte_order_mark_is_not() {
         for text in ["", "{", "[]", "null"] {
             assert!(SettingsText::parse(text).is_err(), "{text}");
@@ -184,7 +211,7 @@ mod tests {
 
     proptest! {
         #[test]
-        fn a_wrong_value_never_changes_another_one(name in 0..11_usize, value in any_value()) {
+        fn a_wrong_value_never_changes_another_one(name in 0..14_usize, value in any_value()) {
             let Value::Object(defaults) = serde_json::to_value(Settings::default()).unwrap() else {
                 unreachable!()
             };

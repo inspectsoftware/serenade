@@ -43,7 +43,7 @@ pub fn up_next(answer: &Value) -> Result<UpNext, TubeError> {
     Ok(up_next)
 }
 
-fn tab(answer: &Value, prefix: &str) -> Option<PageId> {
+pub fn tab(answer: &Value, prefix: &str) -> Option<PageId> {
     find_all(&answer["contents"], "tabRenderer")
         .into_iter()
         .filter_map(|tab| browse(&tab["endpoint"]))

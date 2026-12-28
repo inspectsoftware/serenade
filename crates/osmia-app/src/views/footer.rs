@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use gpui_kit::{
     AnyElement, App, Context, Entity, FontWeight, MouseButton, MouseDownEvent, Render, Role,
     ScrollEvent, SharedString, TestSupportExt, Window,
@@ -8,10 +6,21 @@ use gpui_kit::{
     prelude::*,
 };
 use osmia_audio::{DeviceState, PlayState};
-use osmia_core::{Volume, queue::Repeat};
+use osmia_core::{
+    Volume,
+    catalogue::{PageLink, Song},
+    queue::Repeat,
+};
 use osmia_player::Command;
 
+use super::{
+    mini,
+    page::names,
+    seek::{SeekBar, length_now},
+    transport,
+};
 use crate::{
+    arrangement::Side,
     desk::Desk,
     frame::{FOOTER, Frame, MARGIN},
     menus,
@@ -19,16 +28,15 @@ use crate::{
     router::{self, Route},
     texts,
     theme::Look,
-    ui::{Icon, IconButton, Track, TrackEvent, cover, link_text, u},
-    views::page::names,
+    ui::{Icon, IconButton, Track, TrackEvent, cover, focus_ring, icon, link_text, u},
 };
-use osmia_core::catalogue::PageLink;
 
-const SEEK_STEP: f32 = 5.0;
 const VOLUME_STEPS: f32 = 100.0;
+const PLAY_BUTTON: f32 = 38.0;
+const COVER: f32 = 60.0;
 
 pub struct Footer {
-    seek: Entity<Track>,
+    seek: Entity<SeekBar>,
     volume: Entity<Track>,
     typing: Option<Entity<InputState>>,
     shows_volume: bool,
@@ -36,21 +44,7 @@ pub struct Footer {
 
 impl Footer {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let seek = cx.new(|cx| {
-            Track::new(
-                "seek",
-                texts::seek(),
-                1.0,
-                |part, cx| {
-                    let length = length_now(cx);
-                    texts::time_of(
-                        texts::clock(length.mul_f32(part)).to_string(),
-                        texts::clock(length).to_string(),
-                    )
-                },
-                cx,
-            )
-        });
+        let seek = cx.new(SeekBar::new);
         let volume = cx.new(|cx| {
             Track::new(
                 "volume",
@@ -61,26 +55,14 @@ impl Footer {
             )
         });
         let playing = Desk::of(cx).playing.clone();
-        let position = playing.read(cx).position.clone();
         cx.observe(&playing, |footer, _, cx| {
             footer.follow_volume(cx);
-            footer.follow_position(cx);
             cx.notify();
         })
         .detach();
-        cx.observe(&position, |footer, _, cx| {
-            footer.follow_position(cx);
-            cx.notify();
-        })
-        .detach();
-        cx.subscribe(&seek, |_, _, event, cx| match event {
-            TrackEvent::Moving(_) => cx.notify(),
-            TrackEvent::Set(part) => {
-                let to = length_now(cx).mul_f32(*part);
-                Desk::play(cx, Command::Seek(to));
-            }
-        })
-        .detach();
+        let arrangement = Desk::of(cx).arrangement.clone();
+        cx.observe(&arrangement, |_, _, cx| cx.notify()).detach();
+        cx.observe(&seek, |_, _, cx| cx.notify()).detach();
         cx.subscribe(&volume, |_, _, event, cx| {
             let (TrackEvent::Moving(part) | TrackEvent::Set(part)) = event;
             let volume = Volume::from((part * VOLUME_STEPS).round() as u8);
@@ -94,7 +76,6 @@ impl Footer {
             shows_volume: false,
         };
         footer.follow_volume(cx);
-        footer.follow_position(cx);
         footer
     }
 
@@ -106,17 +87,6 @@ impl Footer {
             f32::from(now.volume.percent()) / VOLUME_STEPS
         };
         self.volume.update(cx, |track, cx| track.show(part, cx));
-    }
-
-    fn follow_position(&mut self, cx: &mut Context<Self>) {
-        let playing = Desk::of(cx).playing.read(cx);
-        let at = playing.position.read(cx).at.as_secs_f32();
-        let length = length_now(cx).as_secs_f32();
-        let part = if length > 0.0 { at / length } else { 0.0 };
-        self.seek.update(cx, |track, cx| {
-            track.use_steps(length / SEEK_STEP);
-            track.show(part, cx);
-        });
     }
 
     fn song(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -167,7 +137,7 @@ impl Footer {
                     });
                 },
             )
-            .child(cover(song.cover.as_ref(), 60.0, corners, window, cx))
+            .child(self.cover(&song, corners, window, cx))
             .child(
                 div()
                     .flex_1()
@@ -182,21 +152,60 @@ impl Footer {
             .into_any_element()
     }
 
+    fn cover(
+        &self,
+        song: &Song,
+        corners: f32,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let fills_window = Desk::of(cx).arrangement.read(cx).fills_window();
+        let shade = Look::of(cx).base.opacity(0.55);
+        let icon_colour = Look::of(cx).text;
+        let label = if fills_window {
+            texts::back_to_pages()
+        } else {
+            texts::open_now_playing()
+        };
+        let picture = if fills_window { Icon::Down } else { Icon::Fill };
+        div()
+            .id("playing-cover")
+            .role(Role::Button)
+            .aria_label(label)
+            .test_support()
+            .tab_index(0)
+            .group("playing-cover")
+            .relative()
+            .flex_none()
+            .rounded(u(corners))
+            .cursor_pointer()
+            .focus_visible(focus_ring(cx))
+            .on_click(|_, window, cx| Desk::toggle_now_playing(window, cx))
+            .child(cover(song.cover.as_ref(), COVER, corners, window, cx))
+            .child(
+                div()
+                    .absolute()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(u(corners))
+                    .bg(shade)
+                    .opacity(0.0)
+                    .group_hover("playing-cover", |shade| shade.opacity(1.0))
+                    .child(icon(picture, 20.0).text_color(icon_colour)),
+            )
+            .into_any_element()
+    }
+
     fn buttons(&self, cx: &App) -> impl IntoElement + use<> {
         let playing = Desk::of(cx).playing.read(cx);
-        let is_playing = playing.is_playing();
         let is_shuffled = playing.queue().is_shuffled();
         let repeat = playing.queue().repeat();
-        let nothing = playing.queue().is_empty().then(texts::nothing_playing);
         let (repeat_icon, repeat_label) = match repeat {
             Repeat::Off => (Icon::Repeat, texts::repeat_off()),
             Repeat::All => (Icon::Repeat, texts::repeat_all()),
             Repeat::One => (Icon::RepeatOne, texts::repeat_one()),
-        };
-        let (play_icon, play_label) = if is_playing {
-            (Icon::Pause, texts::pause())
-        } else {
-            (Icon::Play, texts::play())
         };
         div()
             .flex()
@@ -208,23 +217,7 @@ impl Footer {
                     .on(is_shuffled)
                     .press(move |_, _, cx| Desk::play(cx, Command::Shuffle(!is_shuffled))),
             )
-            .child(
-                IconButton::new("previous", Icon::Previous, texts::previous())
-                    .off_because(nothing.clone())
-                    .press(|_, _, cx| Desk::play(cx, Command::Previous)),
-            )
-            .child(
-                IconButton::new("toggle-play", play_icon, play_label)
-                    .size(18.0, 38.0)
-                    .main()
-                    .off_because(nothing.clone())
-                    .press(|_, _, cx| Desk::play(cx, Command::Toggle)),
-            )
-            .child(
-                IconButton::new("next", Icon::Next, texts::next())
-                    .off_because(nothing)
-                    .press(|_, _, cx| Desk::play(cx, Command::Next)),
-            )
+            .children(transport::buttons(PLAY_BUTTON, cx))
             .child(
                 IconButton::new("repeat", repeat_icon, repeat_label)
                     .on(repeat != Repeat::Off)
@@ -235,7 +228,7 @@ impl Footer {
     fn time(&self, cx: &App) -> impl IntoElement + use<> {
         let playing = Desk::of(cx).playing.read(cx);
         let length = length_now(cx);
-        let at = length.mul_f32(self.seek.read(cx).shown());
+        let at = self.seek.read(cx).shown(cx);
         let left = match playing.now().state {
             PlayState::Loading => texts::loading(),
             PlayState::Reconnecting => texts::reconnecting(),
@@ -287,7 +280,8 @@ impl Footer {
     }
 
     fn end(&mut self, frame: Frame, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let is_open = Desk::of(cx).panel.read(cx).is_open;
+        let arrangement = Desk::of(cx).arrangement.read(cx);
+        let (side, fills_window) = (arrangement.side(), arrangement.fills_window());
         let now = Desk::of(cx).playing.read(cx).now().clone();
         let picture = match now.volume.percent() {
             _ if now.is_muted => Icon::Muted,
@@ -318,12 +312,17 @@ impl Footer {
             .flex()
             .items_center()
             .justify_end()
-            .gap(u(8.0))
+            .gap(u(4.0))
             .children(self.device(cx))
             .child(
+                IconButton::new("lyrics-button", Icon::Lyrics, texts::lyrics())
+                    .on(side == Some(Side::Lyrics))
+                    .press(|_, window, cx| Desk::toggle_side(Side::Lyrics, window, cx)),
+            )
+            .child(
                 IconButton::new("queue", Icon::Queue, texts::queue_title())
-                    .on(is_open)
-                    .press(|_, window, cx| Desk::toggle_panel(window, cx)),
+                    .on(side == Some(Side::Queue))
+                    .press(|_, window, cx| Desk::toggle_side(Side::Queue, window, cx)),
             )
             .child(
                 div()
@@ -342,6 +341,18 @@ impl Footer {
                         area.child(self.volume_bubble(cx))
                     }),
             )
+            .when(frame.has_volume_track, |end| {
+                end.child(
+                    IconButton::new("fill-window", Icon::Fill, texts::now_playing_title())
+                        .size(16.0, 32.0)
+                        .on(fills_window)
+                        .press(|_, window, cx| Desk::toggle_now_playing(window, cx)),
+                )
+                .child(
+                    IconButton::new("mini-player", Icon::Mini, texts::mini_player())
+                        .press(|_, window, cx| mini::open(window, cx)),
+                )
+            })
     }
 
     fn volume_bubble(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -445,11 +456,11 @@ impl Render for Footer {
         let look = Look::of(cx);
         let is_narrow = !frame.has_volume_track;
         let (left, right) = if is_narrow {
-            (200.0, 90.0)
+            (180.0, 112.0)
         } else if frame.has_wide_sidebar {
-            (276.0, 290.0)
+            (276.0, 316.0)
         } else {
-            (230.0, 270.0)
+            (200.0, 316.0)
         };
         div()
             .id("footer")
@@ -482,14 +493,6 @@ impl Render for Footer {
             )
             .child(div().w(u(right)).flex_none().child(end))
     }
-}
-
-fn length_now(cx: &App) -> Duration {
-    let playing = Desk::of(cx).playing.read(cx);
-    let known = playing.now().duration;
-    known
-        .or_else(|| playing.song()?.duration)
-        .unwrap_or_default()
 }
 
 fn percent(value: u8) -> SharedString {
