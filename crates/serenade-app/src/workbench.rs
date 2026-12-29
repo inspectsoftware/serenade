@@ -53,6 +53,7 @@ const LONG_TEXTS_VARIABLE: &str = "SERENADE_LONG_TEXTS";
 const TEST_LYRICS_VARIABLE: &str = "SERENADE_TEST_LYRICS";
 const DISCORD_VARIABLE: &str = "SERENADE_DISCORD";
 const CRASH_VARIABLE: &str = "SERENADE_CRASH";
+const NO_MEDIA_KEYS_VARIABLE: &str = "SERENADE_NO_MEDIA_KEYS";
 const TRAY_VARIABLE: &str = "SERENADE_IN_TRAY";
 const IN_TRAY: Duration = Duration::from_secs(20);
 const BEFORE_CRASH: Duration = Duration::from_secs(3);
@@ -110,6 +111,11 @@ pub fn discord() -> Option<DiscordLine> {
         line.pipe = pipe.to_owned();
     }
     Some(line)
+}
+
+/// A test that runs for hours must not take the media keys from the person at the PC.
+pub fn leaves_media_keys_alone() -> bool {
+    env::var_os(NO_MEDIA_KEYS_VARIABLE).is_some()
 }
 
 pub fn pretended(mut look: WindowsLook) -> WindowsLook {

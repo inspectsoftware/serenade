@@ -82,7 +82,13 @@ impl System {
             system.tasks = vec![
                 cx.spawn({
                     let tell = tell.clone();
-                    async move |_, _| media::keep(media, tell).await
+                    async move |_, _| {
+                        #[cfg(feature = "workbench")]
+                        if crate::workbench::leaves_media_keys_alone() {
+                            return;
+                        }
+                        media::keep(media, tell).await;
+                    }
                 }),
                 cx.spawn({
                     let (tray, shown) = (system.tray.clone(), system.tray_shown.subscribe());

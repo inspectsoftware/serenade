@@ -90,6 +90,7 @@ impl App {
             .env("SERENADE_DATA", data)
             .env("SERENADE_TEST_LYRICS", "1")
             .env("SERENADE_IN_TRAY", time_in_tray.as_secs().to_string())
+            .env("SERENADE_NO_MEDIA_KEYS", "1")
             .env("GPUI_KIT_DRIVER", "stdin")
             .env("GPUI_KIT_DRIVER_SIZE", "1200x800")
             .stdin(Stdio::piped())
