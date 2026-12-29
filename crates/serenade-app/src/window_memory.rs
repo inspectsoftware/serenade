@@ -59,7 +59,7 @@ impl WindowMemory {
             place: Some([bounds.left() / px(1.0), bounds.top() / px(1.0)]),
             size: [bounds.size.width / px(1.0), bounds.size.height / px(1.0)],
             is_maximized: matches!(shown, WindowBounds::Maximized(_)),
-            side: arrangement.side(),
+            side: arrangement.side_behind(),
             mini_place: arrangement.mini_place,
             hues,
         }

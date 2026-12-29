@@ -9,6 +9,7 @@ use serenade_player::Command;
 
 use super::{
     account,
+    close_question::{self, CloseQuestion},
     footer::Footer,
     mini,
     now_playing::NowPlaying,
@@ -43,6 +44,7 @@ pub struct Shell {
     side: Entity<SidePanel>,
     now_playing: Entity<NowPlaying>,
     welcome: Entity<Welcome>,
+    close_question: Entity<CloseQuestion>,
     is_using_keyboard: bool,
 }
 
@@ -61,7 +63,20 @@ impl Shell {
         .detach();
         cx.observe(&notices, |_, _, cx| cx.notify()).detach();
         cx.observe(&menu, |_, _, cx| cx.notify()).detach();
-        cx.observe(&arrangement, |_, _, cx| cx.notify()).detach();
+        let close_question = cx.new(CloseQuestion::new);
+        let mut was_asked = false;
+        cx.observe_in(&arrangement, window, {
+            let close_question = close_question.clone();
+            move |_, _, window, cx| {
+                let is_asked = close_question::is_open(cx);
+                if is_asked && !was_asked {
+                    close_question.update(cx, |question, cx| question.take_focus(window, cx));
+                }
+                was_asked = is_asked;
+                cx.notify();
+            }
+        })
+        .detach();
         cx.observe(&household, |_, _, cx| cx.notify()).detach();
         let mut was_set_up = is_set_up(cx);
         cx.observe(&preferences, move |_, _, cx| {
@@ -79,6 +94,8 @@ impl Shell {
         .detach();
         cx.observe_window_appearance(window, |_, _, cx| look_at_windows(cx))
             .detach();
+        let main = window.window_handle();
+        Desk::arrange(cx, |arrangement| arrangement.main = Some(main));
         let focus = Desk::of(cx).rest.clone();
         window.focus(&focus, cx);
         cx.on_focus_lost(window, |shell, window, cx| window.focus(&shell.focus, cx))
@@ -91,6 +108,7 @@ impl Shell {
             side: cx.new(SidePanel::new),
             now_playing: cx.new(NowPlaying::new),
             welcome: cx.new(Welcome::new),
+            close_question,
             is_using_keyboard: false,
         }
     }
@@ -124,6 +142,9 @@ impl Shell {
     }
 
     fn close_top(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if close_question::is_open(cx) {
+            return close_question::leave(window, cx);
+        }
         if Desk::of(cx).menu.read(cx).form().is_some() {
             return playlist_form::close(window, cx);
         }
@@ -331,7 +352,11 @@ impl Render for Shell {
             .key_context(APP)
             .track_focus(&self.focus);
         transport::with_keys(root)
-            .capture_any_mouse_down(cx.listener(|shell, _, _, _| shell.is_using_keyboard = false))
+            .capture_any_mouse_down(cx.listener(|shell, _, _, cx| {
+                shell.is_using_keyboard = false;
+                let shortcuts = Desk::of(cx).shortcuts.clone();
+                shortcuts.update(cx, |shortcuts, cx| shortcuts.stop_asking(cx));
+            }))
             .capture_key_down(cx.listener(|shell, event: &KeyDownEvent, _, _| {
                 let is_walking = matches!(
                     event.keystroke.key.as_str(),
@@ -362,7 +387,7 @@ impl Render for Shell {
             .on_action(|_: &ToggleNowPlaying, window, cx| {
                 Desk::toggle_now_playing(window, cx);
             })
-            .on_action(|_: &ToggleMini, window, cx| mini::open(window, cx))
+            .on_action(|_: &ToggleMini, _, cx| mini::open(cx))
             .on_action(|_: &GoBack, _, cx| {
                 let router = Desk::of(cx).router.clone();
                 router.update(cx, |router, cx| router.back(cx));
@@ -392,6 +417,7 @@ impl Render for Shell {
             .children(Self::notice(cx))
             .children(Self::form(cx))
             .children(Self::menu(cx))
+            .children(close_question::is_open(cx).then(|| self.close_question.clone()))
             .into_any_element()
     }
 }

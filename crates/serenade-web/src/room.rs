@@ -15,10 +15,11 @@ use crate::{
     profile::SessionProfile,
 };
 
-const PLAYS_WHILE_HIDDEN: &str = "--autoplay-policy=no-user-gesture-required \
+const UNSEEN_PLAYER: &str = "--autoplay-policy=no-user-gesture-required \
     --disable-background-timer-throttling \
     --disable-renderer-backgrounding \
-    --disable-backgrounding-occluded-windows";
+    --disable-backgrounding-occluded-windows \
+    --disable-features=HardwareMediaKeyHandling";
 const NOWHERE: &str = "about:blank";
 const HOME: &str = "https://www.youtube.com/";
 const CONSENT_COOKIES: [&str; 2] = ["SOCS", "CONSENT"];
@@ -111,7 +112,7 @@ impl Guest {
 
     fn open(&self, target: &EventLoopWindowTarget<News>) -> Result<Room, OpenError> {
         fs::create_dir_all(&self.folder).map_err(OpenError::Profile)?;
-        let environment = environment::create(&self.folder, PLAYS_WHILE_HIDDEN)?;
+        let environment = environment::create(&self.folder, UNSEEN_PLAYER)?;
         let cookies = if self.is_private {
             kept_consent(target, &environment)?
         } else {
@@ -135,7 +136,7 @@ impl Member {
     ) -> Result<Self, OpenError> {
         let profile = SessionProfile::create(data).map_err(OpenError::Profile)?;
         let room = Room {
-            environment: environment::create(profile.folder(), PLAYS_WHILE_HIDDEN)?,
+            environment: environment::create(profile.folder(), UNSEEN_PLAYER)?,
             cookies,
             is_private: false,
             channel: Some(Channel { auth_user, page_id }),

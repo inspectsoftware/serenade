@@ -33,7 +33,15 @@ Serenade keeps these in `%LOCALAPPDATA%\Serenade` and `%APPDATA%\Serenade`, and 
 - for each account: its name and picture, the session cookies, encrypted for your Windows account, the pages of its library, and changes that YouTube has not received yet
 - a log of limited size, without song names, links or cookies
 
-Removing an account in Settings deletes what belongs to it. Its downloads stay only if you choose so. Delete both folders to remove everything.
+"Start with Windows" adds one entry to the list of startup apps in the registry, and turning it off removes it.
+
+Removing an account in Settings deletes what belongs to it. Its downloads stay only if you choose so. Turn off "Start with Windows" and delete both folders to remove everything.
+
+## What Windows shows
+
+Serenade tells Windows the title, artist, album and cover of the song that plays, for media keys, the volume flyout and the lock screen. Other programs on your PC can read this, as with every music player. The icon next to the clock names the song as well, but not in private mode, because Windows remembers the names of these icons.
+
+A second start of Serenade hands its link over to the first one. Only programs of your own Windows account can use this way, and nothing of it leaves your PC.
 
 ## Private mode
 

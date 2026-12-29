@@ -11,6 +11,7 @@ use crate::{
     arrangement::Mini,
     desk::Desk,
     keys::{APP, CloseTop, ToggleMini},
+    main_window,
     notices::Notice,
     texts,
     theme::Look,
@@ -29,13 +30,20 @@ pub struct MiniPlayer {
     text_scale: f32,
 }
 
-pub fn open(window: &Window, cx: &mut App) {
+pub fn toggle(cx: &mut App) {
+    match Desk::of(cx).arrangement.read(cx).mini {
+        Mini::Closed => open(cx),
+        Mini::Opening => {}
+        Mini::Open(_) => leave(cx),
+    }
+}
+
+pub fn open(cx: &mut App) {
     let arrangement = Desk::of(cx).arrangement.read(cx);
     if arrangement.mini != Mini::Closed {
         return;
     }
-    let place = arrangement.mini_place;
-    let main = window.window_handle();
+    let (place, main) = (arrangement.mini_place, arrangement.main);
     Desk::arrange(cx, |arrangement| arrangement.mini = Mini::Opening);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(first_bounds(place, cx))),
@@ -56,11 +64,9 @@ pub fn open(window: &Window, cx: &mut App) {
     cx.spawn(async move |cx| match opening.await {
         Ok((mini, _)) => cx.update(|cx| {
             Desk::arrange(cx, |arrangement| arrangement.mini = Mini::Open(mini));
-            let _ = main.update(cx, |_, window, _| {
-                if let Some(window) = WindowId::of(window) {
-                    window.hide();
-                }
-            });
+            if let Some(main) = main {
+                let _ = main.update(cx, |_, window, cx| main_window::hide(window, cx));
+            }
         }),
         Err(error) => {
             tracing::error!(%error, "the mini player cannot open");
@@ -79,19 +85,8 @@ pub fn leave(cx: &mut App) {
     };
     cx.defer(move |cx| {
         Desk::arrange(cx, |arrangement| arrangement.mini = Mini::Closed);
-        for window in cx.windows() {
-            let _ = window.update(cx, |_, shown, _| {
-                if window == mini {
-                    shown.remove_window();
-                } else {
-                    if let Some(window) = WindowId::of(shown) {
-                        window.show();
-                    }
-                    shown.activate_window();
-                    shown.refresh();
-                }
-            });
-        }
+        let _ = mini.update(cx, |_, window, _| window.remove_window());
+        main_window::show(cx);
     });
 }
 

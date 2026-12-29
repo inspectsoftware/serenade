@@ -2,6 +2,7 @@ mod accounts;
 mod clerk;
 mod downloads;
 mod sound;
+mod system;
 mod tweaks;
 
 use std::{
@@ -298,6 +299,7 @@ impl Stand {
                         solver: solver_state,
                     },
                     arrangement: Arrangement::default(),
+                    start_entry: None,
                 },
                 cx,
             );
@@ -975,14 +977,10 @@ async fn the_large_view_fits_and_closes_when_a_page_opens(cx: &mut TestAppContex
 async fn the_mini_player_plays_and_leads_back(cx: &mut TestAppContext) {
     let stand = Stand::new(cx).await;
     stand.queue(&["aaaaaaaaaaa", "bbbbbbbbbbb"], cx);
-    let window = stand.window;
     cx.update(|cx| {
-        window.update(cx, |_, window, cx| {
-            mini::open(window, cx);
-            mini::open(window, cx);
-        })
-    })
-    .unwrap();
+        mini::open(cx);
+        mini::open(cx);
+    });
     cx.run_until_parked();
     assert_eq!(cx.windows().len(), 2);
     let mini = Stand {

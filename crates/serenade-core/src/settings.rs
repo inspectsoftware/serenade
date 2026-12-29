@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
@@ -53,6 +53,28 @@ pub enum Place {
     Playlists,
 }
 
+/// What happens to the music when the window is closed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WhenClosed {
+    Tray,
+    Quit,
+}
+
+/// What a combination of keys can do while another program is in use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Shortcut {
+    Toggle,
+    Next,
+    Previous,
+    Louder,
+    Quieter,
+    Like,
+    Mini,
+    Show,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -83,6 +105,9 @@ pub struct Settings {
     pub hidden_places: BTreeSet<Place>,
     pub chart_country: String,
     pub mini_on_top: bool,
+    pub when_closed: Option<WhenClosed>,
+    pub taskbar_progress: bool,
+    pub shortcuts: BTreeMap<Shortcut, String>,
     pub is_set_up: bool,
 }
 
@@ -116,6 +141,9 @@ impl Default for Settings {
             hidden_places: BTreeSet::new(),
             chart_country: WHOLE_WORLD.to_owned(),
             mini_on_top: true,
+            when_closed: None,
+            taskbar_progress: false,
+            shortcuts: BTreeMap::new(),
             is_set_up: false,
         }
     }
@@ -243,6 +271,19 @@ mod tests {
         let settings = read(json!({"song_cache_mb": 4_000_000_000_u32, "tint_percent": 250}));
         assert_eq!(settings.song_cache_mb, LARGEST_CACHE_MB);
         assert_eq!(settings.tint_percent, 100);
+    }
+
+    #[test]
+    fn shortcuts_and_the_close_button_are_kept_by_name() {
+        let settings = read(json!({
+            "when_closed": "tray",
+            "shortcuts": {"toggle": "Ctrl+Alt+P", "show": "F9"},
+        }));
+        assert_eq!(settings.when_closed, Some(WhenClosed::Tray));
+        assert_eq!(settings.shortcuts[&Shortcut::Toggle], "Ctrl+Alt+P");
+        assert_eq!(settings.shortcuts[&Shortcut::Show], "F9");
+        let broken = read(json!({"when_closed": "never", "shortcuts": {"toggle": 5}}));
+        assert_eq!(broken, Settings::default());
     }
 
     #[test]

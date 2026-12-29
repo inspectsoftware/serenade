@@ -14,23 +14,28 @@ use serenade_player::{
 };
 use serenade_services::{AccountNews, Accounts, Feed, Keys, LyricsFinder, SponsorBlock};
 use serenade_store::{CoverStore, Folders, Secrets, SettingsFile, SongStore, Store};
+use serenade_win::WindowId;
 use tokio::{
     runtime::{Handle, Runtime},
-    sync::{mpsc::UnboundedReceiver, oneshot},
+    sync::{
+        mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
+        oneshot,
+    },
 };
 
 use crate::{
-    arrangement::Arrangement,
+    arrangement::{Arrangement, Presence},
     catalogue::Online,
     desk::{Backstage, Desk, Shown},
     downloads::SaverLine,
     frame::SMALLEST_WINDOW,
-    keys,
+    keys, main_window,
     notices::Notice,
     playing::Remote,
     registry::{OnlineRegistry, Reception},
     router::{self, Route},
     songbook::OnlineSongbook,
+    system::{Call, Request, StartEntry, System, WindowsKeyboard, first_or_told},
     texts,
     theme::{FONT_FILE, Look, WindowsLook, Wishes},
     ui::Assets,
@@ -45,6 +50,11 @@ struct Ready {
     sources: Sources,
     news: UnboundedReceiver<AccountNews>,
     was_damaged: bool,
+}
+
+struct Outside {
+    call: Call,
+    requests: (UnboundedSender<Request>, UnboundedReceiver<Request>),
 }
 
 #[derive(Clone)]
@@ -68,6 +78,11 @@ struct Music {
 
 pub fn run() -> Result<(), Failure> {
     let folders = find_folders().ok_or("Windows does not name a folder for this app's data")?;
+    let call = Call::read(std::env::args().skip(1));
+    let (tell, told) = unbounded_channel();
+    if !first_or_told(&folders, &call, tell.clone())? {
+        return Ok(());
+    }
     let _log = log::start(&folders.logs())?;
     let settings = SettingsFile::open(folders.settings())?;
     let memory = WindowMemory::read(&folders.window());
@@ -84,7 +99,11 @@ pub fn run() -> Result<(), Failure> {
         let ready = ready
             .join()
             .unwrap_or_else(|_| Err("the start crashed".into()));
-        let opened = ready.and_then(|ready| open(folders, settings, memory, ready, cx));
+        let outside = Outside {
+            call,
+            requests: (tell, told),
+        };
+        let opened = ready.and_then(|ready| open(folders, settings, memory, ready, outside, cx));
         if let Err(error) = opened {
             tracing::error!(%error, "the app cannot start");
             cx.quit();
@@ -141,6 +160,7 @@ fn open(
     settings: SettingsFile,
     memory: WindowMemory,
     ready: Ready,
+    outside: Outside,
     cx: &mut App,
 ) -> Result<(), Failure> {
     let chosen = settings.settings();
@@ -168,6 +188,11 @@ fn open(
         },
         cx,
     );
+    cx.set_app_identity(brand::APP_USER_MODEL_ID, brand::NAME);
+    let start_entry = StartEntry::of_this_program();
+    if let Some(entry) = &start_entry {
+        entry.follow_program();
+    }
     let had_broken_settings = settings.was_broken;
     let songbook = OnlineSongbook::new(work.clone(), LyricsFinder::new(tube, store.clone()));
     #[cfg(feature = "workbench")]
@@ -180,10 +205,12 @@ fn open(
             folders: Shown {
                 themes: Some(folders.themes()),
                 logs: Some(folders.logs()),
+                window: Some(folders.window()),
             },
             songbook: Box::new(songbook),
             reception: sources.reception(work.clone(), news),
             arrangement: Arrangement::new(memory.side, memory.mini_place),
+            start_entry,
         },
         cx,
     );
@@ -193,7 +220,12 @@ fn open(
     if chosen.is_set_up {
         router::open(Route::Home, cx);
     }
-    show_window(folders.clone(), memory, cx);
+    let is_quiet = outside.call == Call::StayInTray && chosen.is_set_up;
+    if let Call::Open(address) = outside.call {
+        let _ = outside.requests.0.send(Request::Open(address));
+    }
+    show_window(memory, is_quiet, outside.requests, cx);
+    hold_shortcuts(cx);
     if had_broken_settings {
         Notice::problem(texts::settings_were_broken()).show(cx);
     }
@@ -222,7 +254,25 @@ impl Sources {
     }
 }
 
-fn show_window(folders: Folders, memory: WindowMemory, cx: &mut App) {
+fn hold_shortcuts(cx: &mut App) {
+    match WindowsKeyboard::new() {
+        Ok(keyboard) => {
+            let shortcuts = Desk::of(cx).shortcuts.clone();
+            shortcuts.update(cx, |shortcuts, cx| {
+                shortcuts.listen(cx);
+                shortcuts.start(Box::new(keyboard), cx);
+            });
+        }
+        Err(error) => tracing::warn!(%error, "no shortcuts in other programs"),
+    }
+}
+
+fn show_window(
+    memory: WindowMemory,
+    is_quiet: bool,
+    requests: (UnboundedSender<Request>, UnboundedReceiver<Request>),
+    cx: &mut App,
+) {
     let screens: Vec<Bounds<Pixels>> = cx
         .displays()
         .iter()
@@ -236,20 +286,27 @@ fn show_window(folders: Folders, memory: WindowMemory, cx: &mut App) {
         window_bounds: Some(memory.bounds(&screens, main)),
         window_min_size: Some(size(px(SMALLEST_WINDOW[0]), px(SMALLEST_WINDOW[1]))),
         focus: !cfg!(feature = "workbench"),
+        show: !is_quiet,
         #[cfg(feature = "workbench")]
         inactive_frame_interval: None,
         app_id: Some(serenade_core::brand::APP_USER_MODEL_ID.to_owned()),
         ..TitleBar::window_options()
     };
+    if is_quiet {
+        Desk::arrange(cx, |arrangement| arrangement.presence = Presence::NotYet);
+    }
     let opening = gpui_kit::open_window(options, cx, move |window, cx| {
         window.set_window_title(serenade_core::brand::NAME);
-        window.on_window_should_close(cx, move |window, cx| {
-            Desk::arrange(cx, |arrangement| arrangement.fill_window(false));
-            let arrangement = Desk::of(cx).arrangement.read(cx);
-            let hues = Look::of(cx).wishes().hues;
-            WindowMemory::of(window, arrangement, hues).write(&folders.window());
-            true
-        });
+        window.on_window_should_close(cx, |window, cx| main_window::may_close(window, cx));
+        if let Some(window) = WindowId::of(window) {
+            let system = System::start(window, requests, cx);
+            cx.on_app_quit(move |cx| {
+                system.update(cx, |system, _| system.close());
+                main_window::remember_at_the_end(cx);
+                async {}
+            })
+            .detach();
+        }
         #[cfg(feature = "workbench")]
         crate::workbench::tell_when_ready(window);
         cx.new(|cx| Shell::new(window, cx))

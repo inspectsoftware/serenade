@@ -25,6 +25,7 @@ serenade-store.workspace = true
 serenade-win.workspace = true
 bytes.workspace = true
 fluent-bundle.workspace = true
+global-hotkey.workspace = true
 gpui-kit.workspace = true
 image.workspace = true
 jiff.workspace = true
@@ -33,11 +34,13 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+tray-icon.workspace = true
 unic-langid.workspace = true
 url.workspace = true
 
 [build-dependencies]
 fluent-syntax.workspace = true
+winresource.workspace = true
 
 [dev-dependencies]
 serenade-testkit.workspace = true

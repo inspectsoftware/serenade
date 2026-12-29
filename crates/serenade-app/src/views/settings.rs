@@ -15,7 +15,7 @@ use serenade_core::{
     brand,
     effects::Crossfade,
     provider::{Quality, QualityChoice},
-    settings::{ColourChoice, Place, Settings, ThemeChoice},
+    settings::{ColourChoice, Place, Settings, Shortcut, ThemeChoice, WhenClosed},
 };
 
 use serenade_innertube::SolverState;
@@ -29,14 +29,25 @@ use crate::{
     downloads, household, menus,
     notices::Notice,
     router::{self, Route},
+    system::{ShortcutTrouble, StartEntry, StartState, act_label},
     texts,
     theme::{Look, ThemeFile},
-    ui::{Button, Icon, Track, TrackEvent, icon, u},
+    ui::{Button, Icon, IconButton, Track, TrackEvent, icon, u},
 };
 
 const CACHE_SIZES_MB: [u32; 6] = [0, 256, 1024, 4096, 10_240, 51_200];
 const MB_IN_GB: u32 = 1024;
 const TINT_STEPS: f32 = 100.0;
+const SHORTCUTS: [Shortcut; 8] = [
+    Shortcut::Toggle,
+    Shortcut::Next,
+    Shortcut::Previous,
+    Shortcut::Louder,
+    Shortcut::Quieter,
+    Shortcut::Like,
+    Shortcut::Mini,
+    Shortcut::Show,
+];
 const SPONSORBLOCK: &str = "https://sponsor.ajay.app/";
 
 pub struct SettingsView {
@@ -45,6 +56,7 @@ pub struct SettingsView {
     tint: Entity<Track>,
     crossfade: Entity<Track>,
     themes: Vec<String>,
+    start: Option<StartState>,
 }
 
 struct Row {
@@ -64,6 +76,13 @@ impl SettingsView {
         cx.observe(&household, |_, _, cx| cx.notify()).detach();
         let downloads = Desk::of(cx).downloads.clone();
         cx.observe(&downloads, |_, _, cx| cx.notify()).detach();
+        let shortcuts = Desk::of(cx).shortcuts.clone();
+        cx.observe(&shortcuts, |_, _, cx| cx.notify()).detach();
+        cx.on_release(|_, cx| {
+            let shortcuts = Desk::of(cx).shortcuts.clone();
+            shortcuts.update(cx, |shortcuts, cx| shortcuts.stop_asking(cx));
+        })
+        .detach();
         let tint = cx.new(|cx| {
             Track::new(
                 "tint",
@@ -99,6 +118,7 @@ impl SettingsView {
             tint,
             crossfade,
             themes: themes.map(ThemeFile::names).unwrap_or_default(),
+            start: start_state(cx),
         };
         view.follow(cx);
         view
@@ -360,6 +380,101 @@ impl SettingsView {
         ]
     }
 
+    fn windows(&self, settings: &Settings, cx: &mut Context<Self>) -> Vec<Row> {
+        let choices = [
+            (Some(WhenClosed::Tray), texts::keep_playing()),
+            (Some(WhenClosed::Quit), texts::quit()),
+        ];
+        let when_closed = settings.when_closed.or(Some(WhenClosed::Tray));
+        let when_closed = menu_button("when-closed", when_closed, &choices, |settings, chosen| {
+            settings.when_closed = chosen;
+        });
+        let start = self.start.map(|start| {
+            let hint = match start {
+                StartState::HeldBack => texts::start_is_held_back(brand::NAME),
+                StartState::On | StartState::Off => texts::start_with_windows_hint(),
+            };
+            let switch = Switch::new("start-with-windows")
+                .checked(start == StartState::On)
+                .accessibility_label(texts::start_with_windows())
+                .on_click(cx.listener(|view, is_on: &bool, _, cx| view.set_start(*is_on, cx)));
+            row(texts::start_with_windows(), hint, switch)
+        });
+        let progress = switch(
+            "taskbar-progress",
+            texts::taskbar_progress(),
+            settings.taskbar_progress,
+            |settings, is_on| settings.taskbar_progress = is_on,
+        );
+        [
+            Some(row(
+                texts::when_closed(),
+                texts::when_closed_hint(),
+                when_closed,
+            )),
+            start,
+            Some(row(
+                texts::taskbar_progress(),
+                texts::taskbar_progress_hint(brand::NAME),
+                progress,
+            )),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
+    fn set_start(&mut self, is_on: bool, cx: &mut Context<Self>) {
+        if let Some(entry) = &Desk::of(cx).start_entry
+            && let Err(error) = entry.set(is_on)
+        {
+            tracing::warn!(%error, "the start with Windows was not changed");
+            Notice::problem(texts::cannot_start_with_windows()).show(cx);
+        }
+        self.start = start_state(cx);
+        cx.notify();
+    }
+
+    fn shortcuts(settings: &Settings, cx: &App) -> Vec<Row> {
+        let shortcuts = Desk::of(cx).shortcuts.read(cx);
+        let rows = SHORTCUTS.into_iter().enumerate().map(|(number, shortcut)| {
+            let label = act_label(shortcut);
+            let keys = settings.shortcuts.get(&shortcut);
+            let is_asking = shortcuts.is_asking(shortcut);
+            let hint = match (shortcuts.trouble(shortcut, cx), keys) {
+                _ if is_asking => texts::press_keys(),
+                (Some(trouble), _) => trouble_with_keys(trouble),
+                (None, Some(_)) => texts::keys_work(),
+                (None, None) => texts::no_keys(),
+            };
+            let shown = match keys {
+                _ if is_asking => texts::waiting_for_keys(),
+                Some(keys) => keys.clone().into(),
+                None => texts::choose_keys(),
+            };
+            let choose = Button::new(("choose-keys", number), shown).press(move |_, _, cx| {
+                let shortcuts = Desk::of(cx).shortcuts.clone();
+                shortcuts.update(cx, |shortcuts, cx| shortcuts.ask(shortcut, cx));
+            });
+            let remove =
+                IconButton::new(("remove-keys", number), Icon::Close, texts::remove_keys())
+                    .size(14.0, 26.0)
+                    .press(move |_, _, cx| {
+                        let shortcuts = Desk::of(cx).shortcuts.clone();
+                        shortcuts.update(cx, |shortcuts, cx| shortcuts.clear(shortcut, cx));
+                    });
+            let control = div()
+                .flex()
+                .items_center()
+                .gap(u(8.0))
+                .children(keys.filter(|_| !is_asking).map(|_| remove))
+                .child(choose);
+            row(label, hint, control)
+        });
+        let about = row(texts::shortcuts_about(), texts::shortcuts_hint(), div());
+        [about].into_iter().chain(rows).collect()
+    }
+
     fn never_play(settings: &Settings) -> Vec<Row> {
         let bans = settings.never_play.iter().enumerate();
         let rows = bans.map(|(number, ban)| {
@@ -579,6 +694,8 @@ impl Render for SettingsView {
             (texts::appearance(), self.appearance(&settings, cx)),
             (texts::home_and_sidebar(), Self::places(&settings)),
             (texts::playback(), self.playback(&settings, cx)),
+            (texts::in_windows(), self.windows(&settings, cx)),
+            (texts::shortcuts(), Self::shortcuts(&settings, cx)),
             (texts::never_play(), Self::never_play(&settings)),
             (texts::storage(), Self::storage(&settings, cx)),
             (texts::privacy(), Self::privacy(&settings, cx)),
@@ -695,6 +812,21 @@ fn row(label: SharedString, hint: SharedString, control: impl IntoElement) -> Ro
         label,
         hint,
         control: control.into_any_element(),
+    }
+}
+
+fn start_state(cx: &App) -> Option<StartState> {
+    let entry = Desk::of(cx).start_entry.as_ref();
+    entry.map(StartEntry::state)
+}
+
+fn trouble_with_keys(trouble: ShortcutTrouble) -> SharedString {
+    match trouble {
+        ShortcutTrouble::InUse => texts::keys_in_use(),
+        ShortcutTrouble::OfWindows => texts::keys_of_windows(),
+        ShortcutTrouble::NeedsModifier => texts::keys_need_modifier(),
+        ShortcutTrouble::Unusable => texts::keys_unusable(),
+        ShortcutTrouble::Own(other) => texts::keys_are_own(act_label(other).to_string()),
     }
 }
 

@@ -180,7 +180,7 @@ impl SearchBox {
     fn follow(&mut self, choice: Choice, window: &mut Window, cx: &mut Context<Self>) {
         self.close(cx);
         match choice {
-            Choice::Past(text) | Choice::Text(text) => self.search(text, window, cx),
+            Choice::Past(text) | Choice::Text(text) => search_for(text, cx),
             Choice::Item(item) => match *item {
                 Item::Song(song) => {
                     let playing = Desk::of(cx).playing.clone();
@@ -193,44 +193,9 @@ impl SearchBox {
                 }
                 Item::Category(category) => router::open(Route::from(category.link), cx),
             },
-            Choice::Link(pasted) => self.open_link(pasted, window, cx),
+            Choice::Link(pasted) => open_link(pasted, cx),
         }
         Desk::rest_focus(window, cx);
-    }
-
-    fn search(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_text(text.clone(), window, cx);
-        if let Some(store) = &Desk::of(cx).store {
-            store.remember_search(&text);
-        }
-        router::open(Route::Search { text, filter: None }, cx);
-    }
-
-    fn open_link(&mut self, pasted: Pasted, window: &mut Window, cx: &mut Context<Self>) {
-        match pasted {
-            Pasted::Words => {}
-            Pasted::Song { song, list, start } => {
-                let playing = Desk::of(cx).playing.clone();
-                playing.update(cx, |playing, cx| playing.play_link(song, list, start, cx));
-            }
-            Pasted::Page(link) => router::open(Route::from(link), cx),
-            Pasted::Search(text) => self.search(text, window, cx),
-            Pasted::Channel(address) => {
-                let answer = Desk::of(cx).catalogue.channel(&address);
-                cx.spawn(async move |_, cx| {
-                    let answer = answer.await;
-                    cx.update(|cx| match answer {
-                        Ok(link) => router::open(Route::from(link), cx),
-                        Err(trouble) => {
-                            let why = describe(&trouble).to_string();
-                            Notice::problem(texts::cannot_open_link(why)).show(cx);
-                        }
-                    });
-                })
-                .detach();
-            }
-            Pasted::Broken(broken) => Notice::problem(broken_link(broken)).show(cx),
-        }
     }
 
     fn row(
@@ -404,6 +369,40 @@ impl Render for SearchBox {
                 )
             })
     }
+}
+
+pub fn open_link(pasted: Pasted, cx: &mut App) {
+    match pasted {
+        Pasted::Words => {}
+        Pasted::Song { song, list, start } => {
+            let playing = Desk::of(cx).playing.clone();
+            playing.update(cx, |playing, cx| playing.play_link(song, list, start, cx));
+        }
+        Pasted::Page(link) => router::open(Route::from(link), cx),
+        Pasted::Search(text) => search_for(text, cx),
+        Pasted::Channel(address) => {
+            let answer = Desk::of(cx).catalogue.channel(&address);
+            cx.spawn(async move |cx| {
+                let answer = answer.await;
+                cx.update(|cx| match answer {
+                    Ok(link) => router::open(Route::from(link), cx),
+                    Err(trouble) => {
+                        let why = describe(&trouble).to_string();
+                        Notice::problem(texts::cannot_open_link(why)).show(cx);
+                    }
+                });
+            })
+            .detach();
+        }
+        Pasted::Broken(broken) => Notice::problem(broken_link(broken)).show(cx),
+    }
+}
+
+fn search_for(text: String, cx: &mut App) {
+    if let Some(store) = &Desk::of(cx).store {
+        store.remember_search(&text);
+    }
+    router::open(Route::Search { text, filter: None }, cx);
 }
 
 fn broken_link(broken: BrokenLink) -> SharedString {

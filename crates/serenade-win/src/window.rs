@@ -38,7 +38,12 @@ impl WindowId {
         unsafe { SetWindowPos(self.handle(), Some(place), 0, 0, 0, 0, only_the_order) }
     }
 
-    fn handle(self) -> HWND {
+    #[cfg(test)]
+    pub(crate) fn from_handle(handle: HWND) -> Self {
+        Self(handle.0 as isize)
+    }
+
+    pub(crate) fn handle(self) -> HWND {
         HWND(self.0 as *mut c_void)
     }
 }

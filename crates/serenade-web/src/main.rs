@@ -2,6 +2,7 @@
 
 mod environment;
 mod links;
+mod looks;
 mod player;
 mod profile;
 mod room;

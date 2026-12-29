@@ -3,7 +3,7 @@ use serenade_core::{VideoId, helper::VideoNews, stream::LoadId};
 use tao::{
     dpi::LogicalSize,
     event_loop::{EventLoopProxy, EventLoopWindowTarget},
-    window::{Fullscreen, Theme, Window, WindowBuilder, WindowId},
+    window::{Fullscreen, Theme, Window, WindowId},
 };
 use wry::{
     NewWindowResponse, WebView, WebViewBuilderExtWindows,
@@ -13,7 +13,7 @@ use wry::{
 use crate::{
     News,
     environment::{self, OpenError},
-    links,
+    links, looks,
     room::Room,
 };
 
@@ -50,7 +50,7 @@ impl VideoWindow {
         start_ms: u64,
         title: &str,
     ) -> Result<Self, OpenError> {
-        let window = WindowBuilder::new()
+        let window = looks::window()
             .with_title(title)
             .with_inner_size(LogicalSize::new(640.0, 360.0))
             .with_min_inner_size(LogicalSize::new(320.0, 180.0))

@@ -395,7 +395,7 @@ impl Footer {
                 )
                 .child(
                     IconButton::new("mini-player", Icon::Mini, texts::mini_player())
-                        .press(|_, window, cx| mini::open(window, cx)),
+                        .press(|_, _, cx| mini::open(cx)),
                 )
             })
     }

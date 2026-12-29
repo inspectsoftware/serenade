@@ -397,6 +397,16 @@ sleep-longer = { $minutes } minutes more
 sleep-after-song = End of this song
 sleep-after-queue = End of the queue
 
+## Tray and taskbar
+
+show-window = Open { $app }
+quit = Quit
+keep-playing-title = Keep playing without the window?
+keep-playing-text = { $app } can stay next to the clock when you close its window. Click its icon there to come back, or click it with the right mouse button to pause, skip or quit. Windows may hide the icon behind the small arrow.
+keep-playing = Keep playing
+quit-instead = Quit instead
+keep-playing-later = You can change this later in Settings, under Windows.
+
 ## First start
 
 welcome = Welcome to { $name }
@@ -528,6 +538,33 @@ gigabytes = { $count } GB
 past-searches = Past searches
 past-searches-hint = The last 50 searches, kept only on this PC.
 searches-cleared = Past searches cleared
+in-windows = Windows
+when-closed = When the window is closed
+when-closed-hint = The icon next to the clock brings the window back.
+start-with-windows = Start with Windows
+start-with-windows-hint = Without a window, ready next to the clock.
+start-is-held-back = Windows holds it back. Allow { $app } in the Task Manager, under Startup.
+cannot-start-with-windows = Windows did not accept this change.
+taskbar-progress = Progress on the taskbar
+taskbar-progress-hint = How far the song is, on the button of { $app }.
+shortcuts = Shortcuts in every program
+shortcuts-about = While you use another program
+shortcuts-hint = These keys also work in games. None are set at first.
+play-or-pause = Play or pause
+louder = Louder
+quieter = Quieter
+show-the-window = Show the window
+no-keys = No keys yet
+keys-work = Works in every program
+press-keys = Press the keys. Esc cancels.
+choose-keys = Choose keys
+waiting-for-keys = Waiting…
+remove-keys = Remove the keys
+keys-in-use = In use by another app
+keys-of-windows = Windows keeps F12 for itself. Choose other keys.
+keys-need-modifier = Add Ctrl, Alt or the Windows key, or choose one of the F keys.
+keys-unusable = This key does not work here. Choose other keys.
+keys-are-own = Already used for “{ $act }”
 accounts = Accounts
 no-account = No account
 no-account-hint = Sign in for your library, likes and playlists.

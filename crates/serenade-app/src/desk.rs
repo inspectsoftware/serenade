@@ -19,6 +19,7 @@ use crate::{
     router::{Part, Route, Router},
     singing::Singing,
     songbook::Songbook,
+    system::{Shortcuts, StartEntry},
     theme::{Look, ThemeFile},
 };
 
@@ -37,6 +38,8 @@ pub struct Desk {
     pub router: Entity<Router>,
     pub arrangement: Entity<Arrangement>,
     pub singing: Entity<Singing>,
+    pub shortcuts: Entity<Shortcuts>,
+    pub start_entry: Option<StartEntry>,
     pub rest: FocusHandle,
 }
 
@@ -44,6 +47,7 @@ pub struct Desk {
 pub struct Shown {
     pub themes: Option<PathBuf>,
     pub logs: Option<PathBuf>,
+    pub window: Option<PathBuf>,
 }
 
 pub struct Backstage {
@@ -54,6 +58,7 @@ pub struct Backstage {
     pub songbook: Box<dyn Songbook>,
     pub reception: Reception,
     pub arrangement: Arrangement,
+    pub start_entry: Option<StartEntry>,
 }
 
 impl Global for Desk {}
@@ -72,6 +77,7 @@ impl Desk {
             songbook,
             reception,
             arrangement,
+            start_entry,
         } = backstage;
         let covers = cx.new(|_| Covers::new(catalogue.clone()));
         let household = cx.new(|cx| Household::new(reception, catalogue.clone(), cx));
@@ -82,6 +88,7 @@ impl Desk {
         let menu = cx.new(|_| OpenMenu::default());
         let router = cx.new(|_| Router::default());
         let arrangement = cx.new(|_| arrangement);
+        let shortcuts = cx.new(|_| Shortcuts::default());
         let singing = cx.new(|cx| {
             Singing::new(
                 songbook,
@@ -172,6 +179,8 @@ impl Desk {
             router,
             arrangement,
             singing,
+            shortcuts,
+            start_entry,
             rest: cx.focus_handle(),
         });
     }

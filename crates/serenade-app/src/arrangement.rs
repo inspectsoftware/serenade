@@ -16,12 +16,25 @@ pub enum Mini {
     Open(AnyWindowHandle),
 }
 
+/// Whether the main window is on the screen or only next to the clock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Presence {
+    #[default]
+    Shown,
+    Hidden,
+    NotYet,
+}
+
 #[derive(Debug, Default)]
 pub struct Arrangement {
     side: Option<Side>,
     fills_window: bool,
     pub mini: Mini,
     pub mini_place: Option<[f32; 2]>,
+    pub main: Option<AnyWindowHandle>,
+    pub presence: Presence,
+    pub has_tray: bool,
+    pub asks_about_closing: bool,
 }
 
 impl Arrangement {
@@ -35,6 +48,10 @@ impl Arrangement {
 
     pub fn side(&self) -> Option<Side> {
         self.side.filter(|_| !self.fills_window)
+    }
+
+    pub fn side_behind(&self) -> Option<Side> {
+        self.side
     }
 
     pub fn fills_window(&self) -> bool {
@@ -74,6 +91,7 @@ mod tests {
         assert!(!arrangement.shows_lyrics());
         arrangement.fill_window(true);
         assert_eq!(arrangement.side(), None);
+        assert_eq!(arrangement.side_behind(), Some(Side::Queue));
         assert!(arrangement.shows_lyrics());
         arrangement.fill_window(false);
         assert_eq!(arrangement.side(), Some(Side::Queue));

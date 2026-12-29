@@ -4,6 +4,7 @@ mod accounts;
 mod check;
 mod fixtures;
 mod helper;
+mod icons;
 mod measure;
 mod play;
 mod probe;
@@ -38,6 +39,8 @@ enum Task {
     Play(Songs),
     /// Measures the app's speed, memory and processor use, muted
     Measure(measure::Wishes),
+    /// Draws the app's icon file from its picture
+    Icons,
     /// Makes the three signing keys; asks for a password for each
     Keys(NewKeys),
     /// Signs rules/rules.json for the fixes feed; asks for the password
@@ -53,6 +56,7 @@ fn main() -> ExitCode {
         Task::Probe(questions) => probe::run(&questions),
         Task::Play(songs) => play::run(&songs),
         Task::Measure(wishes) => measure::run(&wishes),
+        Task::Icons => icons::draw(),
         Task::Keys(wanted) => signing::make_keys(&wanted),
         Task::SignRules(signing) => signing::sign_rules(&signing),
     };

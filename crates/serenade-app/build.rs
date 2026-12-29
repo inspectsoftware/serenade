@@ -4,7 +4,9 @@ use fluent_syntax::{
     ast::{CallArguments, Entry, Expression, InlineExpression, Pattern, PatternElement},
     parser,
 };
+use winresource::WindowsResource;
 
+const ICON: &str = "../../assets/icon/serenade.ico";
 const ENGLISH: &str = "../../assets/locales/en/main.ftl";
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -24,6 +26,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let folder = env::var("OUT_DIR")?;
     fs::write(Path::new(&folder).join("texts.rs"), code)?;
+    describe_program()?;
+    Ok(())
+}
+
+fn describe_program() -> Result<(), Box<dyn Error>> {
+    println!("cargo:rerun-if-changed={ICON}");
+    WindowsResource::new()
+        .set_icon(ICON)
+        .set("ProductName", "Serenade")
+        .set("FileDescription", "Serenade")
+        .compile_for("serenade")?;
     Ok(())
 }
 

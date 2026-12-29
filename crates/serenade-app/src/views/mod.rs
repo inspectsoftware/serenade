@@ -1,4 +1,5 @@
 pub mod account;
+pub mod close_question;
 pub mod footer;
 pub mod heart;
 pub mod lyrics;

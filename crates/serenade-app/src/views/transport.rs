@@ -45,17 +45,13 @@ pub fn with_keys(window_root: Stateful<Div>) -> Stateful<Div> {
         .on_action(|_: &PreviousSong, _, cx| Desk::play(cx, Command::Previous))
         .on_action(|_: &SeekBack, _, cx| seek(false, cx))
         .on_action(|_: &SeekForward, _, cx| seek(true, cx))
-        .on_action(|_: &Louder, _, cx| step_volume(VOLUME_STEP, cx))
-        .on_action(|_: &Quieter, _, cx| step_volume(-VOLUME_STEP, cx))
+        .on_action(|_: &Louder, _, cx| louder(cx))
+        .on_action(|_: &Quieter, _, cx| quieter(cx))
         .on_action(|_: &Mute, _, cx| {
             let is_muted = Desk::of(cx).playing.read(cx).now().is_muted;
             Desk::play(cx, Command::Mute(!is_muted));
         })
-        .on_action(|_: &ToggleLike, _, cx| {
-            if let Some(song) = Desk::of(cx).playing.read(cx).song().cloned() {
-                household::with(cx, |household, cx| household.toggle_like(&song, cx));
-            }
-        })
+        .on_action(|_: &ToggleLike, _, cx| toggle_like(cx))
 }
 
 pub fn with_play_key(window_root: Stateful<Div>) -> Stateful<Div> {
@@ -71,6 +67,20 @@ fn seek(forward: bool, cx: &mut App) {
         now.saturating_sub(JUMP)
     };
     Desk::play(cx, Command::Seek(to));
+}
+
+pub fn louder(cx: &mut App) {
+    step_volume(VOLUME_STEP, cx);
+}
+
+pub fn quieter(cx: &mut App) {
+    step_volume(-VOLUME_STEP, cx);
+}
+
+pub fn toggle_like(cx: &mut App) {
+    if let Some(song) = Desk::of(cx).playing.read(cx).song().cloned() {
+        household::with(cx, |household, cx| household.toggle_like(&song, cx));
+    }
 }
 
 fn step_volume(step: i32, cx: &mut App) {

@@ -34,7 +34,7 @@ const LONGEST_SLIDER: f32 = 160.0;
 const LONGEST_MENU: f32 = 420.0;
 const LONGEST_NAME: usize = 40;
 const MINUTE: Duration = Duration::from_mins(1);
-const MINUTES_TO_SLEEP: [u64; 6] = [10, 15, 30, 45, 60, 90];
+pub const MINUTES_TO_SLEEP: [u64; 6] = [10, 15, 30, 45, 60, 90];
 const MINUTES_MORE: u64 = 5;
 
 pub struct SoundPanel {

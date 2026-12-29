@@ -4,7 +4,7 @@ use serenade_core::Cookie;
 use tao::{
     dpi::LogicalSize,
     event_loop::{EventLoopProxy, EventLoopWindowTarget},
-    window::{Window, WindowBuilder, WindowId},
+    window::{Window, WindowId},
 };
 use url::Url;
 use wry::{NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtWindows};
@@ -13,6 +13,7 @@ use crate::{
     News,
     environment::{self, OpenError, StoredCookies},
     links::is_secure,
+    looks,
     profile::SessionProfile,
 };
 
@@ -42,7 +43,7 @@ impl SignInWindow {
     ) -> Result<Self, OpenError> {
         let profile = SessionProfile::create(data).map_err(OpenError::Profile)?;
         let environment = environment::create(profile.folder(), "")?;
-        let window = WindowBuilder::new()
+        let window = looks::window()
             .with_title(&title)
             .with_inner_size(LogicalSize::new(480.0, 720.0))
             .with_min_inner_size(LogicalSize::new(360.0, 480.0))

@@ -9,6 +9,7 @@ mod downloads;
 mod frame;
 mod household;
 mod keys;
+mod main_window;
 mod menus;
 mod notices;
 mod playing;
@@ -18,6 +19,7 @@ mod router;
 mod singing;
 mod songbook;
 mod start;
+mod system;
 #[cfg(test)]
 mod tests;
 mod texts;

@@ -12,6 +12,7 @@ Serenade is **not made by, connected to or endorsed by Google or YouTube**. YouT
 - Start fast and use little memory: a native window, and a browser part only when YouTube's own player is needed
 - Show synced lyrics, play without gaps, and work offline inside the app
 - Shape the sound: equalizer, crossfade, speed, pitch and skipped silence, plus a sleep timer
+- Keep playing next to the clock when the window is closed, with media keys, the lock screen, buttons on the taskbar and your own shortcuts in every program
 - Leave out what you don't want to hear: artists and songs you never want, disliked songs, and parts of music videos without music
 - Send no telemetry and have a private mode that leaves no trace on your PC, see [PRIVACY.md](PRIVACY.md)
 
@@ -33,6 +34,8 @@ target\release\serenade.exe
 The first build takes several minutes. `serenade-web.exe` has to be in the same folder as `serenade.exe`: it holds YouTube's own player, which Serenade uses when it can't get a song directly, and the window for music videos.
 
 `cargo xtask check` runs formatting, lints, tests and the licence check.
+
+`cargo xtask icons` draws the app's icon again after a change to the pictures in `assets/icon`.
 
 `cargo xtask measure` plays about 30 songs without sound and prints how long starting, scrolling and a click take, how exactly lyrics follow a song, and how much memory and processor time the app uses, each beside its limit.
 

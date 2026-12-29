@@ -3,7 +3,7 @@ use std::{collections::HashMap, io::Cursor, sync::Arc};
 use bytes::Bytes;
 use gpui_kit::{App, AppContext, AsyncApp, Context, RenderImage, Task, WeakEntity, Window};
 use image::{
-    DynamicImage, Frame, ImageError, ImageReader, Limits, RgbaImage,
+    DynamicImage, Frame, ImageError, ImageFormat, ImageReader, Limits, RgbaImage,
     imageops::{self, FilterType},
 };
 use serenade_core::catalogue::Cover;
@@ -110,6 +110,17 @@ impl Covers {
     pub fn ask(&self, cover: &Cover, pixels: u32, cx: &App) -> Task<Option<RgbaImage>> {
         let answer = self.catalogue.cover(cover, pixels);
         cx.background_spawn(async move { read(&answer.await.ok()?).ok() })
+    }
+
+    /// A small square picture as a PNG file.
+    pub fn file(&self, cover: &Cover, pixels: u32, cx: &App) -> Task<Option<Vec<u8>>> {
+        let answer = self.catalogue.cover(cover, pixels);
+        cx.background_spawn(async move {
+            let picture = fitted(read(&answer.await.ok()?).ok()?, pixels, Shape::Square);
+            let mut file = Cursor::new(Vec::new());
+            picture.write_to(&mut file, ImageFormat::Png).ok()?;
+            Some(file.into_inner())
+        })
     }
 
     pub fn try_missing_again(&mut self, cx: &mut Context<Self>) {
@@ -261,7 +272,7 @@ mod tests {
         let picture = RgbaImage::from_pixel(width, height, image::Rgba([10, 20, 30, 255]));
         let mut bytes = Vec::new();
         picture
-            .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)
+            .write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)
             .unwrap();
         bytes.into()
     }

@@ -9,14 +9,14 @@ use tao::{
     dpi::LogicalSize,
     event_loop::{EventLoopProxy, EventLoopWindowTarget},
     platform::windows::{WindowBuilderExtWindows, WindowExtWindows},
-    window::{Window, WindowBuilder, WindowId},
+    window::{Window, WindowId},
 };
 use wry::{NewWindowResponse, PageLoadEvent, WebView, http::Request};
 
 use crate::{
     News,
     environment::{self, OpenError},
-    links,
+    links, looks,
     room::Room,
 };
 
@@ -62,7 +62,7 @@ impl BackupPlayer {
         room: &Room,
         wish: Wish,
     ) -> Result<Self, OpenError> {
-        let window = WindowBuilder::new()
+        let window = looks::window()
             .with_title(&wish.consent_title)
             .with_inner_size(LogicalSize::new(720.0, 640.0))
             .with_visible(false)
