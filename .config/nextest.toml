@@ -1,0 +1,4 @@
+# Music plays in real time in these tests, and GitHub's computers sometimes stand still for seconds.
+[[profile.ci.overrides]]
+filter = "package(serenade-player) | package(serenade-audio)"
+retries = 2

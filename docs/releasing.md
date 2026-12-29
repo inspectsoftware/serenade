@@ -1,6 +1,6 @@
 # Release a version
 
-GitHub builds a release from a tag, and the maintainer signs it on their own PC. A stolen GitHub account alone can't send an update to anyone, because the app only believes signatures of keys that are not on GitHub.
+A push with a new version number is a release. GitHub builds and tests it, and one command on the maintainer's PC signs and publishes it. From then on every installed copy updates itself. A stolen GitHub account alone can't send an update to anyone, because the app only believes signatures of keys that are not on GitHub.
 
 ## Once
 
@@ -10,7 +10,7 @@ GitHub builds a release from a tag, and the maintainer signs it on their own PC.
    cargo xtask keys --to <folder outside the repository>
    ```
 
-   `--password-file <file>` reads the password instead of asking for it, here and when signing.
+   `--password-file <file>` reads the password instead of asking for it, here and when signing. The folder is remembered in the settings of this copy of the repository (`git config serenade.keys`), so the commands below find the keys.
 
 2. Keep `serenade-spare.key` on another medium, such as a USB stick in a drawer. It can replace either of the others when one is lost or stolen.
 3. Commit the three `.pub` files in `assets/keys`. Until then a build neither looks for fixes nor for updates.
@@ -18,24 +18,18 @@ GitHub builds a release from a tag, and the maintainer signs it on their own PC.
 
 ## Every version
 
-1. Set the new version in the `[workspace.package]` part of `Cargo.toml`, run `cargo xtask check`, and commit.
-2. Push the commit to the branch `before-release`. It reads every view on Windows 11 and rehearses install, update and uninstall on Windows Server 2022 and 2025.
-3. When this and `main` are green, tag the commit and push the tag:
+1. Raise the version in the `[workspace.package]` part of `Cargo.toml`, run `cargo xtask check`, commit, and push to `main`.
+2. Run this. It asks for the password, waits about half an hour for GitHub, and publishes:
 
    ```
-   git tag v1.2.3
-   git push origin v1.2.3
+   cargo xtask publish
    ```
 
-4. `release.yml` tests, builds and attests the files and puts them into a draft. Look through its notes.
-5. Sign it:
+3. Running copies download the version within a day and install it at their next start.
 
-   ```
-   cargo xtask sign-release v1.2.3 --key <folder>\serenade-release.key
-   ```
+A push that keeps the version number releases nothing.
 
-   This downloads the installer, checks that GitHub built it from this tag, and adds `latest.json` and its signature to the draft. Without these two files no copy of Serenade learns about the version.
-6. Publish the draft. Running copies download it within a day and install it at their next start.
+What happens in between: `release.yml` sees a version without a tag. It reads every view like a screen reader, rehearses install, update and uninstall on Windows Server 2022 and 2025, runs all checks, and builds and attests the files. If all of this is green, they become a draft whose notes are the subjects of the commits since the last version. `publish` makes sure that GitHub built the installer from the newest commit on this PC, adds `latest.json` with its signature, and publishes the draft, which also makes the tag. Another push before that replaces the draft.
 
 Published files are never replaced. A mistake gets a new version.
 
@@ -44,11 +38,11 @@ Published files are never replaced. A mistake gets a new version.
 When YouTube changes something that [`rules/rules.json`](../rules/rules.json) describes:
 
 1. Change the file, raise its `serial` and set `issued_at` to the present time.
-2. Sign it: `cargo xtask sign-rules --key <folder>\serenade-fixes.key`
+2. Sign it: `cargo xtask sign-rules`
 3. Commit `rules/rules.json` and `rules/rules.json.minisig` to `main`, and push the same commit to the branch `rules`. Copies that can't play ask for it at once, all others within a day.
 
 `watch-upstream.yml` compares the file with yt-dlp every day and opens an issue when something there has changed.
 
 ## A stolen or lost key
 
-Sign with the spare key: the app accepts it for both purposes. Then empty the `.pub` file of the old key, run `cargo xtask keys` again and release a version with the new keys.
+Sign with the spare key, `--key <file>`: the app accepts it for both purposes. Then empty the `.pub` file of the old key, run `cargo xtask keys` again and release a version with the new keys.

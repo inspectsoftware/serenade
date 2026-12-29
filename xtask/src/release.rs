@@ -1,39 +1,52 @@
-use std::{fs, path::PathBuf, process::Command};
+use std::{
+    fs,
+    process::Command,
+    thread,
+    time::{Duration, Instant},
+};
 
-use clap::Args;
+use serde::Deserialize;
 use serenade_core::{Version, brand};
 use serenade_services::update::{Installer, Latest, SCHEMA, signed_as};
 use tempfile::TempDir;
 
 use crate::{
     Failure,
+    app::answer,
     package::installer_of,
-    signing::{Paper, Password},
+    signing::{Seal, Signing, git},
 };
 
 pub const LIST: &str = "latest.json";
 pub const LIST_SIGNATURE: &str = "latest.json.minisig";
 const GITHUB: &str = "https://github.com/";
 const WORKFLOW: &str = ".github/workflows/release.yml";
+const WORKFLOW_NAME: &str = "release.yml";
+const STARTS_WITHIN: Duration = Duration::from_mins(2);
+const LOOK_AGAIN_AFTER: Duration = Duration::from_secs(20);
 
-#[derive(Args)]
-pub struct Draft {
-    /// The tag of the draft on GitHub, such as v1.0.0
-    tag: String,
-    /// The private key, `serenade-release.key` or `serenade-spare.key`
-    #[arg(long)]
-    key: PathBuf,
-    #[command(flatten)]
-    password: Password,
+/// GitHub's build of one commit, as `gh run list` tells about it.
+#[derive(Deserialize)]
+struct Build {
+    status: String,
+    conclusion: String,
+    url: String,
 }
 
-/// Signs the installer that GitHub built. A stolen account cannot do that, because the key is only
-/// on the maintainer's PC.
-pub fn sign(draft: &Draft) -> Result<(), Failure> {
-    let tag = &draft.tag;
-    let version = tag.strip_prefix('v').ok_or("the tag has to begin with v")?;
-    let version: Version = version.parse()?;
+/// Signs and publishes the installer that GitHub built from the newest commit here. A stolen
+/// account cannot do that, because the key is only on the maintainer's PC.
+pub fn publish(signing: &Signing) -> Result<(), Failure> {
+    let version = Version::own();
+    let tag = format!("v{version}");
+    let tag = tag.as_str();
     let repository = repository()?;
+    if !git(&["ls-remote", "--tags", "origin", tag])?.is_empty() {
+        return Err(format!("{version} is public already; raise the version first").into());
+    }
+    let commit = git(&["rev-parse", "HEAD"])?;
+    let seal = Seal::open(signing, ["release", "spare"])?;
+    wait_for_build(&commit, repository)?;
+
     let folder = TempDir::new()?;
     let installer = folder.path().join(installer_of(version));
     gh(Command::new("gh")
@@ -46,30 +59,61 @@ pub fn sign(draft: &Draft) -> Result<(), Failure> {
         .arg(&installer)
         .args(["--repo", repository])
         .args(["--signer-workflow", &format!("{repository}/{WORKFLOW}")])
-        .args(["--source-ref", &format!("refs/tags/{tag}")]))?;
+        .args(["--source-digest", &commit])
+        .arg("--deny-self-hosted-runners"))?;
     let list = list_of(version, Installer::of(&installer)?)?;
-    let paper = Paper {
-        text: &list,
-        comment: signed_as(version),
-        known: ["release", "spare"],
-    };
-    let files = [
-        (LIST, list.clone()),
-        (
-            LIST_SIGNATURE,
-            paper.sign_with(&draft.key, &draft.password)?,
-        ),
-    ];
-    for (name, text) in files {
+    let signature = seal.sign(&list, &signed_as(version))?;
+    for (name, text) in [(LIST, list), (LIST_SIGNATURE, signature)] {
         let file = folder.path().join(name);
         fs::write(&file, text)?;
         gh(Command::new("gh")
             .args(["release", "upload", tag, "--repo", repository, "--clobber"])
             .arg(&file))?;
     }
-    println!("{version} is signed. Read the draft once more and publish it:");
-    println!("{}/releases", brand::REPOSITORY);
+    gh(Command::new("gh")
+        .args(["release", "edit", tag, "--repo", repository])
+        .args(["--draft=false", "--latest"]))?;
+    println!(
+        "{version} is public. Every copy gets it within a day and installs it at its next start"
+    );
     Ok(())
+}
+
+fn wait_for_build(commit: &str, repository: &str) -> Result<(), Failure> {
+    let start = Instant::now();
+    let mut is_told = false;
+    loop {
+        match build_of(commit, repository)? {
+            Some(build) if build.status == "completed" => {
+                return match build.conclusion.as_str() {
+                    "success" => Ok(()),
+                    other => {
+                        Err(format!("GitHub's build ended with {other}: {}", build.url).into())
+                    }
+                };
+            }
+            Some(build) if !is_told => {
+                println!("waiting for GitHub, about half an hour: {}", build.url);
+                is_told = true;
+            }
+            None if start.elapsed() > STARTS_WITHIN => {
+                return Err("GitHub does not build the newest commit here; push it first".into());
+            }
+            _ => {}
+        }
+        thread::sleep(LOOK_AGAIN_AFTER);
+    }
+}
+
+fn build_of(commit: &str, repository: &str) -> Result<Option<Build>, Failure> {
+    let told = answer(
+        Command::new("gh")
+            .args(["run", "list", "--repo", repository])
+            .args(["--workflow", WORKFLOW_NAME, "--commit", commit])
+            .args(["--limit", "1", "--json", "status,conclusion,url"]),
+    )?;
+    let builds: Vec<Build> = serde_json::from_str(&told)?;
+    Ok(builds.into_iter().next())
 }
 
 pub fn list_of(version: Version, installer: Installer) -> Result<String, Failure> {

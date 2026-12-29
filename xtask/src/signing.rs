@@ -1,7 +1,8 @@
 use std::{
     fs::{self, OpenOptions},
     io::Write,
-    path::{Path, PathBuf},
+    path::{self, Path, PathBuf},
+    process::Command,
 };
 
 use clap::Args;
@@ -9,7 +10,10 @@ use minisign::{KeyAlgorithm, KeyPair, PublicKey, PublicKeyBox, SecretKey, Secret
 use serenade_core::rules::Rules;
 use serenade_services::feed::{check, signed_as};
 
-use crate::{Failure, app::repository};
+use crate::{
+    Failure,
+    app::{answer, repository},
+};
 
 const KEYS: [(&str, &str); 3] = [
     ("fixes", "signs rules/rules.json"),
@@ -21,6 +25,8 @@ const KEYS: [(&str, &str); 3] = [
 ];
 const RULES: &str = "rules/rules.json";
 const SIGNATURE: &str = "rules/rules.json.minisig";
+/// The setting of this copy of the repository that names the folder with the private keys.
+const KEY_FOLDER: &str = "serenade.keys";
 
 #[derive(Args)]
 pub struct NewKeys {
@@ -49,20 +55,15 @@ impl Password {
 
 #[derive(Args)]
 pub struct Signing {
-    /// The private key, `serenade-fixes.key` or `serenade-spare.key`
+    /// The private key; without it the key is taken from the folder that `keys` filled
     #[arg(long)]
-    key: PathBuf,
+    key: Option<PathBuf>,
     #[command(flatten)]
     password: Password,
 }
 
-/// A text that the app only believes with a signature.
-pub struct Paper<'a> {
-    pub text: &'a str,
-    pub comment: String,
-    /// The names of the keys that may sign it.
-    pub known: [&'static str; 2],
-}
+/// An opened private key that the app believes.
+pub struct Seal(SecretKey);
 
 pub fn make_keys(wanted: &NewKeys) -> Result<(), Failure> {
     fs::create_dir_all(&wanted.to)?;
@@ -72,7 +73,7 @@ pub fn make_keys(wanted: &NewKeys) -> Result<(), Failure> {
     }
     for (name, purpose) in KEYS {
         let public = public_key(name);
-        let private = folder.join(format!("serenade-{name}.key"));
+        let private = folder.join(private_name(name));
         if !fs::read_to_string(&public)?.trim().is_empty() {
             println!("{name}: exists already, nothing changed");
             continue;
@@ -84,6 +85,9 @@ pub fn make_keys(wanted: &NewKeys) -> Result<(), Failure> {
         println!("private: {}", private.display());
         println!("public:  {}", public.display());
     }
+    let folder = path::absolute(&wanted.to)?;
+    let folder = folder.to_str().ok_or("the folder has an unusual name")?;
+    git(&["config", "--local", KEY_FOLDER, folder])?;
     println!("\nCommit assets/keys. Never commit, upload or send the private keys.");
     Ok(())
 }
@@ -93,15 +97,8 @@ pub fn sign_rules(signing: &Signing) -> Result<(), Failure> {
     let text = fs::read_to_string(&rules_file)?;
     let last = fs::read_to_string(&signature_file).ok();
     let rules = signable(&text, last.as_deref())?;
-    let paper = Paper {
-        text: &text,
-        comment: signed_as(&rules),
-        known: ["fixes", "spare"],
-    };
-    fs::write(
-        &signature_file,
-        paper.sign_with(&signing.key, &signing.password)?,
-    )?;
+    let seal = Seal::open(signing, ["fixes", "spare"])?;
+    fs::write(&signature_file, seal.sign(&text, &signed_as(&rules))?)?;
     println!("signed rules {}; commit both files, then:", rules.serial);
     println!("git push origin HEAD:rules");
     Ok(())
@@ -118,20 +115,21 @@ fn new_pair(name: &str, password: Option<String>) -> Result<(String, String), Fa
     Ok((secret, pair.pk.to_box()?.into_string()))
 }
 
-impl Paper<'_> {
-    pub fn sign_with(&self, key: &Path, password: &Password) -> Result<String, Failure> {
-        let key = fs::read_to_string(key)?;
-        let known = self.known.map(|name| fs::read_to_string(public_key(name)));
+impl Seal {
+    /// Opens the first of the keys that may sign, or the chosen one.
+    pub fn open(signing: &Signing, may_sign: [&str; 2]) -> Result<Self, Failure> {
+        let key = match &signing.key {
+            Some(key) => key.clone(),
+            None => usual_key(may_sign[0])?,
+        };
+        let key =
+            fs::read_to_string(&key).map_err(|error| format!("{}: {error}", key.display()))?;
+        let known = may_sign.map(|name| fs::read_to_string(public_key(name)));
         let known: Vec<_> = known.into_iter().collect::<Result<_, _>>()?;
-        self.sign(&key, password.read()?, &known)
+        Self::of(&key, signing.password.read()?, &known)
     }
 
-    fn sign(
-        &self,
-        key: &str,
-        password: Option<String>,
-        known: &[String],
-    ) -> Result<String, Failure> {
+    fn of(key: &str, password: Option<String>, known: &[String]) -> Result<Self, Failure> {
         let key = SecretKeyBox::from_string(key)?.into_secret_key(password)?;
         let own = PublicKey::from_secret_key(&key)?;
         let is_own = |text: &String| {
@@ -139,11 +137,29 @@ impl Paper<'_> {
             known.is_ok_and(|known| known == own)
         };
         if !known.iter().any(is_own) {
-            let names = self.known.join(" or ");
-            return Err(format!("this is not the {names} key that the app knows").into());
+            return Err("the app does not believe this key here".into());
         }
-        signature(self.text, &self.comment, &key)
+        Ok(Self(key))
     }
+
+    pub fn sign(&self, text: &str, comment: &str) -> Result<String, Failure> {
+        signature(text, comment, &self.0)
+    }
+}
+
+fn usual_key(name: &str) -> Result<PathBuf, Failure> {
+    let folder = git(&["config", "--get", KEY_FOLDER])
+        .map_err(|_| "say with --key where the private key is")?;
+    Ok(Path::new(&folder).join(private_name(name)))
+}
+
+/// What git answers about this copy of the repository.
+pub fn git(words: &[&str]) -> Result<String, Failure> {
+    answer(Command::new("git").current_dir(repository()).args(words))
+}
+
+fn private_name(name: &str) -> String {
+    format!("serenade-{name}.key")
 }
 
 pub fn signature(text: &str, comment: &str, key: &SecretKey) -> Result<String, Failure> {
@@ -206,13 +222,8 @@ mod tests {
         let rules = Rules::built_in();
         let text = serde_json::to_string(&rules).unwrap();
         let sign = |password: &str, public: &str| {
-            let paper = Paper {
-                text: &text,
-                comment: signed_as(&rules),
-                known: ["fixes", "spare"],
-            };
             let known = [String::new(), public.to_owned()];
-            paper.sign(&key, Some(password.to_owned()), &known)
+            Seal::of(&key, Some(password.to_owned()), &known)?.sign(&text, &signed_as(&rules))
         };
         let signature = sign("bee", &public).unwrap();
         assert_eq!(signed_serial(&signature), Some(rules.serial));

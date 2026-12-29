@@ -2,15 +2,44 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
 
 permissions: {}
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
+  cancel-in-progress: true
 
 jobs:
+  version:
+    if: github.repository == 'inspectsoftware/serenade'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      new: ${{ steps.look.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: look
+        run: |
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          test -n "$version"
+          tags=$(git ls-remote --tags origin "v$version")
+          if [ -z "$tags" ]; then echo "new=v$version" >> "$GITHUB_OUTPUT"; fi
+
+  rehearse:
+    needs: version
+    if: needs.version.outputs.new
+    permissions:
+      contents: read
+    uses: ./.github/workflows/before-release.yml
+
   build:
+    needs: version
+    if: needs.version.outputs.new
     runs-on: windows-2025
     timeout-minutes: 90
     permissions:
@@ -24,8 +53,9 @@ jobs:
           tool: cargo-nextest@0.9.154,cargo-deny@0.22.3,cargo-about@0.9.3
       - uses: ./.github/actions/inno-setup
       - run: cargo xtask check
-      - run: cargo xtask package --tag "$env:GITHUB_REF_NAME"
-        shell: pwsh
+        env:
+          NEXTEST_PROFILE: ci
+      - run: cargo xtask package
         env:
           SERENADE_LASTFM_KEY: ${{ secrets.SERENADE_LASTFM_KEY }}
           SERENADE_LASTFM_SECRET: ${{ secrets.SERENADE_LASTFM_SECRET }}
@@ -37,7 +67,7 @@ jobs:
           retention-days: 1
 
   draft:
-    needs: build
+    needs: [version, rehearse, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -52,7 +82,22 @@ jobs:
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ready/*
-      - run: gh release create "$GITHUB_REF_NAME" ready/* --draft --verify-tag --generate-notes --title "Serenade ${GITHUB_REF_NAME#v}"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          if last=$(git -C source describe --tags --abbrev=0 --match 'v*' 2> /dev/null); then
+            git -C source log --no-merges --format='- %s' "$last..HEAD" > notes.md
+          else
+            echo "The first public version." > notes.md
+          fi
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null)" = true ]; then
+            gh release delete "$TAG" --yes
+          fi
+          gh release create "$TAG" ready/* --draft --target "$GITHUB_SHA" --title "Serenade ${TAG#v}" --notes-file notes.md
         env:
+          TAG: ${{ needs.version.outputs.new }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

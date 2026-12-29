@@ -24,9 +24,6 @@ pub struct Wishes {
     /// from `serve-update`
     #[arg(long)]
     rehearsal: Option<Version>,
-    /// Stops if this tag, such as v1.0.0, is not the version of the source
-    #[arg(long, conflicts_with = "rehearsal")]
-    tag: Option<String>,
 }
 
 pub struct Package {
@@ -36,10 +33,6 @@ pub struct Package {
 }
 
 pub fn run(wishes: &Wishes) -> Result<(), Failure> {
-    let own_tag = format!("v{}", Version::own());
-    if wishes.tag.as_ref().is_some_and(|tag| *tag != own_tag) {
-        return Err(format!("the source is {own_tag}").into());
-    }
     let package = build(wishes.rehearsal)?;
     for file in [&package.installer, &package.portable, &package.symbols] {
         let size = fs::metadata(file)?.len();

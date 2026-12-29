@@ -2,15 +2,10 @@ name: Checks before a release
 
 on:
   workflow_dispatch:
-  push:
-    branches: [before-release]
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: before-release-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   screen-reader:

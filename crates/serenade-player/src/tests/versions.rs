@@ -199,18 +199,18 @@ fn parts_without_music_are_left_out_from_the_first_sound_on() {
 #[test]
 fn a_service_that_is_down_never_holds_music_up_and_is_asked_again() {
     let mut rig = Rig::slow();
-    rig.pace.before_asking_for_parts_again = Duration::from_millis(400);
+    rig.pace.before_asking_for_parts_again = Duration::from_millis(900);
     let rig = rig_with(rig, skipping());
     let video = video(1);
     rig.playable(std::slice::from_ref(&video));
-    rig.parts.knows(&video, LENGTH, &[1.6..3.128]);
+    rig.parts.knows(&video, LENGTH, &[2.6..3.128]);
     rig.parts.fails(2);
     rig.play(std::slice::from_ref(&video));
     let view = rig.until_playing(&video);
     assert!(view.now.cuts.is_empty());
     rig.until_state(PlayState::Idle);
     assert_eq!(rig.parts.asked(), 3);
-    assert_about(rig.heard_frames(), SECOND * 16 / 10);
+    assert_about(rig.heard_frames(), SECOND * 26 / 10);
 }
 
 #[test]

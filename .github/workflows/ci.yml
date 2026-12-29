@@ -25,3 +25,5 @@ jobs:
         with:
           tool: cargo-nextest@0.9.154,cargo-deny@0.22.3
       - run: cargo xtask check
+        env:
+          NEXTEST_PROFILE: ci

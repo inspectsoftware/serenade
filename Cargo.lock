@@ -11321,6 +11321,7 @@ dependencies = [
  "image",
  "minisign",
  "resvg",
+ "serde",
  "serde_json",
  "serenade-audio",
  "serenade-core",

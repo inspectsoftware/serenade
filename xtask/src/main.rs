@@ -66,8 +66,8 @@ enum Task {
     Keys(NewKeys),
     /// Signs rules/rules.json for the fixes feed; asks for the password
     SignRules(Signing),
-    /// Checks and signs the installer of a draft release; asks for the password
-    SignRelease(release::Draft),
+    /// Waits for GitHub's build of the pushed version, checks, signs and publishes it
+    Publish(Signing),
 }
 
 type Failure = Box<dyn std::error::Error>;
@@ -88,7 +88,7 @@ fn main() -> ExitCode {
         Task::ServeUpdate(wishes) => update_server::run(&wishes),
         Task::Keys(wanted) => signing::make_keys(&wanted),
         Task::SignRules(signing) => signing::sign_rules(&signing),
-        Task::SignRelease(draft) => release::sign(&draft),
+        Task::Publish(signing) => release::publish(&signing),
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,

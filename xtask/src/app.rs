@@ -39,6 +39,16 @@ pub fn repository() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
+/// The text that a program prints, without the last line end.
+pub fn answer(command: &mut Command) -> Result<String, Failure> {
+    let output = command.stderr(Stdio::inherit()).output()?;
+    if !output.status.success() {
+        let program = command.get_program().display().to_string();
+        return Err(format!("{program} ended with {}", output.status).into());
+    }
+    Ok(String::from_utf8(output.stdout)?.trim_end().to_owned())
+}
+
 pub fn target() -> PathBuf {
     repository().join("target")
 }

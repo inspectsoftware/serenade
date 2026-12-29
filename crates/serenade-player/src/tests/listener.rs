@@ -300,13 +300,13 @@ fn disliked_songs_are_passed_unless_they_are_chosen() {
     assert_eq!(rig.asked_for(&songs[1]), 0);
     let disliked = super::entry(&view, 1);
     rig.send(Command::PlayEntry(disliked));
-    rig.until_song(&songs[1]);
+    rig.until("the chosen song plays", |_| rig.asked_for(&songs[1]) == 1);
     rig.until_song(&songs[2]);
     rig.until_state(PlayState::Idle);
     rig.settings.skip_disliked = false;
     rig.use_settings(rig.settings.clone());
     rig.play(&songs);
-    rig.until_song(&songs[1]);
+    rig.until("every song plays", |_| rig.asked_for(&songs[1]) == 2);
     assert_eq!(rig.messages(), []);
 }
 

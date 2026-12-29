@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE: Serenade sakura icon</title>
+<style>
+@font-face { font-family: Onest; src: url(../../fonts/Onest.ttf); font-weight: 100 900 }
+* { box-sizing: border-box; margin: 0 }
+body { font: 15px/1.5 Onest, "Segoe UI", sans-serif; background: #180c0d; color: #f8eceb; padding: 40px 40px 120px }
+main { max-width: 1120px; margin: auto }
+h1 { font-size: 30px; line-height: 1.2; font-weight: 650 }
+h2 { font-size: 15px; font-weight: 600; margin-bottom: 12px }
+p { color: #d3b9b7 }
+img { display: block }
+a { color: inherit; text-decoration: none }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 28px 20px; margin-top: 32px }
+.grid a { display: block; padding: 20px; border-radius: 14px; background: #261415 }
+.grid a:hover, .grid a:focus-visible { background: #341c1d; outline: none }
+.grid img.large { width: 100%; height: auto; max-width: 190px; margin: 0 auto 16px }
+.grid b { display: block }
+.top { display: grid; grid-template-columns: 256px 1fr; gap: 44px; align-items: center; margin-bottom: 40px }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 16px }
+.facts b { font-size: 20px; display: block; color: #f8eceb }
+.facts .short b { color: #ffb27a }
+.places { display: grid; grid-template-columns: 1fr 1fr; gap: 28px }
+.places > section { min-width: 0 }
+.dark { background: #202020; color: #fff }
+.light { background: #f3f3f3; color: #1b1b1b }
+.bar { display: flex; align-items: center; gap: 18px; height: 48px; padding: 0 16px; border-radius: 6px; margin-bottom: 8px }
+.bar i { width: 24px; height: 24px; border-radius: 5px; background: currentColor; opacity: .18 }
+.bar .open { padding: 8px; margin: 0 -8px; border-radius: 5px; background: rgb(128 128 128 / .25) }
+.tray { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 12px }
+.tray i { width: 16px; height: 16px; border-radius: 8px }
+.desk { height: 200px; border-radius: 6px; padding: 18px; display: flex; gap: 26px; background: linear-gradient(135deg, #24415c, #7c94a6 60%, #cfc3b4) }
+.desk div { width: 76px; text-align: center; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000 }
+.desk img { margin: 0 auto 6px }
+.window { border-radius: 8px; overflow: hidden; margin-bottom: 8px; font-size: 12px }
+.window div { display: flex; align-items: center; gap: 8px; padding: 8px 10px }
+.pins { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.pins div { border-radius: 8px; padding: 20px; display: flex; gap: 14px; align-items: center; font-size: 12px }
+.ladder { display: flex; flex-wrap: wrap; align-items: end; gap: 18px; padding: 18px; border-radius: 6px; font-size: 11px; margin-bottom: 8px }
+.zoom { display: flex; gap: 20px; flex-wrap: wrap }
+.zoom img { image-rendering: pixelated }
+.switcher { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 999px; background: #fff; color: #1b1b1b; box-shadow: 0 6px 24px rgb(0 0 0 / .5) }
+.switcher button { font: inherit; border: 0; background: none; border-radius: 999px; min-width: 40px; height: 40px; padding: 0 12px; cursor: pointer; color: inherit }
+.switcher button:hover { background: #eee }
+.switcher span { min-width: 190px; text-align: center; font-weight: 600 }
+@media (max-width: 820px) { body { padding: 20px 16px 110px } .top, .places { grid-template-columns: 1fr } }
+</style>
+</head>
+<body>
+<main></main>
+<nav class="switcher" aria-label="Variants"><button data-step="-1" aria-label="Previous">←</button><span></span><button data-step="1" aria-label="Next">→</button><button data-all>All</button></nav>
+<script>
+const variants = [{"key": "01", "folder": "01-full-bloom", "name": "Full bloom", "about": "No tile. One open blossom with gold stamens.", "dark": 99, "light": 14, "sizes": [16, 20, 24, 32, 40, 48, 64, 256]}, {"key": "02", "folder": "02-night-bloom", "name": "Night bloom", "about": "White blossom on Serenade's own red.", "dark": 64, "light": 58, "sizes": [16, 20, 24, 32, 40, 48, 64, 256]}, {"key": "03", "folder": "03-moon-viewing", "name": "Moon viewing", "about": "Today's moon, with a blossom where the sound bars were.", "dark": 42, "light": 61, "sizes": [16, 20, 24, 32, 40, 48, 64, 256]}, {"key": "04", "folder": "04-cherry-note", "name": "Cherry note", "about": "Two cherries hang like a music note, a blossom on the beam.", "dark": 92, "light": 17, "sizes": [16, 20, 24, 32, 40, 48, 64, 256]}, {"key": "05", "folder": "05-blossom-note", "name": "Blossom note", "about": "A note whose head is a blossom.", "dark": 100, "light": 27, "sizes": [16, 20, 24, 32, 40, 48, 64, 256]}, {"key": "06", "folder": "06-record-bloom", "name": "Record bloom", "about": "A record with a blossom as its label.", "dark": 33, "light": 68, "sizes": [16, 20, 24, 32, 40, 48, 64, 256]}, {"key": "07", "folder": "07-petal-on-water", "name": "Petal on water", "about": "One petal, and rings like sound.", "dark": 24, "light": 81, "sizes": [16, 20, 24, 32, 40, 48, 64, 256]}, {"key": "08", "folder": "08-branch-and-sun", "name": "Branch and sun", "about": "A branch before a red sun, like a woodblock print.", "dark": 98, "light": 20, "sizes": [16, 20, 24, 32, 40, 48, 64, 256]}, {"key": "09", "folder": "09-crest", "name": "Crest", "about": "A family crest in one flat red, no tile.", "dark": 100, "light": 100, "sizes": [16, 20, 24, 32, 40, 48, 64, 256]}, {"key": "10", "folder": "10-listening-bloom", "name": "Listening bloom", "about": "A blossom with headphones.", "dark": 87, "light": 43, "sizes": [16, 20, 24, 32, 40, 48, 64, 256]}, {"key": "11", "folder": "11-sound-bloom", "name": "Sound bloom", "about": "Every petal is made of sound bars.", "dark": 23, "light": 82, "sizes": [16, 20, 24, 32, 40, 48, 64, 256]}, {"key": "12", "folder": "12-glass-bloom", "name": "Glass bloom", "about": "Five see-through petals, no tile.", "dark": 100, "light": 22, "sizes": [16, 20, 24, 32, 40, 48, 64, 256]}, {"key": "13", "folder": "13-bars-in-bloom", "name": "Bars in bloom", "about": "Today's three sound bars inside a blossom.", "dark": 58, "light": 57, "sizes": [16, 20, 24, 32, 40, 48, 64, 256]}];
+const main = document.querySelector("main");
+const label = document.querySelector(".switcher span");
+const shown = () => variants.findIndex(v => v.key === new URLSearchParams(location.search).get("variant"));
+const picture = (v, size, at = size, extra = "") => `<img src="${v.folder}/${size}.png" width="${at}" height="${at}" alt="" ${extra}>`;
+const today = { folder: "00-today" };
+const taskbar = (v, look) => `<div class="bar ${look}"><i></i><i></i><span class="open">${picture(v, 24)}</span>${picture(today, 24)}<i></i><div class="tray"><i style="background:currentColor;opacity:.18"></i>${picture(v, 16)}<span>21:37</span></div></div>`;
+const ladder = (v, look) => `<div class="ladder ${look}">${v.sizes.filter(s => s < 256).map(s => `<div>${picture(v, s)}${s}</div>`).join("")}</div>`;
+const fact = (share, where) => `<div class="${share < 50 ? "short" : ""}"><b>${share} %</b>stands out on ${where}</div>`;
+function overview() {
+  label.textContent = "All 13";
+  main.innerHTML = `<h1>Serenade as a sakura: 13 prototypes</h1><p>Click one to see it on a taskbar, on the desktop and at every size. ← and → step through them.</p>
+  <div class="grid">${variants.map(v => `<a href="?variant=${v.key}">${picture(v, 256, 190, 'class="large"')}<b>${v.key} ${v.name}</b><p>${v.about}</p></a>`).join("")}</div>`;
+}
+function single(v) {
+  label.textContent = `${v.key} ${v.name}`;
+  main.innerHTML = `<div class="top">${picture(v, 256)}<div><h1>${v.name}</h1><p>${v.about}</p>
+  <div class="facts">${fact(v.dark, "a dark taskbar")}${fact(v.light, "a light taskbar")}<div><b>50 %</b>is what Microsoft asks for on both</div></div></div></div>
+  <div class="places">
+  <section><h2>Taskbar and tray, today's icon to its right</h2>${taskbar(v, "dark")}${taskbar(v, "light")}</section>
+  <section><h2>Title bar and Start</h2>${["dark", "light"].map(l => `<div class="window ${l}"><div>${picture(v, 16)}Sign in to YouTube Music</div></div>`).join("")}<div class="pins">${["dark", "light"].map(l => `<div class="${l}">${picture(v, 32)}Serenade</div>`).join("")}</div></section>
+  <section><h2>Desktop, new and today's</h2><div class="desk"><div>${picture(v, 48)}Serenade</div><div>${picture(today, 48)}Serenade</div></div></section>
+  <section><h2>16 and 24 pixels, enlarged</h2><div class="zoom">${picture(v, 16, 160)}${picture(v, 24, 192)}</div></section>
+  <section style="grid-column:1/-1"><h2>Every size in the .ico</h2>${ladder(v, "dark")}${ladder(v, "light")}</section></div>`;
+}
+function show() { const at = shown(); at < 0 ? overview() : single(variants[at]); scrollTo(0, 0); }
+function go(key) { history.pushState(null, "", key ? `?variant=${key}` : location.pathname); show(); }
+function step(by) { const at = shown(); go(variants[at < 0 ? (by > 0 ? 0 : variants.length - 1) : (at + by + variants.length) % variants.length].key); }
+document.querySelectorAll("[data-step]").forEach(b => b.onclick = () => step(+b.dataset.step));
+document.querySelector("[data-all]").onclick = () => go();
+main.addEventListener("click", e => { const link = e.target.closest("a"); if (link) { e.preventDefault(); go(new URLSearchParams(link.search).get("variant")); } });
+addEventListener("keydown", e => { if (e.key === "ArrowLeft") step(-1); if (e.key === "ArrowRight") step(1); });
+addEventListener("popstate", show);
+show();
+</script>
+</body>
+</html>
