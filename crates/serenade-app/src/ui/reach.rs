@@ -5,10 +5,13 @@ use gpui_kit::{
     RenderOnce, SharedString, Window, base::ElementExt, div, prelude::*,
 };
 
+use crate::menus;
+
 type Place = Rc<Cell<Bounds<Pixels>>>;
 
 /// Something that the mouse or a finger presses, and that a screen reader presses too when it is
-/// scrolled out of sight. GPUI alone would then click on whatever is in its place.
+/// scrolled out of sight. GPUI alone would then click on whatever is in its place. An open menu
+/// closes, as it does when the mouse presses something outside of it.
 pub trait PressExt: StatefulInteractiveElement + Sized {
     fn on_press(self, press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         on_press_at(self, Place::default(), press)
@@ -50,6 +53,7 @@ fn on_press_at<E: StatefulInteractiveElement>(
                 bounds: place.get(),
                 ..Default::default()
             };
+            menus::close(window, cx);
             told(&ClickEvent::Keyboard(event), window, cx);
         })
 }

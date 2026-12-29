@@ -91,6 +91,11 @@ pub fn show(
     });
 }
 
+pub fn close(window: &mut Window, cx: &mut App) {
+    let open = Desk::of(cx).menu.clone();
+    open.update(cx, |open, cx| open.close(window, cx));
+}
+
 pub fn entry(
     icon: Icon,
     label: SharedString,
