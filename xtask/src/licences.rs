@@ -2,6 +2,7 @@ use std::{collections::BTreeMap, fmt::Write as _, fs, path::PathBuf, process::Co
 
 use serde_json::Value;
 use serenade_core::{Version, brand};
+use tempfile::TempDir;
 
 use crate::{Failure, app::repository};
 
@@ -74,8 +75,9 @@ fn parts() -> Result<Vec<Part>, Failure> {
 }
 
 fn folder_of(package: &str) -> Result<PathBuf, Failure> {
-    let told =
-        output(Command::new("cargo").args(["metadata", "--locked", "--format-version", "1"]))?;
+    let mut cargo = Command::new("cargo");
+    cargo.args(["metadata", "--locked", "--format-version", "1"]);
+    let told: Value = serde_json::from_slice(&output(&mut cargo)?)?;
     let packages = told["packages"]
         .as_array()
         .ok_or("cargo names no packages")?;
@@ -88,14 +90,18 @@ fn folder_of(package: &str) -> Result<PathBuf, Failure> {
 }
 
 fn packages() -> Result<Vec<Part>, Failure> {
-    let told = output(
-        Command::new("cargo")
-            .args([
-                "about", "generate", "--locked", "--fail", "--format", "json",
-            ])
-            .args(["--manifest-path", "crates/serenade-app/Cargo.toml"]),
-    )
-    .map_err(|error| format!("{error}\nif the tool is missing: {MISSING}"))?;
+    let folder = TempDir::new()?;
+    let file = folder.path().join("licences.json");
+    let mut cargo = Command::new("cargo");
+    cargo
+        .args([
+            "about", "generate", "--locked", "--fail", "--format", "json",
+        ])
+        .args(["--manifest-path", "crates/serenade-app/Cargo.toml"])
+        .arg("--output-file")
+        .arg(&file);
+    output(&mut cargo).map_err(|error| format!("{error}\nif the tool is missing: {MISSING}"))?;
+    let told: Value = serde_json::from_slice(&fs::read(&file)?)?;
     let licences = told["licenses"]
         .as_array()
         .ok_or("no licences were found")?;
@@ -119,12 +125,12 @@ fn packages() -> Result<Vec<Part>, Failure> {
     Ok(named.collect())
 }
 
-fn output(command: &mut Command) -> Result<Value, Failure> {
+fn output(command: &mut Command) -> Result<Vec<u8>, Failure> {
     let answer = command.current_dir(repository()).output()?;
     if !answer.status.success() {
         return Err(String::from_utf8_lossy(&answer.stderr).into_owned().into());
     }
-    Ok(serde_json::from_slice(&answer.stdout)?)
+    Ok(answer.stdout)
 }
 
 fn escaped(text: &str) -> String {

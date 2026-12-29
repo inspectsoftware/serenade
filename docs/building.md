@@ -48,7 +48,7 @@ The other questions of `probe` need an account. Use a test account for them, nev
 
 ## Installer
 
-This needs [Inno Setup 7](https://jrsoftware.org/isinfo.php) and `cargo install cargo-about --version 0.9.3 --locked`.
+This needs [Inno Setup 7](https://jrsoftware.org/isinfo.php) and `cargo install cargo-about --version 0.9.3 --locked --features cli`.
 
 `cargo xtask package` builds the installer, the portable zip and the symbols for crash reports into `target/package/ready`. It stops when a program needs a file that a new Windows lacks, or when something is larger than it may be.
 
