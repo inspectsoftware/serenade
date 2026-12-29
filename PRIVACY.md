@@ -15,7 +15,7 @@ Serenade's network code refuses every host that is not on the list in [`hosts.rs
 | `sponsor.ajay.app` | Only if you turn on "Skip parts without music", and only for music videos. It gets the first five characters of a hash of the video's address, which many videos share, so it does not learn which one you play |
 | `ws.audioscrobbler.com`, `api.listenbrainz.org` | Only if you connect Last.fm or ListenBrainz. They get the title, artist, album and length of a song when it starts, again with the time once you have heard half of it or four minutes, and when you like it. ListenBrainz also gets the song's address |
 | `raw.githubusercontent.com` | Once a day, and when nothing plays any more: asks for a file with fixes, unless "Fetch fixes when YouTube changes" is off |
-| `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | Once a day: asks which version is the newest, unless "Tell me about new versions" is off. The new version itself is downloaded only after you agree |
+| `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | Once a day: asks which version is the newest, and downloads it, unless "Update automatically" is off. A portable copy only asks and downloads nothing |
 
 These services see your IP address, as they do when you open their websites. Google's own privacy policy applies to everything on YouTube.
 

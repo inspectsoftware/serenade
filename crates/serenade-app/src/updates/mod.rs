@@ -5,11 +5,14 @@ mod rehearsal;
 use std::{io, path::PathBuf, time::Duration};
 
 use gpui_kit::{App, Context, SharedString, Task};
+use serenade_core::{Version, brand};
+#[cfg(not(feature = "test-update"))]
+use serenade_services::Keys;
 use serenade_services::{Cause, Update};
 
-pub use self::online::OnlineCourier;
+pub use self::online::{OnlineCourier, install_waiting};
 #[cfg(feature = "test-update")]
-pub use self::rehearsal::updates_from_this_pc;
+pub use self::rehearsal::{keys, updates_from_this_pc};
 use crate::{
     arrangement::Dialog,
     catalogue::{Answer, Trouble},
@@ -18,6 +21,12 @@ use crate::{
     texts,
     views::dialog,
 };
+
+/// The keys that a release has to be signed with.
+#[cfg(not(feature = "test-update"))]
+pub fn keys() -> Keys {
+    Keys::built_in()
+}
 
 const BETWEEN_LOOKS: Duration = Duration::from_hours(1);
 
@@ -34,6 +43,8 @@ pub trait Courier: Send + Sync {
     fn fetch(&self, update: &Update) -> Answer<PathBuf>;
     /// Starts the installer, which waits for the end of this app and starts the new one.
     fn install(&self, installer: PathBuf) -> io::Result<()>;
+    /// Whether the network is free to use without a question.
+    fn may_fetch_unasked(&self) -> bool;
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -50,6 +61,9 @@ pub enum Step {
 pub struct Updates {
     courier: Box<dyn Courier>,
     found: Option<Update>,
+    /// Its installer is on this PC and is started by the next start of the app.
+    ready: Option<Version>,
+    damaged: Option<Version>,
     step: Step,
     work: Option<Task<()>>,
     _watch: Task<()>,
@@ -89,12 +103,25 @@ impl Updates {
                         cx.notify();
                     });
                 }
+                if let Ok(Some((version, installer))) = updates.update(cx, Self::fetch_if_wanted) {
+                    let installer = installer.await;
+                    let _ = updates.update(cx, |updates, cx| {
+                        match installer {
+                            Ok(_) => updates.ready = Some(version),
+                            Err(Trouble::Changed(_)) => updates.damaged = Some(version),
+                            Err(_) => {}
+                        }
+                        cx.notify();
+                    });
+                }
                 cx.background_executor().timer(BETWEEN_LOOKS).await;
             }
         });
         Self {
             found: courier.known(),
             courier,
+            ready: None,
+            damaged: None,
             step: Step::default(),
             work: None,
             _watch: watch,
@@ -103,6 +130,20 @@ impl Updates {
 
     pub fn found(&self) -> Option<&Update> {
         self.found.as_ref()
+    }
+
+    /// What the switch says: a copy that cannot replace itself only tells.
+    pub fn wording(&self) -> (SharedString, SharedString) {
+        if self.can_install() {
+            let hint = texts::update_by_itself_hint(brand::NAME);
+            (texts::update_by_itself(), hint)
+        } else {
+            (texts::check_updates(), texts::check_updates_hint())
+        }
+    }
+
+    pub fn is_ready(&self, update: &Update) -> bool {
+        self.ready == Some(update.version)
     }
 
     pub fn step(&self) -> &Step {
@@ -173,6 +214,18 @@ impl Updates {
         let settings = Desk::of(cx).preferences.read(cx).settings().in_force();
         let may_look = settings.check_updates && self.can_look();
         may_look.then(|| self.courier.look(Cause::NewDay))
+    }
+
+    fn fetch_if_wanted(&mut self, cx: &mut Context<Self>) -> Option<(Version, Answer<PathBuf>)> {
+        let settings = Desk::of(cx).preferences.read(cx).settings().in_force();
+        let update = self.found.as_ref()?;
+        let version = Some(update.version);
+        let may_fetch = settings.check_updates
+            && self.can_install()
+            && self.ready != version
+            && self.damaged != version
+            && self.courier.may_fetch_unasked();
+        may_fetch.then(|| (update.version, self.courier.fetch(update)))
     }
 }
 

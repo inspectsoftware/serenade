@@ -27,6 +27,24 @@ pub struct NewKeys {
     /// Folder outside the repository for the three private keys
     #[arg(long)]
     to: PathBuf,
+    #[command(flatten)]
+    password: Password,
+}
+
+#[derive(Args)]
+pub struct Password {
+    /// A file that holds the password, instead of typing it
+    #[arg(long)]
+    password_file: Option<PathBuf>,
+}
+
+impl Password {
+    /// Nothing when it has to be typed.
+    pub fn read(&self) -> Result<Option<String>, Failure> {
+        let text = self.password_file.as_ref().map(fs::read_to_string);
+        let text = text.transpose()?;
+        Ok(text.map(|text| text.trim_end_matches(['\r', '\n']).to_owned()))
+    }
 }
 
 #[derive(Args)]
@@ -34,6 +52,8 @@ pub struct Signing {
     /// The private key, `serenade-fixes.key` or `serenade-spare.key`
     #[arg(long)]
     key: PathBuf,
+    #[command(flatten)]
+    password: Password,
 }
 
 /// A text that the app only believes with a signature.
@@ -58,7 +78,7 @@ pub fn make_keys(wanted: &NewKeys) -> Result<(), Failure> {
             continue;
         }
         println!("\n{name}: {purpose}");
-        let (secret, shared) = new_pair(name, None)?;
+        let (secret, shared) = new_pair(name, wanted.password.read()?)?;
         write_new(&private, &secret)?;
         fs::write(&public, shared)?;
         println!("private: {}", private.display());
@@ -78,7 +98,10 @@ pub fn sign_rules(signing: &Signing) -> Result<(), Failure> {
         comment: signed_as(&rules),
         known: ["fixes", "spare"],
     };
-    fs::write(&signature_file, paper.sign_with(&signing.key)?)?;
+    fs::write(
+        &signature_file,
+        paper.sign_with(&signing.key, &signing.password)?,
+    )?;
     println!("signed rules {}; commit both files, then:", rules.serial);
     println!("git push origin HEAD:rules");
     Ok(())
@@ -96,12 +119,11 @@ fn new_pair(name: &str, password: Option<String>) -> Result<(String, String), Fa
 }
 
 impl Paper<'_> {
-    /// Asks for the password of the key.
-    pub fn sign_with(&self, key: &Path) -> Result<String, Failure> {
+    pub fn sign_with(&self, key: &Path, password: &Password) -> Result<String, Failure> {
         let key = fs::read_to_string(key)?;
         let known = self.known.map(|name| fs::read_to_string(public_key(name)));
         let known: Vec<_> = known.into_iter().collect::<Result<_, _>>()?;
-        self.sign(&key, None, &known)
+        self.sign(&key, password.read()?, &known)
     }
 
     fn sign(

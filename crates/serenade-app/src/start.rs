@@ -45,7 +45,7 @@ use crate::{
     texts,
     theme::{FONT_FILE, Look, WindowsLook, Wishes},
     ui::Assets,
-    updates::OnlineCourier,
+    updates::{self, OnlineCourier},
     views::crash_report,
     window_memory::WindowMemory,
 };
@@ -100,6 +100,9 @@ pub fn run() -> Result<(), Failure> {
     crash::watch(reports.clone(), folders.settings());
     let _log = log::start(&folders.logs())?;
     let mut settings = SettingsFile::open(folders.settings())?;
+    if updates::install_waiting(&folders, &settings.settings(), &call) {
+        return Ok(());
+    }
     let is_safe = reports.crashes_in_a_row()
         && serenade_win::ask(brand::NAME, &texts::safe_start_question(brand::NAME));
     if is_safe {
@@ -280,7 +283,10 @@ fn open(
             songbook: Box::new(songbook),
             reception: sources.reception(work.clone(), news),
             lines: sources.lines(work),
-            courier: Box::new(OnlineCourier::new(work.clone(), updates(sources, folders))),
+            courier: Box::new(OnlineCourier::new(
+                work.clone(),
+                courier_line(sources, folders),
+            )),
             arrangement: Arrangement::new(memory.side, memory.mini_place),
             start_entry,
         },
@@ -377,13 +383,13 @@ fn discord() -> DiscordLine {
 }
 
 #[cfg(feature = "test-update")]
-fn updates(_: &Sources, folders: &Folders) -> Updates {
-    crate::updates::updates_from_this_pc(folders)
+fn courier_line(_: &Sources, folders: &Folders) -> Updates {
+    updates::updates_from_this_pc(folders)
 }
 
 #[cfg(not(feature = "test-update"))]
-fn updates(sources: &Sources, folders: &Folders) -> Updates {
-    Updates::new(sources.net.clone(), folders.updates(), Keys::built_in())
+fn courier_line(sources: &Sources, folders: &Folders) -> Updates {
+    Updates::new(sources.net.clone(), folders.updates(), updates::keys())
 }
 
 fn hold_shortcuts(cx: &mut App) {

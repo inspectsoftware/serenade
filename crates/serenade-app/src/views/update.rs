@@ -50,7 +50,11 @@ pub fn content(update: &Update, cx: &App) -> Content {
                 vec![start(texts::try_again()), page, later()],
             ),
             Step::Resting | Step::Looking | Step::IsNewest => (
-                texts::update_text(brand::NAME, size),
+                if updates.is_ready(update) {
+                    texts::update_is_ready(brand::NAME)
+                } else {
+                    texts::update_text(brand::NAME, size)
+                },
                 vec![start(texts::update_now()), page, later()],
             ),
         }

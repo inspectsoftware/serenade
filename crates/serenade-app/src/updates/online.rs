@@ -6,12 +6,18 @@ use std::{
     time::SystemTime,
 };
 
+use serenade_core::settings::Settings;
 use serenade_innertube::TubeError;
-use serenade_services::{Cause, FetchError, Update, UpdateError, Updates};
+use serenade_player::windows_network;
+use serenade_services::{Cause, FetchError, Update, UpdateError, Updates, update::take_waiting};
+use serenade_store::Folders;
 use tokio::runtime::Handle;
 
 use super::Courier;
-use crate::catalogue::{Answer, Trouble, answer_on};
+use crate::{
+    catalogue::{Answer, Trouble, answer_on},
+    system::{Call, IN_TRAY},
+};
 
 /// The installer leaves this beside the app.
 const UNINSTALLER: &str = "unins000.exe";
@@ -25,14 +31,10 @@ pub struct OnlineCourier {
 
 impl OnlineCourier {
     pub fn new(runtime: Handle, updates: Updates) -> Self {
-        let program = env::current_exe().ok();
-        let folder = program.as_deref().and_then(Path::parent);
         Self {
             runtime,
             updates: Arc::new(updates),
-            installed_in: folder
-                .filter(|folder| is_replaceable(folder))
-                .map(Into::into),
+            installed_in: replaceable_folder(),
         }
     }
 }
@@ -69,12 +71,49 @@ impl Courier for OnlineCourier {
     fn install(&self, installer: PathBuf) -> io::Result<()> {
         let folder = self.installed_in.as_deref();
         let folder = folder.ok_or(io::ErrorKind::Unsupported)?;
-        Command::new(installer)
-            .args(["/SILENT", "/NORESTART", "/UPDATE"])
-            .arg(format!("/DIR={}", folder.display()))
-            .spawn()
-            .map(drop)
+        replace(folder, &installer, &Call::Show)
     }
+
+    fn may_fetch_unasked(&self) -> bool {
+        !windows_network().is_metered
+    }
+}
+
+/// Starts the installer that was downloaded earlier. The app has to end for it, and the new
+/// version answers the call.
+pub fn install_waiting(folders: &Folders, settings: &Settings, call: &Call) -> bool {
+    let is_wanted =
+        settings.in_force().check_updates && matches!(call, Call::Show | Call::StayInTray);
+    let Some(folder) = replaceable_folder().filter(|_| is_wanted) else {
+        return false;
+    };
+    let Some(installer) = take_waiting(folders.updates(), &super::keys()) else {
+        return false;
+    };
+    let started = replace(&folder, &installer, call);
+    if let Err(error) = &started {
+        tracing::error!(%error, "the waiting installer cannot be started");
+    }
+    started.is_ok()
+}
+
+fn replace(folder: &Path, installer: &Path, call: &Call) -> io::Result<()> {
+    let mut command = Command::new(installer);
+    command.args(["/NORESTART", "/UPDATE"]);
+    command.arg(format!("/DIR={}", folder.display()));
+    if *call == Call::StayInTray {
+        command.args(["/VERYSILENT", "/SUPPRESSMSGBOXES"]);
+        command.arg(format!("/START={IN_TRAY}"));
+    } else {
+        command.arg("/SILENT");
+    }
+    command.spawn().map(drop)
+}
+
+fn replaceable_folder() -> Option<PathBuf> {
+    let program = env::current_exe().ok()?;
+    let folder = program.parent()?;
+    is_replaceable(folder).then(|| folder.to_owned())
 }
 
 fn is_replaceable(folder: &Path) -> bool {

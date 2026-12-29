@@ -35,6 +35,8 @@ pub struct Post {
     is_portable: AtomicBool,
     is_damaged: AtomicBool,
     is_slow: AtomicBool,
+    is_metered: AtomicBool,
+    fetched: Mutex<usize>,
 }
 
 impl Courier for Arc<Post> {
@@ -57,6 +59,7 @@ impl Courier for Arc<Post> {
     }
 
     fn fetch(&self, update: &Update) -> Answer<PathBuf> {
+        *self.fetched.lock().unwrap() += 1;
         let file = PathBuf::from(&update.installer.file);
         if self.is_slow.load(Relaxed) {
             return Box::pin(pending());
@@ -74,6 +77,10 @@ impl Courier for Arc<Post> {
     fn install(&self, installer: PathBuf) -> io::Result<()> {
         self.installed.lock().unwrap().push(installer);
         Ok(())
+    }
+
+    fn may_fetch_unasked(&self) -> bool {
+        !self.is_metered.load(Relaxed)
     }
 }
 
@@ -114,9 +121,39 @@ impl Stand {
 }
 
 #[gpui_kit::test]
+async fn a_new_version_is_downloaded_without_a_question(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    let fetched = || *stand.post.fetched.lock().unwrap();
+    let is_ready =
+        |cx: &mut TestAppContext| cx.update(|cx| Desk::of(cx).updates.read(cx).is_ready(&newer()));
+    stand.post.is_metered.store(true, Relaxed);
+    stand.release(cx);
+    assert_eq!((fetched(), is_ready(cx)), (0, false));
+    stand.post.is_metered.store(false, Relaxed);
+    Stand::pass_an_hour(cx);
+    Stand::pass_an_hour(cx);
+    assert_eq!((fetched(), is_ready(cx)), (1, true));
+    assert_eq!(stand.installed(), 0);
+    stand.act(cx, |window, cx| window.click("update-app", cx));
+    assert!(stand.text_of_dialog(cx).contains("is downloaded"));
+    stand.act(cx, |window, cx| window.click("update-now", cx));
+    assert_eq!(stand.installed(), 1);
+}
+
+#[gpui_kit::test]
+async fn a_damaged_version_is_not_downloaded_every_hour(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    stand.post.is_damaged.store(true, Relaxed);
+    stand.release(cx);
+    Stand::pass_an_hour(cx);
+    assert_eq!(*stand.post.fetched.lock().unwrap(), 1);
+}
+
+#[gpui_kit::test]
 async fn a_new_version_waits_in_the_sidebar_and_asks_before_it_comes(cx: &mut TestAppContext) {
     let stand = Stand::new(cx).await;
     assert!(!stand.sees_id("update-app", cx));
+    stand.post.is_metered.store(true, Relaxed);
     stand.release(cx);
     assert!(stand.sees_id("update-app", cx));
     assert!(!stand.sees_id("update", cx));

@@ -5,7 +5,11 @@ use serenade_core::{Version, brand};
 use serenade_services::update::{Installer, Latest, SCHEMA, signed_as};
 use tempfile::TempDir;
 
-use crate::{Failure, package::installer_of, signing::Paper};
+use crate::{
+    Failure,
+    package::installer_of,
+    signing::{Paper, Password},
+};
 
 pub const LIST: &str = "latest.json";
 pub const LIST_SIGNATURE: &str = "latest.json.minisig";
@@ -19,6 +23,8 @@ pub struct Draft {
     /// The private key, `serenade-release.key` or `serenade-spare.key`
     #[arg(long)]
     key: PathBuf,
+    #[command(flatten)]
+    password: Password,
 }
 
 /// Signs the installer that GitHub built. A stolen account cannot do that, because the key is only
@@ -49,7 +55,10 @@ pub fn sign(draft: &Draft) -> Result<(), Failure> {
     };
     let files = [
         (LIST, list.clone()),
-        (LIST_SIGNATURE, paper.sign_with(&draft.key)?),
+        (
+            LIST_SIGNATURE,
+            paper.sign_with(&draft.key, &draft.password)?,
+        ),
     ];
     for (name, text) in files {
         let file = folder.path().join(name);

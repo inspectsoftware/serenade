@@ -6,7 +6,7 @@ mod start_entry;
 pub mod taskbar;
 pub mod tray;
 
-pub use call::{Call, first_or_told};
+pub use call::{Call, IN_TRAY, first_or_told};
 pub use request::Request;
 pub use shortcuts::{Shortcuts, Trouble as ShortcutTrouble, WindowsKeyboard, act_label};
 pub use start_entry::{StartEntry, StartState};

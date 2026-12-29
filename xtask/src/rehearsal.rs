@@ -138,7 +138,7 @@ impl Rehearsal {
             return Err("the settings and songs are gone, but nobody asked for that".into());
         }
         println!("uninstalling closes it and keeps the settings and songs");
-        self.install(new)?;
+        self.update_by_itself(old, new)?;
         self.uninstall(true)?;
         for place in [&self.places.data, &self.places.settings] {
             until("the data is gone", || Ok(!place.exists()))?;
@@ -146,6 +146,20 @@ impl Rehearsal {
         println!("uninstalling removes the settings and songs when asked to");
 
         self.try_portable(old, new)
+    }
+
+    fn update_by_itself(&self, old: Version, new: Version) -> Result<(), Failure> {
+        self.install(old)?;
+        let folder = &self.places.program;
+        let mut app = self.start(folder)?;
+        self.see("Restart to update")?;
+        quit(folder, &mut app)?;
+        self.start(folder)?.wait()?;
+        self.see("Play “")?;
+        self.press("Settings")?;
+        self.see(&format!("{NAME} {new}"))?;
+        println!("{new} is downloaded quietly and installed by the next start");
+        Ok(())
     }
 
     fn try_portable(&self, old: Version, new: Version) -> Result<(), Failure> {

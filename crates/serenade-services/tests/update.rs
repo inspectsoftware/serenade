@@ -7,7 +7,7 @@ use serenade_core::Version;
 use serenade_net::{Net, NetError};
 use serenade_services::{
     Cause, FetchError, Keys, Update, UpdateError, Updates,
-    update::{Installer, Latest, SCHEMA, SYSTEM, signed_as},
+    update::{Installer, Latest, SCHEMA, SYSTEM, signed_as, take_waiting},
 };
 use tempfile::TempDir;
 use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
@@ -118,6 +118,29 @@ async fn a_newer_version_is_found_kept_and_downloaded_once() {
     later.tidy_up();
     assert!(!file.exists());
     assert_eq!(rig.updates().known(), Some(update));
+}
+
+#[tokio::test]
+async fn a_downloaded_installer_waits_for_one_start() {
+    let rig = Rig::new().await;
+    let waiting = || take_waiting(rig.place(), &rig.signer.keys());
+    assert_eq!(waiting(), None);
+    for number in ["99.0.1", "99.0.2"] {
+        rig.release_signed(&rig.signer.release, &rig.latest(number))
+            .await;
+        rig.serve(&format!("download/v{number}/{NAME}"), INSTALLER)
+            .await;
+        rig.updates().tidy_up();
+        let update = rig.look().await.unwrap().unwrap();
+        assert_eq!(waiting(), None, "nothing is downloaded yet");
+        let file = rig.updates().fetch(&update).await.unwrap();
+        fs::write(&file, "changed on the disk").unwrap();
+        assert_eq!(waiting(), None);
+        fs::write(&file, INSTALLER).unwrap();
+        assert_eq!(take_waiting(rig.place(), &Keys::default()), None);
+        assert_eq!(waiting(), Some(file));
+        assert_eq!(waiting(), None, "a version is tried once");
+    }
 }
 
 #[tokio::test]

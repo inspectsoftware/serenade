@@ -14,12 +14,14 @@ use url::Url;
 
 use crate::{
     Keys,
-    signed::{Cause, FetchError, Published, Signed, purpose},
+    signed::{Cause, FetchError, Published, Shelf, Signed, purpose},
 };
 
 pub const SCHEMA: u32 = 1;
 /// The kind of computer that this version of the app is for.
 pub const SYSTEM: &str = "windows-x64";
+/// The version whose installer was started without a question.
+const TRIED: &str = "tried.json";
 const LARGEST_INSTALLER: usize = 200 << 20;
 const LONGEST_DOWNLOAD: Duration = Duration::from_mins(30);
 
@@ -70,7 +72,7 @@ impl Updates {
     pub fn new(net: Net, folder: PathBuf, keys: Keys) -> Self {
         let file = Published {
             net,
-            folder,
+            shelf: Shelf(folder),
             address: address("latest/download/latest.json"),
         };
         Self { file, keys }
@@ -82,8 +84,7 @@ impl Updates {
 
     /// The update that was found earlier.
     pub fn known(&self) -> Option<Update> {
-        let kept = self.file.kept()?;
-        self.accept(&kept).ok().flatten()
+        known_in(&self.file.shelf, &self.keys)
     }
 
     /// Asks for the newest version. `None`: it is this one.
@@ -92,19 +93,16 @@ impl Updates {
             return Err(UpdateError::NoKey);
         }
         let found = self.file.fetch(cause, now).await?;
-        let update = self.accept(&found)?;
-        self.file.keep(&found).map_err(FetchError::from)?;
+        let update = accept(&found, &self.keys)?;
+        self.file.shelf.keep(&found).map_err(FetchError::from)?;
         Ok(update)
     }
 
     /// Downloads the installer. It is only handed out if it is the one that was signed.
     pub async fn fetch(&self, update: &Update) -> Result<PathBuf, UpdateError> {
         let Installer { file, bytes, .. } = &update.installer;
-        let place = self.file.folder.join(file);
-        if whole_file::read(&place)
-            .map_err(FetchError::from)?
-            .is_some_and(|kept| update.is_whole(&kept))
-        {
+        let place = self.file.shelf.0.join(file);
+        if update.is_kept_as(&place) {
             return Ok(place);
         }
         self.tidy_up();
@@ -124,34 +122,51 @@ impl Updates {
 
     /// Removes the installers of earlier updates.
     pub fn tidy_up(&self) {
-        let installers = fs::read_dir(&self.file.folder).into_iter().flatten();
+        let installers = fs::read_dir(&self.file.shelf.0).into_iter().flatten();
         for file in installers.flatten().map(|entry| entry.path()) {
             if file.extension().is_some_and(|ending| ending != "json") {
                 let _ = whole_file::remove(&file);
             }
         }
     }
+}
 
-    fn accept(&self, found: &Signed) -> Result<Option<Update>, UpdateError> {
-        let named = found.signed_as(self.keys.for_releases());
-        let named = named.ok_or(UpdateError::WronglySigned)?;
-        let latest = Latest::read(found.text())?;
-        if named != signed_as(latest.version) {
-            return Err(UpdateError::WronglySigned);
-        }
-        if latest.version <= Version::own() {
-            return Ok(None);
-        }
-        let mut installers = latest.installers.into_iter();
-        let installer = installers.find(|installer| installer.system == SYSTEM);
-        let installer = installer.ok_or_else(|| {
-            UpdateError::Unusable(format!("{} is not for {SYSTEM}", latest.version))
-        })?;
-        Ok(Some(Update {
-            version: latest.version,
-            installer,
-        }))
+/// The installer that was downloaded before this start. Each version is handed out only once, so
+/// that one that fails cannot keep the app from starting.
+pub fn take_waiting(folder: PathBuf, keys: &Keys) -> Option<PathBuf> {
+    let shelf = Shelf(folder);
+    let update = known_in(&shelf, keys)?;
+    let place = shelf.0.join(&update.installer.file);
+    let was_tried = shelf.read(TRIED) == Some(update.version);
+    if was_tried || !update.is_kept_as(&place) {
+        return None;
     }
+    shelf.write(TRIED, &update.version).ok()?;
+    Some(place)
+}
+
+fn known_in(shelf: &Shelf, keys: &Keys) -> Option<Update> {
+    accept(&shelf.kept()?, keys).ok().flatten()
+}
+
+fn accept(found: &Signed, keys: &Keys) -> Result<Option<Update>, UpdateError> {
+    let named = found.signed_as(keys.for_releases());
+    let named = named.ok_or(UpdateError::WronglySigned)?;
+    let latest = Latest::read(found.text())?;
+    if named != signed_as(latest.version) {
+        return Err(UpdateError::WronglySigned);
+    }
+    if latest.version <= Version::own() {
+        return Ok(None);
+    }
+    let mut installers = latest.installers.into_iter();
+    let installer = installers.find(|installer| installer.system == SYSTEM);
+    let installer = installer
+        .ok_or_else(|| UpdateError::Unusable(format!("{} is not for {SYSTEM}", latest.version)))?;
+    Ok(Some(Update {
+        version: latest.version,
+        installer,
+    }))
 }
 
 impl Latest {
@@ -212,6 +227,11 @@ impl Update {
             "download/v{}/{}",
             self.version, self.installer.file
         ))
+    }
+
+    fn is_kept_as(&self, place: &Path) -> bool {
+        let kept = whole_file::read(place).ok().flatten();
+        kept.is_some_and(|kept| self.is_whole(&kept))
     }
 
     fn is_whole(&self, bytes: &[u8]) -> bool {

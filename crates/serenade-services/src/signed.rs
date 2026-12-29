@@ -30,9 +30,12 @@ pub enum Cause {
 /// A signed file on GitHub and the last good copy of it on this computer.
 pub(crate) struct Published {
     pub net: Net,
-    pub folder: PathBuf,
+    pub shelf: Shelf,
     pub address: Url,
 }
+
+/// The folder that keeps what was fetched.
+pub(crate) struct Shelf(pub PathBuf);
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Signed {
@@ -56,7 +59,7 @@ pub enum FetchError {
     Folder(#[from] io::Error),
 }
 
-impl Published {
+impl Shelf {
     pub fn kept(&self) -> Option<Signed> {
         self.read(ACCEPTED)
     }
@@ -65,14 +68,26 @@ impl Published {
         self.write(ACCEPTED, good)
     }
 
+    pub fn read<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
+        let bytes = whole_file::read(&self.0.join(name)).ok()??;
+        serde_json::from_slice(&bytes).ok()
+    }
+
+    pub fn write(&self, name: &str, content: &impl Serialize) -> io::Result<()> {
+        let bytes = serde_json::to_vec(content)?;
+        whole_file::write(&self.0.join(name), &bytes)
+    }
+}
+
+impl Published {
     pub async fn fetch(&self, cause: Cause, now: SystemTime) -> Result<Signed, FetchError> {
         let now = now.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-        let mut checked: Checked = self.read(CHECKED).unwrap_or_default();
+        let mut checked: Checked = self.shelf.read(CHECKED).unwrap_or_default();
         if !checked.is_due(cause, now) {
             return Err(FetchError::NotYet);
         }
         checked.tried_at = now;
-        self.write(CHECKED, &checked)?;
+        self.shelf.write(CHECKED, &checked)?;
         let mut signature = self.address.clone();
         signature.set_path(&format!("{}.minisig", signature.path()));
         let found = Signed {
@@ -80,23 +95,13 @@ impl Published {
             signature: self.text(signature).await?,
         };
         checked.answered_at = now;
-        self.write(CHECKED, &checked)?;
+        self.shelf.write(CHECKED, &checked)?;
         Ok(found)
     }
 
     async fn text(&self, address: Url) -> Result<String, NetError> {
         let call = Call::get(address).at_most(LARGEST).only_once();
         Ok(self.net.send(call).await?.text()?.to_owned())
-    }
-
-    fn read<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
-        let bytes = whole_file::read(&self.folder.join(name)).ok()??;
-        serde_json::from_slice(&bytes).ok()
-    }
-
-    fn write(&self, name: &str, content: &impl Serialize) -> io::Result<()> {
-        let bytes = serde_json::to_vec(content)?;
-        whole_file::write(&self.folder.join(name), &bytes)
     }
 }
 

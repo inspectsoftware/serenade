@@ -65,7 +65,7 @@ Name: "{userdesktop}\{#Name}"; Filename: "{app}\{#Program}"; AppUserModelID: "{#
 
 [Run]
 Filename: "{app}\{#Program}"; Description: "Start {#Name}"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\{#Program}"; Flags: nowait; Check: IsUpdate
+Filename: "{app}\{#Program}"; Parameters: "{param:START|}"; Flags: nowait; Check: IsUpdate
 
 [Code]
 const
@@ -145,7 +145,7 @@ var
   Code: Integer;
 begin
   if IsUpdate and not IsInstalled then
-    Exec(ExpandConstant('{param:DIR}\{#Program}'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
+    Exec(ExpandConstant('{param:DIR}\{#Program}'), ExpandConstant('{param:START|}'), '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 procedure ForgetStartEntry;

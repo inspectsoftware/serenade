@@ -10,7 +10,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use super::Request;
 
 const APP: &str = "serenade";
-const IN_TRAY: &str = "--tray";
+pub const IN_TRAY: &str = "--tray";
 const QUIT: &str = "--quit";
 const OPEN: &str = "open ";
 const SHOW: &str = "show";

@@ -236,7 +236,12 @@ impl Render for Sidebar {
 }
 
 fn update_entry(is_wide: bool, cx: &App) -> Option<AnyElement> {
-    let label = texts::update_to(updates::to_tell(cx)?.version.to_string());
+    let update = updates::to_tell(cx)?;
+    let label = if updates::of(cx).is_ready(update) {
+        texts::restart_to_update()
+    } else {
+        texts::update_to(update.version.to_string())
+    };
     let accent = Look::of(cx).accent;
     let line = place("update-app", label.clone(), false, cx)
         .role(Role::Button)

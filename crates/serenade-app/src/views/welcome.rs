@@ -68,10 +68,11 @@ impl Render for Welcome {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let settings = Desk::of(cx).preferences.read(cx).settings().clone();
         let updates = updates::of(cx).can_look().then(|| {
+            let (label, hint) = updates::of(cx).wording();
             Self::choice(
                 "welcome-updates",
-                texts::check_updates(),
-                texts::check_updates_hint(),
+                label,
+                hint,
                 settings.check_updates,
                 |settings, is_on| settings.check_updates = is_on,
                 cx,

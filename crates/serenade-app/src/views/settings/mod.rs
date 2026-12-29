@@ -646,6 +646,7 @@ impl SettingsView {
             .checked(settings.is_private)
             .accessibility_label(texts::private_mode())
             .on_click(|is_on, _, cx| set_private(*is_on, cx));
+        let (updates_label, updates_hint) = updates::of(cx).wording();
         vec![
             row(
                 texts::private_mode(),
@@ -684,11 +685,11 @@ impl SettingsView {
                 ),
             ),
             row(
-                texts::check_updates(),
-                texts::check_updates_hint(),
+                updates_label.clone(),
+                updates_hint,
                 switch(
                     "check-updates",
-                    texts::check_updates(),
+                    updates_label,
                     settings.check_updates,
                     |settings, is_on| settings.check_updates = is_on,
                 ),

@@ -9,7 +9,7 @@ use url::Url;
 
 use crate::{
     Keys,
-    signed::{Cause, FetchError, Published, Signed, purpose},
+    signed::{Cause, FetchError, Published, Shelf, Signed, purpose},
 };
 
 pub struct Feed {
@@ -37,7 +37,7 @@ impl Feed {
     pub fn new(net: Net, folder: PathBuf, keys: Keys) -> Self {
         let file = Published {
             net,
-            folder,
+            shelf: Shelf(folder),
             address: address(),
         };
         Self { file, keys }
@@ -45,7 +45,7 @@ impl Feed {
 
     pub fn best_known(&self) -> Rules {
         let built_in = Rules::built_in();
-        match self.file.kept().map(|kept| self.accept(&kept)) {
+        match self.file.shelf.kept().map(|kept| self.accept(&kept)) {
             Some(Ok(kept)) if kept.serial > built_in.serial => kept,
             Some(Err(error)) => {
                 tracing::warn!(%error, "the stored rules are not used");
@@ -68,7 +68,7 @@ impl Feed {
                 own,
             });
         }
-        self.file.keep(&found).map_err(FetchError::from)?;
+        self.file.shelf.keep(&found).map_err(FetchError::from)?;
         Ok(rules)
     }
 

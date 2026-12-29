@@ -39,7 +39,7 @@ Get one of these from [Releases](https://github.com/inspectsoftware/serenade/rel
 
 | File | For |
 |---|---|
-| `Serenade-…-setup.exe` | Most people. It installs for your Windows account only, needs no administrator, and updates itself when you agree |
+| `Serenade-…-setup.exe` | Most people. It installs for your Windows account only, needs no administrator, and keeps itself up to date |
 | `Serenade-…-portable.zip` | A folder you can put anywhere, also on a USB stick. Everything stays inside it. It tells you about a new version, and you replace it yourself |
 
 `Serenade-…-symbols.zip` is only for reading crash reports.
@@ -69,7 +69,7 @@ Uninstall it in Windows' settings. It asks whether your settings and downloads s
 
 YouTube changes often. [`rules/rules.json`](rules/rules.json) says how Serenade introduces itself to YouTube and in which order it tries things. The app has a copy built in and reads a newer one from the `rules` branch, at most once a day and after failures. It accepts only a file that is signed, newer, at most 1 MB, and names no host outside the built-in list.
 
-Once a day it also looks for a new version. It installs one only after you agree, and only if its signature is right.
+Once a day it also looks for a new version. It downloads one quietly, not over a metered connection, and installs it at its next start, or at once if you press "Restart to update". It accepts only a version whose signature is right.
 
 Each of the two has its own switch in Settings.
 
