@@ -118,10 +118,7 @@ fn label_of(account: &Account) -> gpui_kit::SharedString {
 }
 
 pub fn set_private(is_private: bool, cx: &mut App) {
-    let preferences = Desk::of(cx).preferences.clone();
-    preferences.update(cx, |preferences, cx| {
-        preferences.change(cx, |settings| settings.is_private = is_private);
-    });
+    Desk::change_settings(cx, |settings| settings.is_private = is_private);
     if is_private {
         about_private_mode(cx);
     } else {

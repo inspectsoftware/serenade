@@ -66,6 +66,7 @@ const LIGHT: Tones = Tones {
 
 impl Hues {
     pub const NEUTRAL: Self = Self(None);
+    pub const SERENADE: Self = Self(Some([26.2, 26.2]));
 
     pub fn new(first: f32, second: f32) -> Self {
         Self(Some([first, second]))

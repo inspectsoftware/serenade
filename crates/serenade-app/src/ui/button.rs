@@ -32,6 +32,7 @@ pub struct Button {
     icon: Option<Icon>,
     label: SharedString,
     is_main: bool,
+    is_off_because: Option<SharedString>,
     press: Option<Press>,
 }
 
@@ -89,6 +90,7 @@ impl Button {
             icon: None,
             label: label.into(),
             is_main: false,
+            is_off_because: None,
             press: None,
         }
     }
@@ -100,6 +102,11 @@ impl Button {
 
     pub fn main(mut self) -> Self {
         self.is_main = true;
+        self
+    }
+
+    pub fn off_because(mut self, reason: Option<SharedString>) -> Self {
+        self.is_off_because = reason;
         self
     }
 
@@ -175,6 +182,7 @@ impl RenderOnce for Button {
             .id(self.id)
             .h(u(36.0))
             .px(u(16.0))
+            .max_w_full()
             .flex_none()
             .flex()
             .items_center()
@@ -184,12 +192,11 @@ impl RenderOnce for Button {
             .text_color(colour)
             .text_size(u(14.0))
             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-            .whitespace_nowrap()
             .when_some(self.icon, |button, name| {
                 button.child(icon(name, 16.0).text_color(colour))
             })
-            .tab_index(0)
-            .child(self.label.clone());
+            .when(self.is_off_because.is_none(), |button| button.tab_index(0))
+            .child(div().min_w_0().truncate().child(self.label.clone()));
         let hover = move |button: Stateful<Div>| {
             button
                 .hover(move |style| style.bg(ground.opacity(0.85)))
@@ -198,8 +205,8 @@ impl RenderOnce for Button {
         pressable(
             button,
             self.label,
-            SharedString::default(),
-            false,
+            self.is_off_because.clone().unwrap_or_default(),
+            self.is_off_because.is_some(),
             self.press,
             hover,
             cx,

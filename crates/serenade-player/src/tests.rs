@@ -1,5 +1,6 @@
 mod backup;
 mod listener;
+mod sound;
 
 use std::{
     fs, iter,
@@ -58,6 +59,7 @@ fn quick() -> Pace {
         between_replacements: short,
         between_saves: short,
         between_feed_checks: Duration::from_hours(1),
+        falling_asleep: short,
         with_backup: Patience {
             without_progress: LONGEST,
             while_paused: Duration::from_millis(150),

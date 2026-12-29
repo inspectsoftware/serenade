@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 
 pub use self::{
-    button::{Button, IconButton},
+    button::{Button, FADED, IconButton},
     cover::{cover, wide_cover},
     flowing::{Flowing, in_reading_order},
     glide::glide,

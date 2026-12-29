@@ -45,6 +45,7 @@ pub struct Track {
     stop: Stop,
     decoder: Option<Thread>,
     start: u64,
+    passed: u64,
     fade_in_left: usize,
 }
 
@@ -73,6 +74,7 @@ impl Track {
             stop,
             decoder: decoder.map(|handle| handle.thread().clone()),
             start,
+            passed: 0,
             fade_in_left: if entry == Entry::Soft { FADE } else { 0 },
         }
     }
@@ -89,6 +91,34 @@ impl Track {
         self.start + self.progress.made.load(Ordering::Acquire)
     }
 
+    pub fn next_frame(&self) -> u64 {
+        self.start + self.passed
+    }
+
+    pub fn look_ahead(&mut self, from: usize, mut goes_on: impl FnMut([f32; CHANNELS]) -> bool) {
+        let samples = self.sound.slots() / CHANNELS * CHANNELS;
+        let Ok(chunk) = self.sound.read_chunk(samples) else {
+            return;
+        };
+        let (first, second) = chunk.as_slices();
+        let samples = first.iter().chain(second).skip(from * CHANNELS);
+        let mut frame = [0.0; CHANNELS];
+        for (at, sample) in samples.enumerate() {
+            frame[at % CHANNELS] = *sample;
+            if at % CHANNELS == CHANNELS - 1 && !goes_on(frame) {
+                break;
+            }
+        }
+    }
+
+    pub fn skip(&mut self, frames: usize) {
+        if let Ok(chunk) = self.sound.read_chunk(frames * CHANNELS) {
+            chunk.commit_all();
+            self.passed += frames as u64;
+        }
+        self.wake_decoder();
+    }
+
     pub fn read(&mut self, out: &mut [f32]) {
         let frames_left = match self.end() {
             Some(End::OfSource | End::Damaged) => self.available(),
@@ -97,9 +127,14 @@ impl Track {
         if self.sound.pop_entire_slice(out).is_err() {
             out.fill(0.0);
         }
+        self.passed += (out.len() / CHANNELS) as u64;
         if frames_left < FADE + out.len() / CHANNELS || self.fade_in_left > 0 {
             self.fade(out, frames_left);
         }
+        self.wake_decoder();
+    }
+
+    fn wake_decoder(&self) {
         if let Some(decoder) = &self.decoder {
             decoder.unpark();
         }
@@ -119,9 +154,7 @@ impl Track {
 impl Drop for Track {
     fn drop(&mut self) {
         self.source.pieces.stop(&self.stop);
-        if let Some(decoder) = &self.decoder {
-            decoder.unpark();
-        }
+        self.wake_decoder();
     }
 }
 
@@ -148,6 +181,9 @@ impl Job {
         loop {
             if let Err(end) = decoder.read(&mut some) {
                 return end;
+            }
+            for sample in some.iter_mut().filter(|sample| !sample.is_finite()) {
+                *sample = 0.0;
             }
             if !self.hand_over(&some) {
                 return End::Stopped;

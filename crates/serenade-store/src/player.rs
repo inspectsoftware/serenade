@@ -6,6 +6,7 @@ use serenade_core::{
     VideoId, Volume,
     account::Marks,
     catalogue::{Cover, Named, Song},
+    effects::{Pitch, Speed, Tune},
     queue::{Entry, EntryId, SavedQueue},
 };
 
@@ -20,14 +21,15 @@ pub struct PlayerRecord {
     pub position: Duration,
     pub volume: Volume,
     pub is_muted: bool,
+    pub tune: Tune,
 }
 
 impl Store {
     pub async fn load_player(&self) -> Result<PlayerRecord, StoreError> {
         self.ask(|database| {
             let mut queue = load_queue(database)?;
-            let state =
-                "SELECT current_id, position_ms, repeat, volume, is_muted FROM player_state";
+            let state = "SELECT current_id, position_ms, repeat, volume, is_muted,
+                                speed_percent, semitones FROM player_state";
             database.query_row(state, [], |row| {
                 queue.current = row.get::<_, Option<u64>>(0)?.map(EntryId);
                 queue.repeat = json(row, 2)?;
@@ -36,6 +38,10 @@ impl Store {
                     position: Duration::from_millis(row.get(1)?),
                     volume: Volume::from(row.get::<_, u8>(3)?),
                     is_muted: row.get(4)?,
+                    tune: Tune {
+                        speed: Speed::from_percent(row.get(5)?),
+                        pitch: Pitch::from_semitones(row.get(6)?),
+                    },
                 })
             })
         })
@@ -60,6 +66,14 @@ impl Store {
             database
                 .execute(change, (volume.percent(), is_muted))
                 .map(drop)
+        });
+    }
+
+    pub fn save_tune(&self, tune: Tune) {
+        self.tell("speed and pitch", move |database| {
+            let change = "UPDATE player_state SET speed_percent = ?, semitones = ?";
+            let tune = (tune.speed.percent(), tune.pitch.semitones());
+            database.execute(change, tune).map(drop)
         });
     }
 }

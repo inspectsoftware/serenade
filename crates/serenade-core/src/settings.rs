@@ -3,7 +3,10 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
-use crate::provider::{Quality, QualityChoice};
+use crate::{
+    effects::{Crossfade, Effects, Equalizer, Tune},
+    provider::{Quality, QualityChoice},
+};
 
 pub const LARGEST_CACHE_MB: u32 = 50 * 1024;
 pub const WHOLE_WORLD: &str = "ZZ";
@@ -11,10 +14,18 @@ pub const WHOLE_WORLD: &str = "ZZ";
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ThemeChoice {
-    #[default]
     System,
     Light,
+    #[default]
     Dark,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColourChoice {
+    #[default]
+    Serenade,
+    Cover,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -36,6 +47,9 @@ pub struct Settings {
     pub quality: QualityChoice,
     pub output_device: Option<String>,
     pub pause_on_unplug: bool,
+    pub crossfade_seconds: Crossfade,
+    pub skip_silence: bool,
+    pub equalizer: Equalizer,
     pub similar_songs_at_end: bool,
     pub skip_disliked: bool,
     pub record_plays: bool,
@@ -46,6 +60,7 @@ pub struct Settings {
     pub fetch_fixes: bool,
     pub lrclib_lyrics: bool,
     pub theme: ThemeChoice,
+    pub colours: ColourChoice,
     pub theme_file: Option<String>,
     pub tint_percent: u8,
     pub compact_lists: BTreeSet<ListKind>,
@@ -60,6 +75,9 @@ impl Default for Settings {
             quality: QualityChoice::Auto,
             output_device: None,
             pause_on_unplug: true,
+            crossfade_seconds: Crossfade::default(),
+            skip_silence: false,
+            equalizer: Equalizer::default(),
             similar_songs_at_end: true,
             skip_disliked: true,
             record_plays: true,
@@ -69,7 +87,8 @@ impl Default for Settings {
             save_on_metered: false,
             fetch_fixes: true,
             lrclib_lyrics: false,
-            theme: ThemeChoice::System,
+            theme: ThemeChoice::default(),
+            colours: ColourChoice::default(),
             theme_file: None,
             tint_percent: 100,
             compact_lists: BTreeSet::new(),
@@ -86,6 +105,15 @@ impl Settings {
         settings.fetch_fixes &= self.is_set_up;
         settings.lrclib_lyrics &= self.is_set_up;
         settings
+    }
+
+    pub fn effects(&self, tune: Tune) -> Effects {
+        Effects {
+            crossfade: self.crossfade_seconds,
+            skips_silence: self.skip_silence,
+            curve: self.equalizer.curve_in_force(),
+            tune,
+        }
     }
 
     pub fn may_record_plays(&self) -> bool {

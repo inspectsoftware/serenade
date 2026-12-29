@@ -42,6 +42,7 @@ pub struct Entry {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     SongEnded,
+    SongEndedWithoutRepeat,
     Asked,
 }
 
@@ -253,7 +254,7 @@ impl Queue {
         }
         let run = self.run();
         let after = place_of(run, self.current).map_or(0, |at| at + 1);
-        let from_the_start = if self.repeat == Repeat::All {
+        let from_the_start = if self.repeat == Repeat::All && step != Step::SongEndedWithoutRepeat {
             &run[..after]
         } else {
             &[]

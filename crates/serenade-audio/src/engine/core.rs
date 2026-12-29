@@ -6,6 +6,7 @@ use std::{
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use serenade_core::{
     Volume,
+    effects::Effects,
     stream::{LoadId, Stream, Why},
 };
 use serenade_net::Net;
@@ -14,13 +15,14 @@ use tokio::{runtime::Handle, sync::mpsc::UnboundedSender};
 
 use super::{
     Command, Event, Input, Join, PlayState,
+    fade::Fade,
+    finish::Finish,
     outlet::{Outlet, Reaction},
     song::{NumberedSource, Song, entry_at},
-    timeline::{Heard, Timeline, frame_at},
+    timeline::{Heard, Place, Position, Timeline, frame_at},
 };
 use crate::{
     CHANNELS,
-    decode::End,
     output::{DeviceNews, Devices},
     source::Pieces,
     speaker::{Entry, Feed, feed_and_speaker},
@@ -46,17 +48,20 @@ pub struct Core<D> {
     events: UnboundedSender<Event>,
     outlet: Outlet<D>,
     feed: Feed,
+    finish: Finish,
     timeline: Timeline,
     previous: Option<Song>,
     current: Option<Song>,
-    next: Option<(Song, Join)>,
+    next: Option<Song>,
+    fade: Option<Fade>,
+    effects: Effects,
     wants_to_play: bool,
     has_mixed_the_end: bool,
     state: PlayState,
     silent_since: Option<Instant>,
     settled_at: Instant,
     position_told_at: Instant,
-    position_told: Option<(LoadId, Duration)>,
+    position_told: Option<Position>,
     sources: u64,
     block: Vec<f32>,
 }
@@ -80,10 +85,13 @@ impl<D: Devices> Core<D> {
             events,
             outlet: Outlet::new(devices, speaker),
             feed,
+            finish: Finish::new(),
             timeline: Timeline::default(),
             previous: None,
             current: None,
             next: None,
+            fade: None,
+            effects: Effects::default(),
             wants_to_play: false,
             has_mixed_the_end: false,
             state: PlayState::Idle,
@@ -166,6 +174,7 @@ impl<D: Devices> Core<D> {
             Command::Skip => self.skip(),
             Command::Stop => self.stop(),
             Command::SetVolume(volume) => self.set_volume(volume),
+            Command::SetEffects(effects) => self.set_effects(effects),
             Command::SetDevice(choice) => self.outlet.choose(choice),
             Command::PauseOnLoss(pauses) => self.outlet.pause_on_loss(pauses),
             Command::ListDevices => self.list_devices(),
@@ -173,7 +182,8 @@ impl<D: Devices> Core<D> {
     }
 
     fn load(&mut self, load: LoadId, stream: &Stream, start: Duration, play: bool) {
-        let song = self.new_song(load, stream, start);
+        let song = self.new_song(load, Join::Other, stream, start);
+        self.end_fade();
         self.previous = None;
         self.next = None;
         self.current = Some(song);
@@ -182,11 +192,11 @@ impl<D: Devices> Core<D> {
     }
 
     fn prepare(&mut self, load: LoadId, stream: &Stream, join: Join) {
-        let mut song = self.new_song(load, stream, Duration::ZERO);
+        let mut song = self.new_song(load, join, stream, Duration::ZERO);
         if let (Join::Album, Some(current)) = (join, &mut self.current) {
             current.share_gain_with(&mut song);
         }
-        self.next = Some((song, join));
+        self.next = Some(song);
         if self.has_mixed_the_end && self.wants_to_play {
             self.begin_next_after_the_end();
         }
@@ -227,10 +237,11 @@ impl<D: Devices> Core<D> {
         {
             if let Some(mut song) = self.current.take() {
                 song.play_from(Duration::ZERO);
-                self.next = Some((song, Join::Other));
+                self.next = Some(song);
             }
             self.current = self.previous.take();
         }
+        self.end_fade();
         let Some(song) = &mut self.current else {
             return;
         };
@@ -241,10 +252,11 @@ impl<D: Devices> Core<D> {
     }
 
     fn skip(&mut self) {
-        let Some((song, _)) = self.next.take() else {
+        let Some(song) = self.next.take() else {
             return;
         };
         let load = song.load;
+        self.end_fade();
         self.previous = None;
         self.current = Some(song);
         self.jump(load, Duration::ZERO);
@@ -253,7 +265,9 @@ impl<D: Devices> Core<D> {
     fn stop(&mut self) {
         self.set_playing(false);
         self.feed.jump(Entry::Soft);
+        self.finish.clear();
         self.timeline.clear();
+        self.end_fade();
         self.previous = None;
         self.current = None;
         self.next = None;
@@ -262,6 +276,26 @@ impl<D: Devices> Core<D> {
 
     fn set_volume(&self, volume: Volume) {
         self.feed.set_volume(volume.gain());
+    }
+
+    fn set_effects(&mut self, effects: Effects) {
+        if effects.curve != self.effects.curve {
+            self.finish.set_curve(&effects.curve);
+        }
+        self.effects = effects;
+        let songs = self.current.iter_mut().chain(&mut self.next);
+        for song in songs.chain(&mut self.previous) {
+            song.set_tune(effects.tune);
+        }
+        self.skip_silence_outside_fades();
+    }
+
+    fn skip_silence_outside_fades(&mut self) {
+        let skips = self.effects.skips_silence && self.fade.is_none();
+        let songs = self.current.iter_mut().chain(&mut self.next);
+        for song in songs.chain(&mut self.previous) {
+            song.skip_silence(skips);
+        }
     }
 
     fn list_devices(&self) {
@@ -282,23 +316,26 @@ impl<D: Devices> Core<D> {
 
     fn jump(&mut self, load: LoadId, start: Duration) {
         self.feed.jump(entry_at(start));
+        self.finish.clear();
         self.has_mixed_the_end = false;
         let begins_at = self.feed.written();
-        self.timeline.jump(load, begins_at, frame_at(start));
+        self.timeline.jump(load, begins_at, Place::at(start));
         self.tell_position();
     }
 
     fn song(&mut self, load: LoadId) -> Option<&mut Song> {
-        let next = self.next.as_mut().map(|(song, _)| song);
-        let songs = self.current.as_mut().into_iter().chain(next);
+        let songs = self.current.iter_mut().chain(&mut self.next);
         songs
-            .chain(self.previous.as_mut())
+            .chain(&mut self.previous)
             .find(|song| song.load == load)
     }
 
-    fn new_song(&mut self, load: LoadId, stream: &Stream, start: Duration) -> Song {
+    fn new_song(&mut self, load: LoadId, join: Join, stream: &Stream, start: Duration) -> Song {
         let source = self.new_source(stream);
-        Song::new(load, stream, source, start)
+        let mut song = Song::new(load, join, stream, source, start);
+        song.set_tune(self.effects.tune);
+        song.skip_silence(self.effects.skips_silence);
+        song
     }
 
     fn new_source(&mut self, stream: &Stream) -> NumberedSource {
@@ -328,8 +365,8 @@ impl<D: Devices> Core<D> {
     }
 
     fn report_trouble(&self, source: u64, why: Why) {
-        let next = self.next.as_ref().map(|(song, _)| song);
-        let mut songs = self.current.iter().chain(next).chain(&self.previous);
+        let songs = self.current.iter().chain(&self.next);
+        let mut songs = songs.chain(&self.previous);
         if let Some(song) = songs.find(|song| song.source.number == source) {
             self.tell(Event::NeedStream {
                 load: song.load,
@@ -381,9 +418,8 @@ impl<D: Devices> Core<D> {
     }
 
     fn look_after_sources(&mut self) {
-        let next = self.next.as_mut().map(|(song, _)| song);
         let mut damaged = Vec::new();
-        for song in self.current.iter_mut().chain(next) {
+        for song in self.current.iter_mut().chain(&mut self.next) {
             song.prepare_following();
             if song.has_unreported_damage() {
                 song.told_damage = true;
@@ -397,63 +433,105 @@ impl<D: Devices> Core<D> {
     }
 
     fn mix(&mut self) {
-        while let Some(song) = &mut self.current {
-            let end = song.track.end();
-            let frames = song.track.available().min(self.feed.room()).min(BLOCK);
-            if frames > 0 {
-                let block = &mut self.block[..frames * CHANNELS];
-                song.read(block);
-                self.feed.write(block);
-                continue;
-            }
-            if song.track.available() > 0 {
-                return;
-            }
-            let goes_on = match end {
-                Some(End::OfSong) => self.mix_the_end(),
-                Some(End::OfSource | End::Damaged) => song.move_to_following(),
-                Some(End::Stopped) | None => false,
-            };
-            if !goes_on {
-                return;
-            }
+        while self.mix_a_block() || self.mix_the_end() {}
+    }
+
+    fn mix_a_block(&mut self) -> bool {
+        self.fade_into_next_if_due();
+        let at = self.mixed();
+        let Some(song) = &mut self.current else {
+            return false;
+        };
+        let frames = song.available(self.feed.room().min(BLOCK));
+        if frames == 0 {
+            return false;
         }
+        self.timeline.song_is_at(at, song.place());
+        let sound = &mut self.block[..frames * CHANNELS];
+        song.read(sound);
+        if let (Some(fade), Some(previous)) = (&mut self.fade, &mut self.previous) {
+            fade.mix(previous, sound);
+        }
+        self.finish.write(sound, &mut self.feed);
+        if self.fade.as_ref().is_some_and(Fade::is_over) {
+            self.end_fade();
+            self.previous = None;
+        }
+        true
     }
 
     fn mix_the_end(&mut self) -> bool {
-        if self.has_mixed_the_end {
+        let has_ended = self.current.as_ref().is_some_and(Song::is_at_end);
+        if !has_ended || self.has_mixed_the_end {
             return false;
         }
-        let Some(song) = &self.current else {
-            return false;
-        };
-        let written = self.feed.written();
-        self.timeline.song_ends(song.load, written);
-        if let Some((mut next, join)) = self.next.take() {
-            if join == Join::Album {
-                next.start_with_gain_of(song);
-            }
-            self.timeline.song_begins(next.load, written);
-            self.previous = self.current.replace(next);
+        self.end_fade();
+        if self.next.is_some() {
+            self.begin_next();
             return true;
         }
-        self.has_mixed_the_end = true;
-        self.feed.set_complete(true);
+        if self.feed.room() >= self.finish.held() {
+            self.finish.write_rest(&mut self.feed);
+            self.tell_timeline_the_end();
+            self.has_mixed_the_end = true;
+            self.feed.set_complete(true);
+        }
         false
     }
 
-    fn begin_next_after_the_end(&mut self) {
-        let Some((next, _)) = self.next.take() else {
+    fn fade_into_next_if_due(&mut self) {
+        let wanted = frame_at(self.effects.crossfade.duration());
+        let (Some(current), Some(next)) = (&mut self.current, &self.next) else {
             return;
         };
-        self.has_mixed_the_end = false;
+        let may_fade = wanted > 0 && next.join == Join::Other && self.fade.is_none();
+        if may_fade && Fade::is_due(wanted as f64, current, next, BLOCK) {
+            self.begin_next();
+            self.fade = Some(Fade::default());
+            self.skip_silence_outside_fades();
+        }
+    }
+
+    fn end_fade(&mut self) {
+        if self.fade.take().is_some() {
+            self.skip_silence_outside_fades();
+        }
+    }
+
+    fn mixed(&self) -> u64 {
+        self.feed.written() + self.finish.held() as u64
+    }
+
+    fn tell_timeline_the_end(&mut self) {
+        let at = self.mixed();
+        if let Some(song) = &self.current {
+            self.timeline.song_ends(song.load, at);
+        }
+    }
+
+    fn begin_next(&mut self) {
+        let Some(mut next) = self.next.take() else {
+            return;
+        };
+        if !self.has_mixed_the_end {
+            self.tell_timeline_the_end();
+        }
+        if let (Join::Album, Some(song)) = (next.join, &self.current) {
+            next.start_with_gain_of(song);
+        }
+        let at = self.mixed();
+        self.timeline.song_begins(next.load, at);
+        self.previous = self.current.replace(next);
+    }
+
+    fn begin_next_after_the_end(&mut self) {
         if self.feed.is_drained() {
             self.feed.jump(Entry::Sharp);
         } else {
             self.feed.set_complete(false);
         }
-        self.timeline.song_begins(next.load, self.feed.written());
-        self.previous = self.current.replace(next);
+        self.begin_next();
+        self.has_mixed_the_end = false;
         self.mix();
     }
 
@@ -464,14 +542,16 @@ impl<D: Devices> Core<D> {
                 self.tell_position();
             }
             Heard::Ended(load) => {
-                self.previous.take_if(|song| song.load == load);
+                if self.fade.is_none() {
+                    self.previous.take_if(|song| song.load == load);
+                }
                 self.tell(Event::Ended(load));
             }
         }
     }
 
     fn tell_near_end(&mut self) {
-        let Some((load, at)) = self.timeline.position() else {
+        let Some(Position { load, at, .. }) = self.timeline.position() else {
             return;
         };
         let Some(song) = &mut self.current else {
@@ -531,8 +611,8 @@ impl<D: Devices> Core<D> {
     fn tell_position(&mut self) {
         self.position_told_at = Instant::now();
         self.position_told = self.timeline.position();
-        if let Some((load, at)) = self.position_told {
-            self.tell(Event::Position { load, at });
+        if let Some(Position { load, at, rate }) = self.position_told {
+            self.tell(Event::Position { load, at, rate });
         }
     }
 

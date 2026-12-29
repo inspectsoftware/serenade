@@ -4,10 +4,7 @@ use gpui_kit::{
     AnyElement, App, ClickEvent, Context, FontWeight, Role, SharedString, TestSupportExt, div,
     prelude::*,
 };
-use serenade_core::{
-    catalogue::{Collection, Header, Item, Song},
-    settings::Settings,
-};
+use serenade_core::catalogue::{Collection, Header, Item, Song};
 use serenade_player::{Order, Pause, SongMark};
 use serenade_store::{Pin, PinKind, SavedList};
 
@@ -261,9 +258,9 @@ impl PageView {
         let button = view.pause.and_then(|pause| match pause {
             Pause::Metered => {
                 let button = Button::new("download-anyway", texts::download_anyway());
-                Some(
-                    button.press(|_, _, cx| change(cx, |settings| settings.save_on_metered = true)),
-                )
+                Some(button.press(|_, _, cx| {
+                    Desk::change_settings(cx, |settings| settings.save_on_metered = true)
+                }))
             }
             Pause::Offline | Pause::DiskFull | Pause::Trouble => {
                 let button = Button::new("retry-downloads", texts::try_again());
@@ -318,9 +315,4 @@ fn why_waiting(pause: Pause) -> SharedString {
         Pause::DiskFull => texts::downloads_wait_disk(),
         Pause::Trouble => texts::downloads_wait_trouble(),
     }
-}
-
-fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
-    let preferences = Desk::of(cx).preferences.clone();
-    preferences.update(cx, |preferences, cx| preferences.change(cx, change));
 }

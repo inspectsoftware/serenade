@@ -2,6 +2,7 @@ use gpui_kit::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, Render, Role,
     SharedString, TestSupportExt, Window,
     component::{
+        Disableable,
         input::{Input, InputEvent, InputState},
         switch::Switch,
     },
@@ -11,8 +12,9 @@ use gpui_kit::{
 use serenade_core::{
     account::{AccountId, Tier},
     brand,
+    effects::Crossfade,
     provider::{Quality, QualityChoice},
-    settings::{Settings, ThemeChoice},
+    settings::{ColourChoice, Settings, ThemeChoice},
 };
 
 use serenade_innertube::SolverState;
@@ -21,6 +23,7 @@ use serenade_store::Pin;
 
 use super::account::set_private;
 use crate::{
+    arrangement::Side,
     desk::Desk,
     downloads, household, menus,
     notices::Notice,
@@ -38,6 +41,7 @@ pub struct SettingsView {
     focus: FocusHandle,
     search: Option<Entity<InputState>>,
     tint: Entity<Track>,
+    crossfade: Entity<Track>,
     themes: Vec<String>,
 }
 
@@ -53,7 +57,7 @@ impl SettingsView {
         let playing = Desk::of(cx).playing.clone();
         cx.observe(&preferences, |view, _, cx| view.follow(cx))
             .detach();
-        cx.observe(&playing, |_, _, cx| cx.notify()).detach();
+        cx.observe(&playing, |view, _, cx| view.follow(cx)).detach();
         let household = Desk::of(cx).household.clone();
         cx.observe(&household, |_, _, cx| cx.notify()).detach();
         let downloads = Desk::of(cx).downloads.clone();
@@ -70,7 +74,19 @@ impl SettingsView {
         cx.subscribe(&tint, |_, _, event, cx| {
             let (TrackEvent::Moving(part) | TrackEvent::Set(part)) = event;
             let percent = (part * TINT_STEPS).round() as u8;
-            change(cx, |settings| settings.tint_percent = percent);
+            Desk::change_settings(cx, |settings| settings.tint_percent = percent);
+        })
+        .detach();
+        let crossfade = cx.new(|cx| {
+            let steps = f32::from(Crossfade::LONGEST.seconds());
+            let describe = move |part: f32, _: &App| crossfade_label((part * steps).round() as u8);
+            Track::new("crossfade", texts::crossfade(), steps, describe, cx).resting_at(0.0)
+        });
+        cx.subscribe(&crossfade, |_, _, event, cx| {
+            let (TrackEvent::Moving(part) | TrackEvent::Set(part)) = event;
+            let seconds = part * f32::from(Crossfade::LONGEST.seconds());
+            let crossfade = Crossfade::from(seconds.round() as u8);
+            Desk::change_settings(cx, |settings| settings.crossfade_seconds = crossfade);
         })
         .detach();
         Desk::play(cx, serenade_player::Command::ListDevices);
@@ -79,6 +95,7 @@ impl SettingsView {
             focus: cx.focus_handle(),
             search: None,
             tint,
+            crossfade,
             themes: themes.map(ThemeFile::names).unwrap_or_default(),
         };
         view.follow(cx);
@@ -86,9 +103,16 @@ impl SettingsView {
     }
 
     fn follow(&mut self, cx: &mut Context<Self>) {
-        let percent = Desk::of(cx).preferences.read(cx).settings().tint_percent;
+        let settings = Desk::of(cx).preferences.read(cx).settings();
+        let (percent, crossfade) = (settings.tint_percent, settings.crossfade_seconds);
+        let is_off = Desk::of(cx).playing.read(cx).why_official().is_some();
         self.tint.update(cx, |track, cx| {
             track.show(f32::from(percent) / TINT_STEPS, cx);
+        });
+        self.crossfade.update(cx, |track, cx| {
+            let longest = f32::from(Crossfade::LONGEST.seconds());
+            track.show(f32::from(crossfade.seconds()) / longest, cx);
+            track.switch_off(is_off, cx);
         });
         cx.notify();
     }
@@ -166,6 +190,18 @@ impl SettingsView {
         let theme = menu_button("theme", settings.theme, &themes, |settings, theme| {
             settings.theme = theme;
         });
+        let colours = [
+            (ColourChoice::Serenade, texts::colours_serenade()),
+            (ColourChoice::Cover, texts::colours_cover()),
+        ];
+        let colours = menu_button(
+            "colours",
+            settings.colours,
+            &colours,
+            |settings, colours| {
+                settings.colours = colours;
+            },
+        );
         let files = [(None, texts::theme_file_none())].into_iter();
         let files: Vec<_> = files
             .chain(
@@ -193,14 +229,10 @@ impl SettingsView {
             }))
             .child(file);
         let percent = format!("{} %", settings.tint_percent);
-        let tint = div()
-            .flex()
-            .items_center()
-            .gap(u(10.0))
-            .child(div().w(u(160.0)).child(self.tint.clone()))
-            .child(div().w(u(44.0)).text_right().child(percent));
+        let tint = slider(&self.tint, percent.into());
         vec![
             row(texts::theme(), texts::theme_hint(), theme),
+            row(texts::colours(), texts::colours_hint(), colours),
             row(texts::tint(), texts::tint_hint(), tint),
             row(texts::theme_file(), texts::theme_file_hint(), file),
         ]
@@ -221,7 +253,10 @@ impl SettingsView {
                 settings.quality = quality;
             },
         );
-        let devices = Desk::of(cx).playing.read(cx).now().devices.clone();
+        let playing = Desk::of(cx).playing.read(cx);
+        let rests = playing.why_official().map(|_| texts::sound_rests());
+        let hint = |usual: SharedString| rests.clone().unwrap_or(usual);
+        let devices = playing.now().devices.clone();
         let mut choices = vec![(None, texts::device_default())];
         choices.extend(
             devices
@@ -239,9 +274,37 @@ impl SettingsView {
             &choices,
             |settings, device| settings.output_device = device,
         );
+        let device = device.off_because(rests.clone());
+        let crossfade = slider(
+            &self.crossfade,
+            crossfade_label(settings.crossfade_seconds.seconds()),
+        );
+        let skip_silence = Switch::new("skip-silence")
+            .checked(settings.skip_silence)
+            .disabled(rests.is_some())
+            .accessibility_label(texts::skip_silence())
+            .on_click(|is_on, _, cx| {
+                let is_on = *is_on;
+                Desk::change_settings(cx, |settings| settings.skip_silence = is_on);
+            });
+        let sound = Button::new("open-sound", texts::open()).press(|_, window, cx| {
+            Desk::arrange(cx, |arrangement| arrangement.open(Side::Sound));
+            window.refresh();
+        });
         vec![
             row(texts::quality(), quality_hint(cx), quality),
-            row(texts::device(), texts::device_hint(), device),
+            row(texts::device(), hint(texts::device_hint()), device),
+            row(
+                texts::equalizer_and_more(),
+                texts::equalizer_and_more_hint(),
+                sound,
+            ),
+            row(texts::crossfade(), hint(texts::crossfade_hint()), crossfade),
+            row(
+                texts::skip_silence(),
+                hint(texts::skip_silence_hint()),
+                skip_silence,
+            ),
             row(
                 texts::pause_on_unplug(),
                 texts::pause_on_unplug_hint(),
@@ -591,17 +654,12 @@ fn quality_hint(cx: &App) -> SharedString {
     }
 }
 
-fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
-    let preferences = Desk::of(cx).preferences.clone();
-    preferences.update(cx, |preferences, cx| preferences.change(cx, change));
-}
-
 fn menu_button<T: Clone + PartialEq + 'static>(
     id: &'static str,
     chosen: T,
     choices: &[(T, SharedString)],
     set: impl Fn(&mut Settings, T) + Copy + 'static,
-) -> AnyElement {
+) -> Button {
     let label = choices
         .iter()
         .find(|(value, _)| *value == chosen)
@@ -616,12 +674,27 @@ fn menu_button<T: Clone + PartialEq + 'static>(
                     let is_chosen = value == chosen;
                     menu.item(menus::choice(label, is_chosen, move |_, cx| {
                         let value = value.clone();
-                        change(cx, |settings| set(settings, value));
+                        Desk::change_settings(cx, |settings| set(settings, value));
                     }))
                 })
             });
         })
-        .into_any_element()
+}
+
+fn slider(track: &Entity<Track>, value: SharedString) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(u(10.0))
+        .child(div().w(u(160.0)).child(track.clone()))
+        .child(div().w(u(44.0)).text_right().child(value))
+}
+
+fn crossfade_label(seconds: u8) -> SharedString {
+    match seconds {
+        0 => texts::crossfade_off(),
+        seconds => texts::seconds(seconds),
+    }
 }
 
 fn switch(
@@ -633,7 +706,7 @@ fn switch(
     Switch::new(id)
         .checked(is_on)
         .accessibility_label(label)
-        .on_click(move |is_on, _, cx| change(cx, |settings| set(settings, *is_on)))
+        .on_click(move |is_on, _, cx| Desk::change_settings(cx, |settings| set(settings, *is_on)))
 }
 
 fn limit_label(mb: u32) -> SharedString {

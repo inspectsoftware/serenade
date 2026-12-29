@@ -110,6 +110,8 @@ fn silent_player() -> View {
             ad: None,
             volume: Default::default(),
             is_muted: false,
+            tune: Default::default(),
+            sleep: None,
             can_undo_clear: false,
             is_finding_similar: false,
             device: None,

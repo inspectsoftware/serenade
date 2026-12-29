@@ -157,6 +157,7 @@ fn open(
     Look::start(
         Wishes {
             choice: chosen.theme,
+            colours: chosen.colours,
             tint_percent: chosen.tint_percent,
             file_name: None,
             file: None,

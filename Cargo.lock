@@ -7952,6 +7952,7 @@ dependencies = [
  "symphonia",
  "tempfile",
  "thiserror 2.0.27",
+ "timestretch",
  "tokio",
  "tracing",
  "url",
@@ -8970,6 +8971,24 @@ checksum = "7e689342a48d2ea927c87ea50cabf8594854bf940e9310208848d680d668ed85"
 dependencies = [
  "num-conv",
  "time-core",
+]
+
+[[package]]
+name = "timestretch"
+version = "0.17.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "673a71577e4d5d7975f884d1a4722ac80d287de3ab0c3129ede7db36bde7496f"
+dependencies = [
+ "timestretch-core",
+]
+
+[[package]]
+name = "timestretch-core"
+version = "0.17.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "01ee7084b5f066fff156d695a0fdc9d3b714b743f332e02814acb6645af88414"
+dependencies = [
+ "rustfft",
 ]
 
 [[package]]

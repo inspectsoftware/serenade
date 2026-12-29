@@ -4,6 +4,7 @@ use serenade_audio::{Device, DeviceState, Engine, Event, PlayState};
 use serenade_core::{
     VideoId, Volume,
     catalogue::{Named, Song, UpNext},
+    effects::Tune,
     provider::{ResolveError, SimilarTo, StreamProvider, Tried},
     queue::{EntryId, Queue, Repeat},
     rules::Rules,
@@ -26,6 +27,7 @@ use crate::{
     finder::{AskNetwork, Found},
     helper::StartHelper,
     listener::Listener,
+    sleep::{Sleep, SleepRule},
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -63,6 +65,8 @@ pub enum Command {
     Repeat(Repeat),
     SetVolume(Volume),
     Mute(bool),
+    SetTune(Tune),
+    SetSleepTimer(Option<SleepRule>),
     UseSettings(Settings),
     /// Another account listens now, or the same one signed in again.
     ChangeListener,
@@ -92,16 +96,29 @@ pub struct Now {
     pub ad: Option<Duration>,
     pub volume: Volume,
     pub is_muted: bool,
+    pub tune: Tune,
+    pub sleep: Option<Sleep>,
     pub can_undo_clear: bool,
     pub is_finding_similar: bool,
     pub device: Option<DeviceState>,
     pub devices: Vec<Device>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Position {
     pub entry: Option<EntryId>,
     pub at: Duration,
+    pub rate: f64,
+}
+
+impl Default for Position {
+    fn default() -> Self {
+        Self {
+            entry: None,
+            at: Duration::ZERO,
+            rate: 1.0,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -183,6 +200,7 @@ impl Player {
         let place = Position {
             entry: queue.current().map(|entry| entry.id),
             at: record.position,
+            rate: 1.0,
         };
         let now = Now {
             state: match place.entry {
@@ -195,6 +213,8 @@ impl Player {
             ad: None,
             volume: record.volume,
             is_muted: record.is_muted,
+            tune: record.tune,
+            sleep: None,
             can_undo_clear: false,
             is_finding_similar: false,
             device: None,

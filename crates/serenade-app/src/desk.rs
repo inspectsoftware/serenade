@@ -1,7 +1,7 @@
 use std::{path::PathBuf, sync::Arc};
 
 use gpui_kit::{App, AppContext, Entity, FocusHandle, Global, Window};
-use serenade_core::{VideoId, catalogue::Song};
+use serenade_core::{VideoId, catalogue::Song, settings::Settings};
 use serenade_player::{Command, Message, Order};
 use serenade_store::{SettingsFile, SongStore, Store};
 
@@ -135,12 +135,14 @@ impl Desk {
                 }
                 let wishes = Look::of(cx).wishes();
                 let has_new_look = wishes.choice != settings.theme
+                    || wishes.colours != settings.colours
                     || wishes.tint_percent != settings.tint_percent
                     || wishes.file_name != settings.theme_file;
                 if has_new_look {
                     let file = Desk::of(cx).theme_file(settings.theme_file.as_deref());
                     Look::change(cx, |wishes| {
                         wishes.choice = settings.theme;
+                        wishes.colours = settings.colours;
                         wishes.tint_percent = settings.tint_percent;
                         wishes.file_name.clone_from(&settings.theme_file);
                         wishes.file = file;
@@ -195,6 +197,11 @@ impl Desk {
     pub fn play(cx: &mut App, command: Command) {
         let playing = Self::of(cx).playing.clone();
         playing.update(cx, |playing, cx| playing.send(command, cx));
+    }
+
+    pub fn change_settings(cx: &mut App, change: impl FnOnce(&mut Settings)) {
+        let preferences = Self::of(cx).preferences.clone();
+        preferences.update(cx, |preferences, cx| preferences.change(cx, change));
     }
 
     pub fn watch(song: &Song, cx: &mut App) {

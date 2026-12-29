@@ -1,17 +1,26 @@
 use std::{sync::Arc, time::Duration};
 
-use serenade_core::stream::{LoadId, Stream};
+use serenade_core::{
+    effects::Tune,
+    stream::{LoadId, Stream},
+};
 
-use super::timeline::frame_at;
+use super::{
+    Join,
+    reel::Reel,
+    timeline::{Place, frame_at},
+};
 use crate::{
     CHANNELS, RATE,
     decode::End,
+    effects::{Blend, Sound, Stretcher},
     speaker::Entry,
-    track::{Source, Track},
+    track::Source,
 };
 
 const LOWEST_GAIN_DB: f32 = -20.0;
 const GAIN_STEP: f32 = 1.0 / (RATE as f32 * 4.0);
+const ENOUGH_FOR_A_FADE: usize = RATE as usize / 2;
 
 pub struct NumberedSource {
     pub number: u64,
@@ -20,46 +29,58 @@ pub struct NumberedSource {
 
 pub struct Song {
     pub load: LoadId,
+    pub join: Join,
     pub duration: Duration,
     pub source: NumberedSource,
-    pub track: Track,
     pub told_near_end: bool,
     pub told_damage: bool,
-    following: Option<Following>,
+    reel: Reel,
+    tune: Tune,
+    stretcher: Option<Stretcher>,
+    stretched_from: u64,
+    blend: Blend,
     gain: f32,
     wanted_gain: f32,
 }
 
-enum Following {
-    Waiting,
-    Ready(Track),
-}
-
 impl Song {
-    pub fn new(load: LoadId, stream: &Stream, source: NumberedSource, start: Duration) -> Self {
+    pub fn new(
+        load: LoadId,
+        join: Join,
+        stream: &Stream,
+        source: NumberedSource,
+        start: Duration,
+    ) -> Self {
         let gain = gain_for(stream.loudness_db);
-        let entry = entry_at(start);
+        let reel = Reel::start(source.source.clone(), frame_at(start), entry_at(start));
         Self {
             load,
+            join,
             duration: stream.duration,
-            track: Track::start(source.source.clone(), frame_at(start), entry),
             source,
             told_near_end: false,
             told_damage: false,
-            following: None,
+            reel,
+            tune: Tune::default(),
+            stretcher: None,
+            stretched_from: 0,
+            blend: Blend::default(),
             gain,
             wanted_gain: gain,
         }
     }
 
     pub fn play_from(&mut self, start: Duration) {
-        self.following = None;
-        let entry = entry_at(start);
-        self.track = Track::start(self.source.source.clone(), frame_at(start), entry);
+        let source = self.source.source.clone();
+        let skips_silence = self.reel.skips_silence();
+        self.reel = Reel::start(source, frame_at(start), entry_at(start));
+        self.reel.skip_silence(skips_silence);
+        self.stretcher = None;
+        self.blend = Blend::default();
     }
 
     pub fn can_go_on_with(&self, stream: &Stream) -> bool {
-        self.track.end() != Some(End::Damaged)
+        self.reel.end() != Some(End::Damaged)
             && self.source.source.codec == stream.codec
             && self.source.source.pieces.accepts(stream)
     }
@@ -70,42 +91,17 @@ impl Song {
 
     pub fn change_source(&mut self, source: NumberedSource) {
         self.source.source.pieces.end_at_gap();
+        self.reel.change_source(source.source.clone());
         self.source = source;
         self.told_damage = false;
-        self.following = Some(Following::Waiting);
     }
 
     pub fn prepare_following(&mut self) {
-        if !matches!(self.following, Some(Following::Waiting)) {
-            return;
-        }
-        match self.track.end() {
-            Some(End::OfSource | End::Damaged) => {
-                let (source, start) = (self.source.source.clone(), self.track.end_frame());
-                let track = Track::start(source, start, Entry::Soft);
-                self.following = Some(Following::Ready(track));
-            }
-            Some(_) => self.following = None,
-            None => {}
-        }
-    }
-
-    pub fn move_to_following(&mut self) -> bool {
-        self.prepare_following();
-        match self.following.take() {
-            Some(Following::Ready(track)) => {
-                self.track = track;
-                true
-            }
-            other => {
-                self.following = other;
-                false
-            }
-        }
+        self.reel.prepare_following();
     }
 
     pub fn has_unreported_damage(&self) -> bool {
-        self.track.end() == Some(End::Damaged) && self.following.is_none() && !self.told_damage
+        self.reel.has_nothing_to_follow_damage() && !self.told_damage
     }
 
     pub fn share_gain_with(&mut self, next: &mut Self) {
@@ -118,12 +114,147 @@ impl Song {
         self.gain = previous.gain;
     }
 
+    pub fn skip_silence(&mut self, skips: bool) {
+        self.reel.skip_silence(skips);
+    }
+
+    pub fn set_tune(&mut self, tune: Tune) {
+        if tune == self.tune {
+            return;
+        }
+        self.tune = tune;
+        let has_begun = self.reel.index() > 0;
+        match &mut self.stretcher {
+            None if has_begun => self.start_stretching_in_the_middle(),
+            None => {}
+            Some(_) if tune.is_normal() => self.stop_stretching(),
+            Some(stretcher) => {
+                if stretcher.set_tune(tune).is_err() {
+                    self.give_up_stretching();
+                }
+            }
+        }
+    }
+
+    pub fn place(&mut self) -> Place {
+        let (index, rate) = match &self.stretcher {
+            Some(stretcher) => (
+                self.stretched_from as f64 + stretcher.place(),
+                stretcher.rate(),
+            ),
+            None => (self.reel.index() as f64, 1.0),
+        };
+        Place {
+            frame: self.reel.frame_at(index),
+            rate,
+        }
+    }
+
+    pub fn length(&self) -> f64 {
+        frame_at(self.duration) as f64 / self.tune.speed.factor()
+    }
+
+    pub fn left(&mut self) -> f64 {
+        let end = self.reel.known_end();
+        let end = end.unwrap_or_else(|| frame_at(self.duration)) as f64;
+        let place = self.place();
+        let left = (end - place.frame).max(0.0);
+        let loaded = self.reel.loaded();
+        let is_running_dry = self.reel.known_end().is_none() && loaded < ENOUGH_FOR_A_FADE;
+        let left = if is_running_dry {
+            left.min(loaded as f64)
+        } else {
+            left
+        };
+        left / place.rate
+    }
+
+    pub fn is_ready_for_a_fade(&self) -> bool {
+        self.reel.loaded() >= ENOUGH_FOR_A_FADE || self.reel.known_end().is_some()
+    }
+
+    pub fn available(&mut self, wanted: usize) -> usize {
+        if self.stretcher.is_none() && !self.tune.is_normal() {
+            self.start_stretching();
+        }
+        let Some(stretcher) = &mut self.stretcher else {
+            return self.reel.readable().min(wanted);
+        };
+        if let Ok(frames) = stretcher.available(wanted, &mut self.reel) {
+            return frames;
+        }
+        self.give_up_stretching();
+        self.reel.readable().min(wanted)
+    }
+
+    pub fn is_at_end(&self) -> bool {
+        match &self.stretcher {
+            Some(stretcher) => stretcher.is_at_end(),
+            None => self.reel.is_at_end(),
+        }
+    }
+
     pub fn read(&mut self, out: &mut [f32]) {
-        self.track.read(out);
+        self.read_unlevelled(out);
+        self.blend.apply(out);
         for frame in out.as_chunks_mut::<CHANNELS>().0 {
             self.gain += (self.wanted_gain - self.gain).clamp(-GAIN_STEP, GAIN_STEP);
             frame.iter_mut().for_each(|sample| *sample *= self.gain);
         }
+    }
+
+    fn read_unlevelled(&mut self, out: &mut [f32]) {
+        match &mut self.stretcher {
+            Some(stretcher) => {
+                if stretcher.read(out).is_err() {
+                    self.give_up_stretching();
+                }
+            }
+            None => self.reel.read(out),
+        }
+    }
+
+    fn start_stretching(&mut self) {
+        match Stretcher::new(self.tune) {
+            Ok(stretcher) => {
+                self.stretched_from = self.reel.index();
+                self.stretcher = Some(stretcher);
+            }
+            Err(_) => self.tune = Tune::default(),
+        }
+    }
+
+    fn start_stretching_in_the_middle(&mut self) {
+        let frames = self.reel.readable().min(Blend::FRAMES);
+        let mut direct = vec![0.0; frames * CHANNELS];
+        self.reel.read(&mut direct);
+        self.reel.give_back(direct.clone().into());
+        self.blend_from(direct);
+        self.start_stretching();
+    }
+
+    fn stop_stretching(&mut self) {
+        let Some(mut stretcher) = self.stretcher.take() else {
+            return;
+        };
+        let frames = stretcher.available(Blend::FRAMES, &mut self.reel);
+        let mut stretched = vec![0.0; frames.unwrap_or(0) * CHANNELS];
+        self.reel.give_back(stretcher.unheard_source());
+        if stretcher.read(&mut stretched).is_ok() {
+            self.blend_from(stretched);
+        }
+    }
+
+    fn give_up_stretching(&mut self) {
+        self.tune = Tune::default();
+        if let Some(stretcher) = self.stretcher.take() {
+            self.reel.give_back(stretcher.unheard_source());
+        }
+    }
+
+    fn blend_from(&mut self, mut old: Vec<f32>) {
+        self.blend.apply(&mut old);
+        self.blend = Blend::from_old_sound(old);
     }
 }
 

@@ -3,6 +3,7 @@
 pub mod account;
 pub mod brand;
 pub mod catalogue;
+pub mod effects;
 pub mod helper;
 mod ids;
 pub mod link;

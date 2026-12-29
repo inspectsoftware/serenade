@@ -54,6 +54,7 @@ symphonia = { version = "0.6.1", default-features = false, features = ["mkv", "i
 tao = "0.38.0"
 tempfile = "3.27.0"
 thiserror = "2.0.27"
+timestretch = { version = "0.17.0", default-features = false }
 tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 tracing-appender = "0.2.6"
@@ -110,6 +111,12 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.symphonia-core]
+opt-level = 3
+
+[profile.dev.package.timestretch]
+opt-level = 3
+
+[profile.dev.package.timestretch-core]
 opt-level = 3
 
 [profile.release]

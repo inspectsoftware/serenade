@@ -32,7 +32,7 @@ impl Default for WindowMemory {
             is_maximized: false,
             side: None,
             mini_place: None,
-            hues: Hues::NEUTRAL,
+            hues: Hues::SERENADE,
         }
     }
 }

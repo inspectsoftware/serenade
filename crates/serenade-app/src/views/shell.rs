@@ -25,7 +25,7 @@ use crate::{
     frame::{Frame, MARGIN, SIDE_PANEL},
     keys::{
         APP, CloseTop, FindMusic, GoBack, GoForward, OpenSettings, ToggleLyrics, ToggleMini,
-        ToggleNowPlaying, TogglePlay, ToggleQueue,
+        ToggleNowPlaying, TogglePlay, ToggleQueue, ToggleSound,
     },
     router::{self, Moved, Route, Shown},
     texts,
@@ -355,6 +355,9 @@ impl Render for Shell {
             })
             .on_action(|_: &ToggleLyrics, window, cx| {
                 Desk::toggle_side(Side::Lyrics, window, cx);
+            })
+            .on_action(|_: &ToggleSound, window, cx| {
+                Desk::toggle_side(Side::Sound, window, cx);
             })
             .on_action(|_: &ToggleNowPlaying, window, cx| {
                 Desk::toggle_now_playing(window, cx);

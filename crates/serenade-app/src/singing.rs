@@ -50,16 +50,22 @@ pub enum Words {
 struct Clock {
     at: Duration,
     seen: Instant,
+    rate: f64,
     is_moving: bool,
 }
 
 impl Clock {
     fn at(&self, now: Instant) -> Duration {
         if self.is_moving {
-            self.at + now.saturating_duration_since(self.seen)
+            let passed = now.saturating_duration_since(self.seen);
+            self.at + passed.mul_f64(self.rate)
         } else {
             self.at
         }
+    }
+
+    fn until(&self, at: Duration, now: Instant) -> Duration {
+        at.saturating_sub(self.at(now)).div_f64(self.rate)
     }
 }
 
@@ -95,6 +101,7 @@ impl Singing {
             clock: Clock {
                 at: Duration::ZERO,
                 seen: Instant::now(),
+                rate: Position::default().rate,
                 is_moving: false,
             },
             looking: None,
@@ -271,7 +278,9 @@ impl Singing {
         let expected = self.clock.at(now);
         self.clock.at = position.at;
         self.clock.seen = now;
-        let is_noise = position.at < expected && expected - position.at < CLOCK_NOISE;
+        self.clock.rate = position.rate;
+        let noise = CLOCK_NOISE.mul_f64(position.rate);
+        let is_noise = position.at < expected && expected - position.at < noise;
         if !self.arrangement.read(cx).shows_lyrics() {
             return;
         }
@@ -311,7 +320,7 @@ impl Singing {
             Some(known.shift.to_song(next))
         });
         if let Some(next) = next {
-            let wait = next.saturating_sub(self.clock.at(cx.background_executor().now()));
+            let wait = self.clock.until(next, cx.background_executor().now());
             self.waiting = Some(cx.spawn(async move |singing, cx| {
                 cx.background_executor().timer(wait).await;
                 let _ = singing.update(cx, |singing, cx| singing.sing(cx));

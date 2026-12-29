@@ -502,7 +502,11 @@ impl Backup {
                 }
                 if doing != Doing::Loading {
                     song.at = at;
-                    tell(Event::Position { load, at });
+                    tell(Event::Position {
+                        load,
+                        at,
+                        rate: 1.0,
+                    });
                 }
                 let left = song.length.map(|length| length.saturating_sub(at));
                 if song.has_sounded && !song.is_near_end && left.is_some_and(|it| it <= NEAR_END) {

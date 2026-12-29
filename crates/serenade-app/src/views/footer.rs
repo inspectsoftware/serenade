@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, FontWeight, MouseButton, MouseDownEvent, Render, Role,
-    ScrollEvent, SharedString, TestSupportExt, Window,
+    AnyElement, App, ClickEvent, Context, Entity, FontWeight, MouseButton, MouseDownEvent, Render,
+    Role, ScrollEvent, SharedString, TestSupportExt, Window,
     component::input::{Input, InputEvent, InputState},
     deferred, div,
     prelude::*,
@@ -11,6 +11,7 @@ use serenade_audio::{DeviceState, PlayState};
 use serenade_core::{
     Volume,
     catalogue::{PageLink, Song},
+    effects::Speed,
     queue::Repeat,
 };
 use serenade_player::Command;
@@ -20,6 +21,7 @@ use super::{
     mini,
     page::names,
     seek::{SeekBar, length_now},
+    sound::{pitch_label, sleep_label, sleep_menu, speed_label},
     transport,
 };
 use crate::{
@@ -279,6 +281,10 @@ impl Footer {
                 texts::clock(length)
             }))
             .children(backup)
+            .when(frame.has_sound_button, |time| {
+                time.children(tune_chip(frame.side_panel_covers, cx))
+                    .children(sleep_chip(frame.side_panel_covers, cx))
+            })
     }
 
     fn device(&self, cx: &App) -> Option<AnyElement> {
@@ -340,7 +346,7 @@ impl Footer {
             .justify_end()
             .gap(u(4.0))
             .children(self.device(cx))
-            .when_some(song.filter(|_| frame.has_volume_track), |end, song| {
+            .when_some(song.filter(|_| !frame.side_panel_covers), |end, song| {
                 end.child(
                     IconButton::new("video", Icon::Video, texts::watch_video())
                         .press(move |_, _, cx| Desk::watch(&song, cx)),
@@ -356,6 +362,13 @@ impl Footer {
                     .on(side == Some(Side::Queue))
                     .press(|_, window, cx| Desk::toggle_side(Side::Queue, window, cx)),
             )
+            .when(frame.has_sound_button, |end| {
+                end.child(
+                    IconButton::new("sound", Icon::Sound, texts::sound())
+                        .on(side == Some(Side::Sound))
+                        .press(|_, window, cx| Desk::toggle_side(Side::Sound, window, cx)),
+                )
+            })
             .child(
                 div()
                     .id("volume-area")
@@ -486,13 +499,19 @@ impl Render for Footer {
         let song = self.song(frame, window, cx);
         let end = self.end(frame, cx);
         let look = Look::of(cx);
-        let is_narrow = !frame.has_volume_track;
-        let (left, right) = if is_narrow {
-            (180.0, 112.0)
-        } else if frame.has_wide_sidebar {
-            (276.0, 352.0)
+        let left = match (frame.side_panel_covers, frame.has_wide_sidebar) {
+            (false, _) => 276.0,
+            (true, true) => 210.0,
+            (true, false) => 180.0,
+        };
+        let right = if !frame.has_sound_button {
+            112.0
+        } else if !frame.has_volume_track {
+            148.0
+        } else if frame.side_panel_covers {
+            352.0
         } else {
-            (180.0, 352.0)
+            388.0
         };
         div()
             .id("footer")
@@ -542,34 +561,105 @@ pub fn ad_label(left: Duration, cx: &App) -> AnyElement {
 }
 
 fn backup_chip(why: SharedString, is_short: bool, cx: &App) -> AnyElement {
-    let look = Look::of(cx);
-    let (raised, muted, text) = (look.raised, look.muted, look.text);
     let about = texts::backup_player_why(why.to_string());
-    div()
-        .id("backup-player")
-        .role(Role::Button)
-        .aria_label(texts::backup_player())
-        .aria_description(about.clone())
-        .test_support()
-        .tab_index(0)
-        .flex_none()
-        .h(u(22.0))
-        .px(u(if is_short { 4.5 } else { 8.0 }))
-        .flex()
-        .items_center()
-        .gap(u(5.0))
-        .rounded_full()
-        .bg(raised)
-        .text_size(u(11.5))
-        .text_color(muted)
-        .cursor_pointer()
-        .hover(move |chip| chip.text_color(text))
-        .focus_visible(focus_ring(cx))
-        .tooltip(tip(about.clone()))
-        .on_click(move |_, _, cx| Notice::news(about.clone()).show(cx))
-        .child(icon(Icon::Info, 13.0).text_color(muted))
-        .when(!is_short, |chip| chip.child(texts::backup_player()))
-        .into_any_element()
+    let news = about.clone();
+    let chip = Chip {
+        id: "backup-player",
+        icon: Icon::Info,
+        text: texts::backup_player(),
+        about,
+        is_short,
+    };
+    chip.show(move |_, _, cx| Notice::news(news.clone()).show(cx), cx)
+}
+
+fn sleep_chip(is_short: bool, cx: &App) -> Option<AnyElement> {
+    let sleep = Desk::of(cx).playing.read(cx).now().sleep?;
+    let text = sleep_label(sleep);
+    let chip = Chip {
+        id: "sleep-timer",
+        icon: Icon::Sleep,
+        about: texts::sleep_timer_is(text.to_string()),
+        text,
+        is_short,
+    };
+    Some(chip.show(sleep_menu, cx))
+}
+
+fn tune_chip(is_short: bool, cx: &App) -> Option<AnyElement> {
+    let playing = Desk::of(cx).playing.read(cx);
+    let tune = playing.now().tune;
+    if tune.is_normal() || playing.why_official().is_some() {
+        return None;
+    }
+    let (speed, pitch) = (speed_label(tune.speed), pitch_label(tune.pitch));
+    let chip = Chip {
+        id: "tune",
+        icon: Icon::Sound,
+        text: if tune.speed == Speed::NORMAL {
+            pitch.clone()
+        } else {
+            speed.clone()
+        },
+        about: texts::speed_and_pitch_are(pitch.to_string(), speed.to_string()),
+        is_short,
+    };
+    let open = |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+        Desk::arrange(cx, |arrangement| arrangement.open(Side::Sound));
+        window.refresh();
+    };
+    Some(chip.show(open, cx))
+}
+
+struct Chip {
+    id: &'static str,
+    icon: Icon,
+    text: SharedString,
+    about: SharedString,
+    is_short: bool,
+}
+
+impl Chip {
+    fn show(
+        self,
+        act: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        cx: &App,
+    ) -> AnyElement {
+        let Self {
+            id,
+            icon: picture,
+            text: label,
+            about,
+            is_short,
+        } = self;
+        let look = Look::of(cx);
+        let (raised, muted, text) = (look.raised, look.muted, look.text);
+        div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(label.clone())
+            .aria_description(about.clone())
+            .test_support()
+            .tab_index(0)
+            .flex_none()
+            .h(u(22.0))
+            .px(u(if is_short { 4.5 } else { 8.0 }))
+            .flex()
+            .items_center()
+            .gap(u(5.0))
+            .rounded_full()
+            .bg(raised)
+            .text_size(u(11.5))
+            .text_color(muted)
+            .cursor_pointer()
+            .hover(move |chip| chip.text_color(text))
+            .focus_visible(focus_ring(cx))
+            .tooltip(tip(about))
+            .on_click(act)
+            .child(icon(picture, 13.0).text_color(muted))
+            .when(!is_short, |chip| chip.whitespace_nowrap().child(label))
+            .into_any_element()
+    }
 }
 
 fn percent(value: u8) -> SharedString {

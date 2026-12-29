@@ -342,6 +342,50 @@ stay-on-top = Stay on top of other windows
 back-to-window = Back to the large window
 mini-cannot-open = The mini player could not open.
 
+## Sound
+
+sound = Sound
+sound-rests = Rests while YouTube’s own player plays this song.
+speed = Speed
+pitch = Pitch
+semitones = { $count ->
+    [one] { $written } semitone
+   *[other] { $written } semitones
+}
+speed-and-pitch-are = Speed { $speed }, pitch { $pitch }
+normal-tune = Normal speed and pitch
+equalizer = Equalizer
+preamp = Preamp
+band = { $hertz } Hz
+decibels = { $written } dB
+preset-custom = Own mix
+preset-flat = Flat
+preset-more-bass = More bass
+preset-less-bass = Less bass
+preset-more-treble = More treble
+preset-less-treble = Less treble
+preset-voices = Voices
+preset-acoustic = Acoustic
+preset-classical = Classical
+preset-electronic = Electronic
+preset-hip-hop = Hip-hop
+preset-jazz = Jazz
+preset-pop = Pop
+preset-rock = Rock
+preset-small-speakers = Small speakers
+preset-late-night = Late night
+keep-preset = Save as your own preset
+preset-name = Name of the preset
+forget-preset = Remove the preset “{ $name }”
+sleep-timer = Sleep timer
+sleep-timer-is = Sleep timer: { $when }
+sleep-off = Off
+sleep-in = { $minutes } min
+sleep-after = { $minutes } minutes
+sleep-longer = { $minutes } minutes more
+sleep-after-song = End of this song
+sleep-after-queue = End of the queue
+
 ## First start
 
 welcome = Welcome to { $name }
@@ -404,8 +448,12 @@ theme-hint = Light, dark or the same as Windows.
 theme-system = Same as Windows
 theme-light = Light
 theme-dark = Dark
-tint = Colour from the cover
-tint-hint = How strongly the playing song’s cover colours the window.
+colours = Colours
+colours-hint = Serenade’s own red, or the colours of the playing song’s cover.
+colours-serenade = Serenade red
+colours-cover = From the cover
+tint = Colour strength
+tint-hint = How strongly the window is coloured. At 0 % it is grey.
 theme-file = Theme file
 theme-file-hint = Your own colours, font and corners.
 theme-file-none = None
@@ -420,6 +468,15 @@ device = Sound device
 device-hint = Where the music plays.
 device-default = Same as Windows
 device-missing = A device that is not connected
+open = Open
+equalizer-and-more = Equalizer, speed and sleep timer
+equalizer-and-more-hint = In the Sound panel, which also opens with the E key.
+crossfade = Crossfade
+crossfade-hint = One song fades into the next. Songs of the same album keep playing without a gap.
+crossfade-off = Off
+seconds = { $count } s
+skip-silence = Skip silence
+skip-silence-hint = Leaves out quiet stretches longer than a second and a half.
 pause-on-unplug = Pause when headphones are unplugged
 pause-on-unplug-hint = Otherwise the music goes on with the next device.
 skip-disliked = Skip songs you dislike

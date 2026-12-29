@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub enum Side {
     Queue,
     Lyrics,
+    Sound,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -46,6 +47,11 @@ impl Arrangement {
 
     pub fn toggle(&mut self, side: Side) {
         self.side = (self.side() != Some(side)).then_some(side);
+        self.fills_window = false;
+    }
+
+    pub fn open(&mut self, side: Side) {
+        self.side = Some(side);
         self.fills_window = false;
     }
 

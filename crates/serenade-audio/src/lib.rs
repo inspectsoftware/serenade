@@ -2,6 +2,7 @@
 
 mod decode;
 mod download;
+mod effects;
 mod engine;
 mod opus;
 mod output;

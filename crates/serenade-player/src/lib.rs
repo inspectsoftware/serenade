@@ -8,6 +8,7 @@ mod helper;
 mod listener;
 mod player;
 mod saving;
+mod sleep;
 mod slot;
 #[cfg(test)]
 mod tests;
@@ -17,3 +18,4 @@ pub use helper::{Link, StartHelper, helper_beside_this_app};
 pub use listener::{Listener, Pass};
 pub use player::{Command, Message, Now, Parts, Player, Position, View};
 pub use saving::{OnlineShelves, Order, Pause, Saver, SaverParts, SavingView, Shelves, SongMark};
+pub use sleep::{Sleep, SleepRule};

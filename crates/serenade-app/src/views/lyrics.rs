@@ -752,10 +752,7 @@ fn may_ask_lrclib(cx: &App) -> bool {
 
 fn use_lrclib_button() -> Button {
     Button::new("use-lrclib", texts::use_lrclib()).press(|_, _, cx| {
-        let preferences = Desk::of(cx).preferences.clone();
-        preferences.update(cx, |preferences, cx| {
-            preferences.change(cx, |settings| settings.lrclib_lyrics = true);
-        });
+        Desk::change_settings(cx, |settings| settings.lrclib_lyrics = true);
     })
 }
 

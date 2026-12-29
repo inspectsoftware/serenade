@@ -47,7 +47,9 @@ impl Welcome {
                 Switch::new(id)
                     .checked(is_on)
                     .accessibility_label(label)
-                    .on_click(move |is_on, _, cx| change(cx, |settings| set(settings, *is_on))),
+                    .on_click(move |is_on, _, cx| {
+                        Desk::change_settings(cx, |settings| set(settings, *is_on))
+                    }),
             )
             .into_any_element()
     }
@@ -137,11 +139,6 @@ impl Render for Welcome {
 }
 
 fn finish(cx: &mut App) {
-    change(cx, |settings| settings.is_set_up = true);
+    Desk::change_settings(cx, |settings| settings.is_set_up = true);
     router::open(Route::Home, cx);
-}
-
-fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
-    let preferences = Desk::of(cx).preferences.clone();
-    preferences.update(cx, |preferences, cx| preferences.change(cx, change));
 }

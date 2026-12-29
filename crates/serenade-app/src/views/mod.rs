@@ -14,6 +14,7 @@ pub mod shell;
 pub mod side_panel;
 pub mod sidebar;
 pub mod sign_in;
+pub mod sound;
 pub mod title_bar;
 pub mod transport;
 pub mod welcome;

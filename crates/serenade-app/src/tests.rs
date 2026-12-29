@@ -1,6 +1,7 @@
 mod accounts;
 mod clerk;
 mod downloads;
+mod sound;
 
 use std::{
     collections::HashMap,
@@ -21,10 +22,11 @@ use serenade_core::{
         Continuation, Cover, Found, Item, Named, Page, PageLink, Song, SongKind, Suggestions,
         UpNext,
     },
+    effects::Tune,
     lyrics::{Lyrics, LyricsSource, LyricsText, Shift, TimedLine},
     provider::{Reason, ResolveError, Tried},
     queue::{AddedBy, Batch, EntryId, Queue},
-    settings::{Settings, ThemeChoice},
+    settings::{ColourChoice, Settings, ThemeChoice},
     stream::WayId,
 };
 use serenade_innertube::{
@@ -271,6 +273,7 @@ impl Stand {
             Look::start(
                 Wishes {
                     choice: ThemeChoice::Dark,
+                    colours: ColourChoice::Serenade,
                     tint_percent: 100,
                     file_name: None,
                     file: None,
@@ -483,6 +486,8 @@ fn playing_nothing() -> View {
             is_finding_similar: false,
             device: None,
             devices: Vec::new(),
+            tune: Tune::default(),
+            sleep: None,
         },
     }
 }
@@ -985,4 +990,24 @@ async fn the_mini_player_plays_and_leads_back(cx: &mut TestAppContext) {
     assert_eq!(cx.windows().len(), 1);
     let mini = cx.update(|cx| Desk::of(cx).arrangement.read(cx).mini);
     assert_eq!(mini, Mini::Closed);
+}
+
+#[gpui_kit::test]
+async fn the_window_is_red_until_colours_from_the_cover_are_chosen(cx: &mut TestAppContext) {
+    let _stand = Stand::new(cx).await;
+    let accent = |cx: &mut TestAppContext| cx.update(|cx| Look::of(cx).accent);
+    let hue_of_red = 0.0..0.03;
+    let red = accent(cx);
+    assert!(hue_of_red.contains(&red.h), "{red:?}");
+    let blue_cover = Hues::new(250.0, 250.0);
+    cx.update(|cx| Look::change(cx, |wishes| wishes.hues = blue_cover));
+    assert_eq!(accent(cx), red);
+    let choose = |colours, cx: &mut TestAppContext| {
+        cx.update(|cx| Desk::change_settings(cx, |settings| settings.colours = colours));
+        cx.run_until_parked();
+    };
+    choose(ColourChoice::Cover, cx);
+    assert!((0.5..0.7).contains(&accent(cx).h), "{:?}", accent(cx));
+    choose(ColourChoice::Serenade, cx);
+    assert_eq!(accent(cx), red);
 }

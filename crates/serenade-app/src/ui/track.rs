@@ -1,8 +1,8 @@
 use gpui_kit::{
     App, Bounds, Context, EventEmitter, FocusHandle, Focusable, IntoElement, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Orientation, Pixels, Render, Role,
-    ScrollDelta, ScrollEvent, SharedString, TestSupportExt, Window, canvas, div, prelude::*, px,
-    relative,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Orientation, Pixels, Point, Render,
+    Role, ScrollDelta, ScrollEvent, SharedString, TestSupportExt, Window, canvas, div, prelude::*,
+    px, relative,
 };
 
 use super::{button::FADED, focus_ring, u};
@@ -19,13 +19,16 @@ pub enum TrackEvent {
 type Describe = Box<dyn Fn(f32, &App) -> SharedString>;
 
 pub struct Track {
-    name: &'static str,
+    name: SharedString,
     label: SharedString,
     steps: f32,
     describe: Describe,
+    lies: Orientation,
+    rest: Option<f32>,
     value: f32,
     held: Option<f32>,
     is_off: bool,
+    is_muted: bool,
     bounds: Bounds<Pixels>,
     focus: FocusHandle,
 }
@@ -40,23 +43,36 @@ impl Focusable for Track {
 
 impl Track {
     pub fn new(
-        name: &'static str,
+        name: impl Into<SharedString>,
         label: SharedString,
         steps: f32,
         describe: impl Fn(f32, &App) -> SharedString + 'static,
         cx: &mut Context<Self>,
     ) -> Self {
         Self {
-            name,
+            name: name.into(),
             label,
             steps,
             describe: Box::new(describe),
+            lies: Orientation::Horizontal,
+            rest: None,
             value: 0.0,
             held: None,
             is_off: false,
+            is_muted: false,
             bounds: Bounds::default(),
             focus: cx.focus_handle().tab_index(0).tab_stop(true),
         }
+    }
+
+    pub fn upright(mut self) -> Self {
+        self.lies = Orientation::Vertical;
+        self
+    }
+
+    pub fn resting_at(mut self, rest: f32) -> Self {
+        self.rest = Some(rest);
+        self
     }
 
     pub fn show(&mut self, value: f32, cx: &mut Context<Self>) {
@@ -76,6 +92,13 @@ impl Track {
         }
     }
 
+    pub fn mute(&mut self, is_muted: bool, cx: &mut Context<Self>) {
+        if self.is_muted != is_muted {
+            self.is_muted = is_muted;
+            cx.notify();
+        }
+    }
+
     pub fn use_steps(&mut self, steps: f32) {
         self.steps = steps.max(1.0);
     }
@@ -84,14 +107,24 @@ impl Track {
         self.held.unwrap_or(self.value)
     }
 
-    fn at(&self, x: Pixels) -> f32 {
-        let width = self.bounds.size.width.max(px(1.0));
-        ((x - self.bounds.left()) / width).clamp(0.0, 1.0)
+    fn at(&self, place: Point<Pixels>) -> f32 {
+        let size = self.bounds.size;
+        let part = match self.lies {
+            Orientation::Horizontal => (place.x - self.bounds.left()) / size.width.max(px(1.0)),
+            Orientation::Vertical => (self.bounds.bottom() - place.y) / size.height.max(px(1.0)),
+        };
+        let part = part.clamp(0.0, 1.0);
+        match self.rest {
+            Some(_) => (part * self.steps).round() / self.steps,
+            None => part,
+        }
     }
 
-    fn hold(&mut self, x: Pixels, cx: &mut Context<Self>) {
-        let value = self.at(x);
-        self.held = Some(value);
+    fn hold(&mut self, place: Point<Pixels>, cx: &mut Context<Self>) {
+        let value = self.at(place);
+        if self.held.replace(value) == Some(value) {
+            return;
+        }
         cx.emit(TrackEvent::Moving(value));
         cx.notify();
     }
@@ -142,8 +175,17 @@ impl Track {
 impl Render for Track {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = Look::of(cx);
-        let (accent, text) = (look.accent, look.text);
+        let text = look.text;
+        let colour = if self.is_muted {
+            look.muted
+        } else {
+            look.accent
+        };
         let value = self.shown();
+        let rest = self.rest.unwrap_or(0.0);
+        let (from, to) = (rest.min(value), rest.max(value));
+        let is_upright = self.lies == Orientation::Vertical;
+        let always_has_thumb = self.rest.is_some();
         let track = cx.entity();
         let (is_held, is_off) = (self.held.is_some(), self.is_off);
         let hold = canvas(
@@ -157,7 +199,7 @@ impl Render for Track {
                 }
                 let moving = track.clone();
                 window.on_mouse_event(move |event: &MouseMoveEvent, _, _, cx| {
-                    moving.update(cx, |track, cx| track.hold(event.position.x, cx));
+                    moving.update(cx, |track, cx| track.hold(event.position, cx));
                 });
                 window.on_mouse_event(move |_: &MouseUpEvent, _, _, cx| {
                     track.update(cx, |track, cx| track.let_go(cx));
@@ -165,23 +207,27 @@ impl Render for Track {
             },
         );
         div()
-            .id(self.name)
-            .group(self.name)
-            .track_focus(&self.focus)
+            .id(self.name.clone())
+            .group(self.name.clone())
             .role(Role::Slider)
             .aria_label(self.label.clone())
-            .aria_orientation(Orientation::Horizontal)
+            .aria_orientation(self.lies)
             .aria_min_numeric_value(0.0)
             .aria_max_numeric_value(f64::from(self.steps))
             .aria_numeric_value(f64::from((value * self.steps).round()))
             .aria_value((self.describe)(value, cx))
             .test_support()
+            .track_focus(&self.focus)
             .relative()
             .flex()
-            .items_center()
-            .w_full()
-            .h(u(16.0))
             .rounded(u(4.0))
+            .map(|track| {
+                if is_upright {
+                    track.justify_center().h_full().w(u(16.0))
+                } else {
+                    track.items_center().w_full().h(u(16.0))
+                }
+            })
             .focus_visible(focus_ring(cx))
             .when(is_off, |track| track.opacity(FADED))
             .when(!is_off, |track| {
@@ -190,30 +236,55 @@ impl Render for Track {
                     cx.listener(|track, event: &MouseDownEvent, window, cx| {
                         window.prevent_default();
                         cx.stop_propagation();
-                        track.hold(event.position.x, cx);
+                        match track.rest {
+                            Some(rest) if event.click_count == 2 => track.set(rest, cx),
+                            _ => track.hold(event.position, cx),
+                        }
                     }),
                 )
             })
             .on_key_down(cx.listener(Self::key))
             .child(
                 div()
-                    .w_full()
-                    .h(u(4.0))
+                    .relative()
                     .rounded_full()
                     .bg(text.opacity(0.22))
-                    .child(div().h_full().w(relative(value)).rounded_full().bg(accent)),
+                    .map(|rail| {
+                        if is_upright {
+                            rail.h_full().w(u(4.0))
+                        } else {
+                            rail.w_full().h(u(4.0))
+                        }
+                    })
+                    .child(div().absolute().rounded_full().bg(colour).map(|fill| {
+                        let (start, length) = (relative(from), relative(to - from));
+                        if is_upright {
+                            fill.w_full().bottom(start).h(length)
+                        } else {
+                            fill.h_full().left(start).w(length)
+                        }
+                    })),
             )
             .child(
                 div()
                     .absolute()
-                    .left(relative(value))
-                    .ml(u(-6.0))
                     .size(u(12.0))
                     .rounded_full()
-                    .bg(accent)
-                    .when(!is_held, |thumb| thumb.invisible())
-                    .when(!is_held && !is_off, |thumb| {
-                        thumb.group_hover(self.name, |thumb| thumb.visible())
+                    .bg(colour)
+                    .map(|thumb| {
+                        if is_upright {
+                            thumb.bottom(relative(value)).mb(u(-6.0))
+                        } else {
+                            thumb.left(relative(value)).ml(u(-6.0))
+                        }
+                    })
+                    .when(!is_held && !always_has_thumb, |thumb| {
+                        let thumb = thumb.invisible();
+                        if is_off {
+                            thumb
+                        } else {
+                            thumb.group_hover(self.name.clone(), |thumb| thumb.visible())
+                        }
                     }),
             )
             .child(hold.absolute().size_full())

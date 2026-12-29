@@ -1,128 +1,20 @@
-use std::time::{Duration, Instant};
+mod rig;
 
-use serenade_audio::{CHANNELS, Command, DeviceState, Engine, Event, Join, PlayState};
+use std::time::Duration;
+
+use rig::{ONE, Rig, TWO, alone, has_click};
+use serenade_audio::{CHANNELS, Command, DeviceState, Event, Join, PlayState};
 use serenade_core::{
     Volume,
-    stream::{LoadId, Stream, Why},
+    stream::{LoadId, Why},
 };
-use serenade_net::Net;
-use serenade_testkit::{
-    FRAMES_IN_A, FRAMES_IN_BOTH, FakeDevices, SoundServer, Trouble, noise_db, perfect_tone,
-};
-use tokio::sync::mpsc::UnboundedReceiver;
+use serenade_testkit::{FRAMES_IN_A, FRAMES_IN_BOTH, FakeDevices, Trouble, noise_db, perfect_tone};
 
-const LONGEST: Duration = Duration::from_secs(20);
 const SEGMENTS: [(&str, f64); 3] = [
     ("b0.aac", 2.020_136),
     ("b1.aac", 1.996_916),
     ("b2.aac", 1.878_617),
 ];
-const STEEPEST_TONE_STEP: f32 = 0.0145;
-const ENCODER_SETTLES: usize = 2_000;
-const ONE: LoadId = LoadId(1);
-const TWO: LoadId = LoadId(2);
-
-struct Rig {
-    engine: Engine,
-    events: UnboundedReceiver<Event>,
-    server: SoundServer,
-    devices: FakeDevices,
-}
-
-impl Rig {
-    fn new() -> Self {
-        Self::on(FakeDevices::plugged(&["speakers"]))
-    }
-
-    fn on(devices: FakeDevices) -> Self {
-        let server = SoundServer::start();
-        let net = Net::with_stand_in(server.address()).unwrap();
-        let for_engine = devices.clone();
-        let make = move |notice| for_engine.with_notice(notice);
-        let (songs, runtime) = (server.songs().clone(), server.runtime().clone());
-        let (engine, events) = Engine::start(net, songs, runtime, make).unwrap();
-        Self {
-            server,
-            devices,
-            engine,
-            events,
-        }
-    }
-
-    fn load(&self, load: LoadId, stream: &Stream) {
-        self.load_at(load, stream, Duration::ZERO);
-    }
-
-    fn load_at(&self, load: LoadId, stream: &Stream, start: Duration) {
-        self.engine.send(Command::Load {
-            load,
-            stream: stream.clone(),
-            start,
-            play: true,
-        });
-    }
-
-    fn prepare(&self, load: LoadId, stream: &Stream, join: Join) {
-        let stream = stream.clone();
-        self.engine.send(Command::Prepare { load, stream, join });
-    }
-
-    fn next(&mut self) -> Event {
-        let deadline = Instant::now() + LONGEST;
-        loop {
-            if let Ok(event) = self.events.try_recv() {
-                return event;
-            }
-            assert!(Instant::now() < deadline, "no event in time");
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
-
-    fn until(&mut self, wanted: &Event) -> Vec<Event> {
-        let mut seen = Vec::new();
-        let deadline = Instant::now() + LONGEST;
-        while seen.last() != Some(wanted) {
-            assert!(Instant::now() < deadline, "{wanted:?} missing in {seen:?}");
-            seen.push(self.next());
-        }
-        seen
-    }
-
-    fn until_idle(&mut self) -> Vec<Event> {
-        self.until(&Event::State(PlayState::Idle))
-    }
-
-    fn heard(&self) -> Vec<f32> {
-        trimmed(&self.devices.played_on("speakers"))
-    }
-}
-
-fn trimmed(sound: &[f32]) -> Vec<f32> {
-    let block = 480 * CHANNELS;
-    let is_silent = |block: &&[f32]| block.iter().all(|sample| *sample == 0.0);
-    let before = sound.chunks(block).take_while(is_silent).count() * block;
-    let after = sound.iter().rev().take_while(|sample| **sample == 0.0);
-    let end = sound.len() - after.count();
-    sound[before..end.max(before)].to_vec()
-}
-
-fn alone(stream: impl Fn(&SoundServer) -> Stream) -> Vec<f32> {
-    let mut rig = Rig::new();
-    let stream = stream(&rig.server);
-    rig.load(ONE, &stream);
-    rig.until_idle();
-    rig.heard()
-}
-
-fn has_click(sound: &[f32]) -> bool {
-    let after_the_encoder_settled = sound.iter().skip(ENCODER_SETTLES * CHANNELS);
-    let left: Vec<f32> = after_the_encoder_settled
-        .step_by(CHANNELS)
-        .copied()
-        .collect();
-    left.windows(2)
-        .any(|pair| (pair[1] - pair[0]).abs() > STEEPEST_TONE_STEP * 1.6)
-}
 
 #[test]
 fn joined_songs_equal_the_reference_sample_by_sample() {
@@ -164,7 +56,11 @@ fn a_seek_goes_to_the_exact_frame_without_a_click() {
     rig.until(&Event::Started(ONE));
     let to = Duration::from_secs(4);
     rig.engine.send(Command::Seek(to));
-    rig.until(&Event::Position { load: ONE, at: to });
+    rig.until(&Event::Position {
+        load: ONE,
+        at: to,
+        rate: 1.0,
+    });
     let events = rig.until_idle();
     assert!(!events.contains(&Event::Started(ONE)));
     let heard = rig.heard();
@@ -186,7 +82,7 @@ fn a_seek_past_the_end_ends_the_song() {
 
 #[test]
 fn skip_starts_the_prepared_song_at_once() {
-    let mut rig = Rig::new();
+    let mut rig = Rig::on(FakeDevices::plugged(&["speakers"]).in_real_time());
     let [a, b] = ["a.webm", "b.webm"].map(|file| rig.server.tone(file));
     rig.load(ONE, &a);
     rig.prepare(TWO, &b, Join::Other);

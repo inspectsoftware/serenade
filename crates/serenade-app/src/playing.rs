@@ -5,6 +5,7 @@ use serenade_audio::PlayState;
 use serenade_core::{
     PlaylistId, VideoId, Volume, brand,
     catalogue::{Continuation, Cover, Found, Item, Named, Song, SongKind},
+    effects::Tune,
     names,
     provider::{SimilarTo, Tried},
     queue::{Queue, Repeat},
@@ -411,7 +412,7 @@ impl Playing {
         self.colouring = Some(cx.spawn(async move |_, cx| {
             cx.background_executor().timer(BEFORE_NEW_HUES).await;
             let hues = match cover {
-                None => Hues::NEUTRAL,
+                None => Hues::SERENADE,
                 Some(cover) => {
                     let picture =
                         covers.read_with(cx, |covers, cx| covers.ask(&cover, COVER_FOR_HUES, cx));
@@ -491,6 +492,8 @@ fn nothing_yet() -> View {
             is_finding_similar: false,
             device: None,
             devices: Vec::new(),
+            tune: Tune::default(),
+            sleep: None,
         },
     }
 }

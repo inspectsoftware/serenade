@@ -20,6 +20,7 @@ rubato.workspace = true
 rusty-opus.workspace = true
 symphonia.workspace = true
 thiserror.workspace = true
+timestretch.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 url.workspace = true

@@ -1,11 +1,12 @@
 use gpui_kit::{
-    AnyElement, App, Context, Entity, FontWeight, Render, Role, SharedString, TestSupportExt,
+    AnyElement, App, Context, Div, Entity, FontWeight, Render, Role, SharedString, TestSupportExt,
     Window, div, prelude::*,
 };
 
 use super::{
     lyrics::{IN_SIDE_PANEL, LyricsView},
     queue::QueuePanel,
+    sound::SoundPanel,
 };
 use crate::{
     arrangement::Side,
@@ -21,6 +22,7 @@ const ROOM_AT_THE_RIGHT: f32 = 18.0;
 pub struct SidePanel {
     queue: Entity<QueuePanel>,
     lyrics: Entity<LyricsView>,
+    sound: Entity<SoundPanel>,
 }
 
 impl SidePanel {
@@ -34,15 +36,17 @@ impl SidePanel {
         Self {
             queue: cx.new(QueuePanel::new),
             lyrics,
+            sound: cx.new(SoundPanel::new),
         }
     }
 }
 
 impl Render for SidePanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let is_queue = Desk::of(cx).arrangement.read(cx).side() != Some(Side::Lyrics);
-        if is_queue {
-            return self.queue.clone().into_any_element();
+        match Desk::of(cx).arrangement.read(cx).side() {
+            None | Some(Side::Queue) => return self.queue.clone().into_any_element(),
+            Some(Side::Sound) => return self.sound.clone().into_any_element(),
+            Some(Side::Lyrics) => {}
         }
         div()
             .id("lyrics-panel")
@@ -64,13 +68,7 @@ pub fn head(shown: Side, between: AnyElement, cx: &App) -> impl IntoElement + us
         (Side::Lyrics, "tab-lyrics", texts::lyrics()),
     ];
     let tabs = tabs.map(|(side, id, label)| tab(side, id, label, side == shown, cx));
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .h(u(44.0))
-        .pl(u(16.0))
-        .pr(u(12.0))
+    line()
         .child(
             div()
                 .id("side-tabs")
@@ -81,10 +79,33 @@ pub fn head(shown: Side, between: AnyElement, cx: &App) -> impl IntoElement + us
                 .children(tabs),
         )
         .child(between)
-        .child(
-            IconButton::new("close-side", Icon::Close, texts::close())
-                .press(move |_, window, cx| Desk::toggle_side(shown, window, cx)),
-        )
+        .child(close(shown))
+}
+
+pub fn bare_head(title: SharedString, beside: Option<Div>, shown: Side) -> impl IntoElement {
+    let title = div()
+        .flex_1()
+        .min_w_0()
+        .truncate()
+        .text_size(u(15.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(title);
+    line().child(title).children(beside).child(close(shown))
+}
+
+fn line() -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(u(44.0))
+        .pl(u(16.0))
+        .pr(u(12.0))
+}
+
+fn close(shown: Side) -> IconButton {
+    IconButton::new("close-side", Icon::Close, texts::close())
+        .press(move |_, window, cx| Desk::toggle_side(shown, window, cx))
 }
 
 fn tab(side: Side, id: &'static str, label: SharedString, is_shown: bool, cx: &App) -> AnyElement {

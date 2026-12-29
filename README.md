@@ -11,6 +11,7 @@ Serenade is **not made by, connected to or endorsed by Google or YouTube**. YouT
 - Play YouTube Music with or without an account
 - Start fast and use little memory: a native window, and a browser part only when YouTube's own player is needed
 - Show synced lyrics, play without gaps, and work offline inside the app
+- Shape the sound: equalizer, crossfade, speed, pitch and skipped silence, plus a sleep timer
 - Send no telemetry, see [PRIVACY.md](PRIVACY.md)
 
 ## Build it

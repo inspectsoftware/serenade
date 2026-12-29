@@ -5,6 +5,7 @@ use serenade_core::{
     PageId, SecretUrl, VideoId, Volume,
     account::Marks,
     catalogue::{Cover, Named, Song, SongKind},
+    effects::{Pitch, Speed, Tune},
     queue::{AddedBy, Batch, Queue, Repeat},
     stream::{Codec, FileId, Stream, StreamSource, WayId},
 };
@@ -240,6 +241,11 @@ async fn the_queue_comes_back_as_it_was() {
     let current = queue.current().unwrap().id;
     store.save_position(Some(current), Duration::from_millis(1_234));
     store.save_volume(Volume::from(35), true);
+    let tune = Tune {
+        speed: Speed::from_percent(125),
+        pitch: Pitch::from_semitones(-2),
+    };
+    store.save_tune(tune);
     drop((store, songs));
 
     let (store, _songs) = open(folder.path(), 100);
@@ -247,6 +253,7 @@ async fn the_queue_comes_back_as_it_was() {
     assert_eq!(record.queue, queue.saved());
     assert_eq!(record.position, Duration::from_millis(1_234));
     assert_eq!((record.volume, record.is_muted), (Volume::from(35), true));
+    assert_eq!(record.tune, tune);
 }
 
 #[tokio::test]

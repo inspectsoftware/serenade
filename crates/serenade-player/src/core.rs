@@ -18,7 +18,7 @@ use serenade_services::{Cause, Feed, FeedError};
 use serenade_store::Store;
 use tokio::{
     sync::mpsc::{UnboundedReceiver, UnboundedSender},
-    time::{interval, sleep},
+    time::{Instant as Moment, interval, sleep, sleep_until},
 };
 
 use crate::{
@@ -28,6 +28,7 @@ use crate::{
     finder::{Finder, Found},
     listener::Listener,
     player::{Input, Outputs},
+    sleep::{SleepRule, SleepTimer},
     slot::{Play, Slot, Stage, Task},
 };
 
@@ -37,6 +38,7 @@ const REPLACEMENTS_WITHIN: Duration = Duration::from_mins(10);
 const COUNTS_AFTER: Duration = Duration::from_secs(30);
 const LONGEST_STEP: Duration = Duration::from_secs(5);
 const PREVIOUS_RESTARTS_AFTER: Duration = Duration::from_secs(3);
+const LONG_AFTER: Duration = Duration::from_hours(24);
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pace {
@@ -47,6 +49,7 @@ pub struct Pace {
     pub between_replacements: Duration,
     pub between_saves: Duration,
     pub between_feed_checks: Duration,
+    pub falling_asleep: Duration,
     pub with_backup: Patience,
 }
 
@@ -60,6 +63,7 @@ impl Default for Pace {
             between_replacements: Duration::from_secs(1),
             between_saves: Duration::from_secs(5),
             between_feed_checks: Duration::from_hours(1),
+            falling_asleep: Duration::from_secs(10),
             with_backup: Patience::default(),
         }
     }
@@ -84,6 +88,9 @@ pub struct Core<P> {
     loads: u64,
     position: Duration,
     must_save_position: bool,
+    rate: f64,
+    sleep_timer: Option<SleepTimer>,
+    loudness: f32,
     wants_to_play: bool,
     engine_state: PlayState,
     failed_in_a_row: usize,
@@ -147,6 +154,9 @@ impl<P: StreamProvider> Core<P> {
             loads: 0,
             position,
             must_save_position: false,
+            rate: 1.0,
+            sleep_timer: None,
+            loudness: 1.0,
             wants_to_play: false,
             engine_state: PlayState::Idle,
             failed_in_a_row: 0,
@@ -163,6 +173,8 @@ impl<P: StreamProvider> Core<P> {
         let mut saves = interval(self.pace.between_saves);
         let mut feed_checks = interval(self.pace.between_feed_checks);
         loop {
+            let now = Moment::now();
+            let next_yawn = self.sleep_timer.and_then(|timer| timer.next_change(now));
             tokio::select! {
                 input = inputs.recv() => match input {
                     None | Some(Input::Quit) => break,
@@ -173,6 +185,7 @@ impl<P: StreamProvider> Core<P> {
                     Some(BackupNews::Sound(event)) => self.hear(event),
                     Some(news) => self.hear_backup(news),
                 },
+                () = sleep_until(next_yawn.unwrap_or(now + LONG_AFTER)) => self.get_sleepier(),
                 _ = saves.tick() => self.save_position(),
                 _ = feed_checks.tick() => self.ask_feed(Cause::NewDay),
             }
@@ -249,6 +262,12 @@ impl<P: StreamProvider> Core<P> {
             Command::Repeat(repeat) => self.edit(|queue| queue.set_repeat(repeat)),
             Command::SetVolume(volume) => self.set_volume(volume, false),
             Command::Mute(is_muted) => self.set_volume(self.now.volume, is_muted),
+            Command::SetTune(tune) => {
+                self.now.tune = tune;
+                self.store.save_tune(tune);
+                self.apply_effects();
+            }
+            Command::SetSleepTimer(rule) => self.set_sleep_timer(rule),
             Command::UseSettings(settings) => {
                 self.settings = settings;
                 self.apply_settings();
@@ -270,9 +289,10 @@ impl<P: StreamProvider> Core<P> {
 
     fn hear(&mut self, event: Event) {
         match event {
-            Event::Position { load, at } => {
+            Event::Position { load, at, rate } => {
                 let slot = self.current.as_ref();
                 if slot.is_some_and(|slot| slot.load == load && !slot.is_over) {
+                    self.rate = rate;
                     self.set_position(at);
                     self.count_play(at);
                 }
@@ -288,7 +308,7 @@ impl<P: StreamProvider> Core<P> {
                 if let Some(slot) = self.current.as_mut().filter(|slot| slot.load == load) {
                     slot.is_over = true;
                     if !self.is_next_in_engine() {
-                        self.advance(Step::SongEnded);
+                        self.advance(self.step_after_song());
                     }
                 }
             }
@@ -396,7 +416,8 @@ impl<P: StreamProvider> Core<P> {
         if self.wants_to_play {
             return;
         }
-        let after = self.upcoming(Step::SongEnded);
+        self.wake_up();
+        let after = self.upcoming(self.step_after_song());
         let position = self.position;
         let Some(slot) = &mut self.current else {
             return;
@@ -477,6 +498,9 @@ impl<P: StreamProvider> Core<P> {
     }
 
     fn advance(&mut self, step: Step) {
+        if step != Step::Asked && self.sleeps_after_song() {
+            return self.finish();
+        }
         if let Some(entry) = self.upcoming(step) {
             return self.enter(entry, Duration::ZERO);
         }
@@ -491,6 +515,8 @@ impl<P: StreamProvider> Core<P> {
 
     fn finish(&mut self) {
         self.wants_to_play = false;
+        self.sleep_timer
+            .take_if(|timer| !matches!(timer, SleepTimer::At { .. }));
         self.set_position(Duration::ZERO);
         if let Some(slot) = &mut self.current {
             slot.is_over = true;
@@ -571,8 +597,61 @@ impl<P: StreamProvider> Core<P> {
         self.settings.skip_disliked && self.listener.dislikes(&song.id)
     }
 
+    fn step_after_song(&self) -> Step {
+        match self.sleep_timer {
+            Some(SleepTimer::EndOfQueue) => Step::SongEndedWithoutRepeat,
+            _ => Step::SongEnded,
+        }
+    }
+
+    fn sleeps_after_song(&self) -> bool {
+        matches!(self.sleep_timer, Some(SleepTimer::EndOfSong))
+    }
+
+    fn set_sleep_timer(&mut self, rule: Option<SleepRule>) {
+        let now = Moment::now();
+        self.sleep_timer = rule.map(|rule| SleepTimer::new(rule, self.pace.falling_asleep, now));
+        if self
+            .sleep_timer
+            .is_some_and(|timer| timer.ends_with_music())
+        {
+            self.similar.asking.take_if(|asking| !asking.is_new_station);
+        }
+        self.loudness = self.sleep_timer.map_or(1.0, |timer| timer.loudness(now));
+        self.apply_volume();
+        self.look_ahead();
+    }
+
+    fn get_sleepier(&mut self) {
+        let now = Moment::now();
+        let Some(timer) = self.sleep_timer else {
+            return;
+        };
+        if self.wants_to_play {
+            self.loudness = timer.loudness(now);
+            self.apply_volume();
+        }
+        if timer.is_over(now) {
+            self.sleep_timer = None;
+            if self.wants_to_play {
+                self.pause();
+            }
+        }
+    }
+
+    fn wake_up(&mut self) {
+        if self.sleep_timer.is_none() && self.loudness < 1.0 {
+            self.loudness = 1.0;
+            self.apply_volume();
+        }
+    }
+
     fn look_ahead(&mut self) {
-        let wanted = self.upcoming(Step::SongEnded);
+        let wanted = if self.sleeps_after_song() {
+            None
+        } else {
+            self.upcoming(self.step_after_song())
+        };
         if self
             .next
             .take_if(|next| Some(next.entry) != wanted)
@@ -836,6 +915,10 @@ impl<P: StreamProvider> Core<P> {
 
     fn find_similar(&mut self) {
         let is_wanted = self.settings.similar_songs_at_end || self.similar.is_station;
+        let ends_with_music = |timer: SleepTimer| timer.ends_with_music();
+        if self.sleep_timer.is_some_and(ends_with_music) {
+            return;
+        }
         let is_last = self.queue.repeat() == Repeat::Off
             && self.queue.songs_ahead(|song| self.is_unwanted(song)) == 0;
         let Some(slot) = &self.current else {
@@ -926,9 +1009,15 @@ impl<P: StreamProvider> Core<P> {
         let volume = if self.now.is_muted {
             Volume::from(0)
         } else {
-            self.now.volume
+            self.now.volume.softened(self.loudness)
         };
         self.decks.set_volume(volume);
+    }
+
+    fn apply_effects(&self) {
+        let effects = self.settings.effects(self.now.tune);
+        let engine = self.decks.engine();
+        engine.send(audio::Command::SetEffects(effects));
     }
 
     fn apply_settings(&mut self) {
@@ -952,6 +1041,7 @@ impl<P: StreamProvider> Core<P> {
         let pauses = settings.pause_on_unplug;
         engine.send(audio::Command::PauseOnLoss(pauses));
         self.finder.songs.set_limit(settings.song_cache_mb);
+        self.apply_effects();
     }
 
     /// YouTube's page adds what an account plays to its history, so a signed-in page has to
@@ -1032,6 +1122,7 @@ impl<P: StreamProvider> Core<P> {
     }
 
     fn expect_to_play(&mut self) {
+        self.wake_up();
         self.wants_to_play = true;
         self.failed_in_a_row = 0;
         self.decks.backup.pause_video();
@@ -1118,6 +1209,7 @@ impl<P: StreamProvider> Core<P> {
         self.now.state = self.state();
         self.now.can_undo_clear = self.cleared.is_some();
         self.now.is_finding_similar = self.similar.asking.is_some();
+        self.now.sleep = self.sleep_timer.map(|timer| timer.view(Moment::now()));
         let playable = self
             .current
             .as_ref()
@@ -1143,6 +1235,7 @@ impl<P: StreamProvider> Core<P> {
         let position = Position {
             entry: self.current.as_ref().map(|slot| slot.entry),
             at: self.position,
+            rate: self.rate,
         };
         self.outputs
             .position

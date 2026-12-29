@@ -17,6 +17,7 @@ const ROOM_FOR_NAMES: f32 = 150.0;
 const SIDE_PANEL_FITS: f32 = 1060.0;
 const SIDEBAR_FITS: f32 = 900.0;
 const VOLUME_FITS: f32 = 820.0;
+const SOUND_FITS: f32 = 640.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
@@ -24,6 +25,7 @@ pub struct Frame {
     pub has_wide_sidebar: bool,
     pub side_panel_covers: bool,
     pub has_volume_track: bool,
+    pub has_sound_button: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -73,6 +75,7 @@ impl Frame {
             has_wide_sidebar: width >= SIDEBAR_FITS,
             side_panel_covers: width < SIDE_PANEL_FITS,
             has_volume_track: width >= VOLUME_FITS,
+            has_sound_button: width >= SOUND_FITS,
         }
     }
 
@@ -106,12 +109,14 @@ mod tests {
                 !frame.side_panel_covers,
                 frame.has_wide_sidebar,
                 frame.has_volume_track,
+                frame.has_sound_button,
             ]
         };
-        assert_eq!(parts(1096.0), [true, true, true]);
-        assert_eq!(parts(1059.0), [false, true, true]);
-        assert_eq!(parts(899.0), [false, false, true]);
-        assert_eq!(parts(SMALLEST_WINDOW[0]), [false, false, false]);
+        assert_eq!(parts(1096.0), [true, true, true, true]);
+        assert_eq!(parts(1059.0), [false, true, true, true]);
+        assert_eq!(parts(899.0), [false, false, true, true]);
+        assert_eq!(parts(SMALLEST_WINDOW[0]), [false, false, false, true]);
+        assert_eq!(parts(SMALLEST_WINDOW[0] / 1.5), [false; 4]);
     }
 
     #[test]

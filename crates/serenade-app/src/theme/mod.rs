@@ -8,7 +8,7 @@ mod palette;
 use std::sync::Arc;
 
 use gpui_kit::{App, Global, Hsla, RenderImage, SharedString, WindowAppearance};
-use serenade_core::settings::ThemeChoice;
+use serenade_core::settings::{ColourChoice, ThemeChoice};
 use serenade_win::ContrastColours;
 
 use self::{
@@ -25,6 +25,7 @@ const LARGEST_TEXT: f32 = 1.5;
 #[derive(Clone, Debug)]
 pub struct Wishes {
     pub choice: ThemeChoice,
+    pub colours: ColourChoice,
     pub tint_percent: u8,
     pub file_name: Option<String>,
     pub file: Option<ThemeFile>,
@@ -173,7 +174,11 @@ impl Wishes {
         if let Some(contrast) = &self.windows.contrast {
             return Palette::from_windows(contrast);
         }
-        let plain = Palette::new(mode, self.hues, f32::from(self.tint_percent) / 100.0);
+        let hues = match self.colours {
+            ColourChoice::Serenade => Hues::SERENADE,
+            ColourChoice::Cover => self.hues,
+        };
+        let plain = Palette::new(mode, hues, f32::from(self.tint_percent) / 100.0);
         match &self.file {
             Some(file) => file.dress(plain, mode),
             None => plain,

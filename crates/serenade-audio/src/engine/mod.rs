@@ -1,5 +1,8 @@
 mod core;
+mod fade;
+mod finish;
 mod outlet;
+mod reel;
 mod song;
 mod timeline;
 
@@ -13,6 +16,7 @@ use std::{
 use crossbeam_channel::{Sender, unbounded};
 use serenade_core::{
     Volume,
+    effects::Effects,
     stream::{LoadId, Stream, Why},
 };
 use serenade_net::Net;
@@ -55,6 +59,7 @@ pub enum Command {
     Skip,
     Stop,
     SetVolume(Volume),
+    SetEffects(Effects),
     SetDevice(DeviceChoice),
     PauseOnLoss(bool),
     ListDevices,
@@ -80,13 +85,20 @@ pub enum DeviceState {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
-    NeedStream { load: LoadId, why: Why },
+    NeedStream {
+        load: LoadId,
+        why: Why,
+    },
     NearEnd(LoadId),
     Started(LoadId),
     Ended(LoadId),
     State(PlayState),
     PausedItself,
-    Position { load: LoadId, at: Duration },
+    Position {
+        load: LoadId,
+        at: Duration,
+        rate: f64,
+    },
     Device(DeviceState),
     Devices(Vec<Device>),
 }

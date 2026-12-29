@@ -22,6 +22,10 @@ impl Volume {
         Self(wanted.clamp(0, i32::from(LOUDEST)) as u8)
     }
 
+    pub fn softened(self, loudness: f32) -> Self {
+        Self((f32::from(self.0) * loudness.clamp(0.0, 1.0)).round() as u8)
+    }
+
     pub fn gain(self) -> f32 {
         let part = f32::from(self.0) / f32::from(LOUDEST);
         part * part
