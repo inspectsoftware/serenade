@@ -2,11 +2,15 @@
 
 A native YouTube Music player for Windows. Free, open source and without telemetry.
 
+[![CI](https://github.com/inspectsoftware/serenade/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/inspectsoftware/serenade/actions/workflows/ci.yml)
+[![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-7a100f)](LICENSE)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/4AfG2uAczM)
+
 ![Home, with rows of playlists and the player at the bottom](docs/pictures/home.png)
 
 Serenade is **not made by, connected to or endorsed by Google or YouTube**. YouTube and YouTube Music are trademarks of Google LLC. Serenade uses parts of YouTube that Google does not offer to other apps, so it can stop working at any time, and using it may be against YouTube's terms.
 
-> There is no release yet. Until then you can [build it yourself](docs/building.md).
+> There is no release yet. Testers have it now, and [Discord](https://discord.gg/4AfG2uAczM) hears first when it is out. Until then you can [build it yourself](docs/building.md).
 
 ## What it does
 
@@ -71,9 +75,9 @@ Each of the two has its own switch in Settings.
 
 ## Take part
 
-Something is wrong? [Open an issue](https://github.com/inspectsoftware/serenade/issues). If Serenade crashed, add the report from Settings → Privacy → Crash reports. It names no songs or accounts. Security problems go [here](SECURITY.md).
+Something is wrong, or missing? [Open an issue](https://github.com/inspectsoftware/serenade/issues/new/choose). If Serenade crashed, Settings → Privacy → Crash reports opens one with the report filled in. It names no songs or accounts. Security problems go [here](SECURITY.md), and questions to [Discord](https://discord.gg/4AfG2uAczM).
 
-[docs/building.md](docs/building.md) explains how to build Serenade and which checks it has.
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to change something, and [docs/building.md](docs/building.md) how to build Serenade and which checks it has.
 
 ## Licence
 

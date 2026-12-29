@@ -1,0 +1,52 @@
+name: Bug
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Everything here is public. Never paste cookies, tokens or addresses of audio streams, and leave out what you want to keep private.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what should happen instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can someone else see it?
+      description: Step by step. If it happens with one song or playlist only, add its link.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Serenade
+      description: It is in Settings → About.
+      placeholder: 0.9.1
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows
+      options:
+        - Windows 11
+        - Windows 10
+    validations:
+      required: true
+  - type: dropdown
+    id: account
+    attributes:
+      label: YouTube account
+      options:
+        - Not signed in
+        - Free account
+        - Premium
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Pictures and other details
+      description: Is a VPN, an ad blocker for the whole PC, or a second sound device in use?

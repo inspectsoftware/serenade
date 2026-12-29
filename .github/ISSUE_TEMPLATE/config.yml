@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or chat
+    url: https://discord.gg/4AfG2uAczM
+    about: Ask on Discord. You can also find other testers there.
+  - name: Security problem
+    url: https://github.com/inspectsoftware/serenade/security/advisories/new
+    about: Report it in private, not in an issue.

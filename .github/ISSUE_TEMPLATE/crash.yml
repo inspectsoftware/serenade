@@ -1,0 +1,18 @@
+name: Crash
+description: Serenade closed by itself or says that it crashed
+labels: [bug]
+body:
+  - type: textarea
+    id: before
+    attributes:
+      label: What did you do before it crashed?
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Crash report
+      description: "Settings → Privacy → Crash reports → Show report → Open an issue on GitHub fills this in. A long report is cut: then paste the whole one from the clipboard. It names no songs or accounts."
+      render: text
+    validations:
+      required: true

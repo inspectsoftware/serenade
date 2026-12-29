@@ -45,7 +45,10 @@ async fn a_crash_is_offered_once_and_its_report_shown(cx: &mut TestAppContext) {
     assert_eq!(copied.as_deref(), Some("Error: as planned\n"));
     stand.act(cx, |window, cx| window.click("open-issue", cx));
     let opened = cx.opened_url().unwrap();
-    assert!(opened.contains("/issues/new?title=as+planned"), "{opened}");
+    assert!(
+        opened.contains("/issues/new?template=crash.yml&title=as+planned"),
+        "{opened}"
+    );
     stand.press(&["escape"], cx);
     assert!(!stand.sees_id("crash-report", cx));
     cx.update(crash_report::offer_unread);

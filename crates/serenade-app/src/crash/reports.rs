@@ -18,9 +18,8 @@ const READ: &str = "read";
 const IN_A_ROW: Duration = Duration::from_mins(1);
 const LONGEST_TITLE: usize = 100;
 const LONGEST_ADDRESS: usize = 7_500;
-const QUESTION: &str = "What did you do before it crashed?\n\n\n\n```text\n";
-const WHOLE: &str = "```\n";
-const CUT: &str = "```\nThe whole report is in the clipboard. Please paste it here.\n";
+const FORM: &str = "crash.yml";
+const CUT: &str = "The whole report is in the clipboard. Please paste it here.\n";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -139,17 +138,20 @@ impl Report {
             .collect();
         let mut address = Url::parse(brand::REPOSITORY).ok()?;
         address.path_segments_mut().ok()?.extend(["issues", "new"]);
-        address.query_pairs_mut().append_pair("title", &title);
-        let with_body = |body: String| {
+        address
+            .query_pairs_mut()
+            .append_pair("template", FORM)
+            .append_pair("title", &title);
+        let with_report = |report: &str| {
             let mut address = address.clone();
-            address.query_pairs_mut().append_pair("body", &body);
+            address.query_pairs_mut().append_pair("report", report);
             address
         };
-        let whole = with_body(format!("{QUESTION}{}\n{WHOLE}", self.text));
+        let whole = with_report(&self.text);
         if whole.as_str().len() <= LONGEST_ADDRESS {
             return Some(whole);
         }
-        let mut room = LONGEST_ADDRESS - with_body(format!("{QUESTION}{CUT}")).as_str().len();
+        let mut room = LONGEST_ADDRESS - with_report(CUT).as_str().len();
         let fits = |line: &&str| {
             let needed = url::form_urlencoded::byte_serialize(line.as_bytes()).map(str::len);
             let left = room.checked_sub(needed.sum());
@@ -157,7 +159,7 @@ impl Report {
             left.is_some()
         };
         let part: String = self.text.split_inclusive('\n').take_while(fits).collect();
-        Some(with_body(format!("{QUESTION}{part}{CUT}")))
+        Some(with_report(&format!("{part}{CUT}")))
     }
 }
 
@@ -172,7 +174,7 @@ fn time_of(name: &str) -> Option<Timestamp> {
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write;
+    use std::{collections::HashMap, io::Write};
 
     use jiff::ToSpan;
 
@@ -241,13 +243,15 @@ mod tests {
             let address = report.issue().unwrap();
             assert!(address.as_str().len() <= LONGEST_ADDRESS);
             assert!(address.path().ends_with("/serenade/issues/new"));
-            let mut pairs = address.query_pairs().map(|(_, value)| value.into_owned());
-            (pairs.next().unwrap(), pairs.next().unwrap())
+            let known: HashMap<_, _> = address.query_pairs().into_owned().collect();
+            assert_eq!(known["template"], FORM);
+            (known["title"].clone(), known["report"].clone())
         };
-        let (title, body) = parts(&report("the end"));
+        let short = report("the end");
+        let (title, told) = parts(&short);
         assert_eq!(title, "out of bounds & more");
-        assert!(body.ends_with("the end\n```\n"), "{body}");
-        let (_, body) = parts(&report(&"é&\n".repeat(5_000)));
-        assert!(body.contains("é&\n") && body.ends_with(CUT), "{body}");
+        assert_eq!(told, short.text);
+        let (_, told) = parts(&report(&"é&\n".repeat(5_000)));
+        assert!(told.contains("é&\n") && told.ends_with(CUT), "{told}");
     }
 }
