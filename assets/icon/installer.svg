@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 534 1022">
+  <defs>
+    <linearGradient id="dusk" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d63a30"/>
+      <stop offset="1" stop-color="#5e0c0c"/>
+    </linearGradient>
+    <mask id="crescent">
+      <rect width="534" height="1022" fill="#fff"/>
+      <circle cx="342" cy="392" r="152" fill="#000"/>
+    </mask>
+  </defs>
+  <rect width="534" height="1022" fill="url(#dusk)"/>
+  <circle cx="276" cy="458" r="181" fill="#ffdad5" mask="url(#crescent)"/>
+  <g fill="#ffdad5">
+    <rect x="272" y="359" width="41" height="82" rx="20.5"/>
+    <rect x="338" y="306" width="41" height="189" rx="20.5"/>
+    <rect x="404" y="351" width="41" height="99" rx="20.5"/>
+  </g>
+</svg>

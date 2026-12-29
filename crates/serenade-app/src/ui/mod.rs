@@ -3,6 +3,7 @@ mod cover;
 mod flowing;
 mod glide;
 mod icon;
+mod reach;
 mod scroll;
 mod spoken;
 mod text;
@@ -19,6 +20,7 @@ pub use self::{
     flowing::{Flowing, in_reading_order},
     glide::glide,
     icon::{Assets, Icon, icon},
+    reach::{PressExt, under_the_mouse},
     scroll::{ControlExt, scrolling, scrolling_sideways},
     spoken::SpokenExt,
     text::{chip, heading, link_text, link_told_as, prose, text_button},

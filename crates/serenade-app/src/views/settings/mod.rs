@@ -1,5 +1,7 @@
 mod connections;
 
+use std::env;
+
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, Render, Role,
     SharedString, TestSupportExt, Window,
@@ -12,6 +14,7 @@ use gpui_kit::{
     prelude::*,
 };
 use serenade_core::{
+    Version,
     account::{AccountId, Tier},
     bans::Ban,
     brand,
@@ -42,6 +45,7 @@ use crate::{
         Button, EdgeExt, Edges, Icon, IconButton, Track, TrackEvent, heading, icon, prose,
         scrolling, u,
     },
+    updates::{self, Step},
 };
 
 const CACHE_SIZES_MB: [u32; 6] = [0, 256, 1024, 4096, 10_240, 51_200];
@@ -58,6 +62,9 @@ const SHORTCUTS: [Shortcut; 8] = [
     Shortcut::Show,
 ];
 const SPONSORBLOCK: &str = "https://sponsor.ajay.app/";
+/// A packed copy has it beside the program.
+const LICENCES: &str = "licences.html";
+const THIRD_PARTY: &str = "blob/main/THIRD_PARTY.md";
 
 pub struct SettingsView {
     focus: FocusHandle,
@@ -77,6 +84,8 @@ struct Row {
 
 impl SettingsView {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let updates = Desk::of(cx).updates.clone();
+        cx.observe(&updates, |_, _, cx| cx.notify()).detach();
         let preferences = Desk::of(cx).preferences.clone();
         let playing = Desk::of(cx).playing.clone();
         cx.observe(&preferences, |view, _, cx| view.follow(cx))
@@ -674,6 +683,16 @@ impl SettingsView {
                     |settings, is_on| settings.lrclib_lyrics = is_on,
                 ),
             ),
+            row(
+                texts::check_updates(),
+                texts::check_updates_hint(),
+                switch(
+                    "check-updates",
+                    texts::check_updates(),
+                    settings.check_updates,
+                    |settings, is_on| settings.check_updates = is_on,
+                ),
+            ),
             row(texts::log_files(), texts::log_files_hint(), logs),
             crash_reports(cx),
         ]
@@ -683,15 +702,20 @@ impl SettingsView {
         let source = Button::new("source", texts::source_code())
             .icon(Icon::Open)
             .press(|_, _, cx| cx.open_url(brand::REPOSITORY));
+        let licences = Button::new("licences", texts::show_licences())
+            .icon(Icon::Open)
+            .press(|_, _, cx| show_licences(cx));
         let sponsorblock = Button::new("sponsorblock", texts::open_website())
             .icon(Icon::Open)
             .press(|_, _, cx| cx.open_url(SPONSORBLOCK));
         let rows = [
             row(
-                format!("{} {}", brand::NAME, env!("CARGO_PKG_VERSION")).into(),
+                format!("{} {}", brand::NAME, Version::own()).into(),
                 texts::about_hint(),
                 source,
             ),
+            new_versions(cx),
+            row(texts::licences(), texts::licences_hint(), licences),
             row(
                 texts::sponsorblock(),
                 texts::sponsorblock_hint(),
@@ -725,6 +749,34 @@ impl SettingsView {
         self.search = Some(search.clone());
         search
     }
+}
+
+fn show_licences(cx: &App) {
+    let program = env::current_exe().ok();
+    let page = program.map(|program| program.with_file_name(LICENCES));
+    match page.filter(|page| page.exists()) {
+        Some(page) => cx.open_with_system(&page),
+        None => cx.open_url(&format!("{}/{THIRD_PARTY}", brand::REPOSITORY)),
+    }
+}
+
+fn new_versions(cx: &App) -> Row {
+    let updates = updates::of(cx);
+    let hint = match (updates.step(), updates.found()) {
+        (Step::Looking, _) => texts::new_versions_looking(),
+        (Step::Failed(why), _) => texts::new_versions_failed(why.to_string()),
+        (_, Some(update)) => texts::new_versions_found(update.version.to_string()),
+        (Step::IsNewest, None) => texts::new_versions_none(),
+        (_, None) => texts::new_versions_hint(),
+    };
+    let button = match updates.found() {
+        Some(update) => Button::new("offer-update", texts::update_to(update.version.to_string()))
+            .main()
+            .press(|_, _, cx| updates::offer(cx)),
+        None => Button::new("look-for-update", texts::look_now())
+            .press(|_, _, cx| updates::with(cx, |updates, cx| updates.look(cx))),
+    };
+    row(texts::new_versions(), hint, button)
 }
 
 impl Focusable for SettingsView {

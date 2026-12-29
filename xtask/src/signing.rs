@@ -5,11 +5,11 @@ use std::{
 };
 
 use clap::Args;
-use minisign::{KeyAlgorithm, KeyPair, PublicKey, PublicKeyBox, SecretKeyBox};
+use minisign::{KeyAlgorithm, KeyPair, PublicKey, PublicKeyBox, SecretKey, SecretKeyBox};
 use serenade_core::rules::Rules;
 use serenade_services::feed::{check, signed_as};
 
-use crate::Failure;
+use crate::{Failure, app::repository};
 
 const KEYS: [(&str, &str); 3] = [
     ("fixes", "signs rules/rules.json"),
@@ -34,6 +34,14 @@ pub struct Signing {
     /// The private key, `serenade-fixes.key` or `serenade-spare.key`
     #[arg(long)]
     key: PathBuf,
+}
+
+/// A text that the app only believes with a signature.
+pub struct Paper<'a> {
+    pub text: &'a str,
+    pub comment: String,
+    /// The names of the keys that may sign it.
+    pub known: [&'static str; 2],
 }
 
 pub fn make_keys(wanted: &NewKeys) -> Result<(), Failure> {
@@ -65,11 +73,12 @@ pub fn sign_rules(signing: &Signing) -> Result<(), Failure> {
     let text = fs::read_to_string(&rules_file)?;
     let last = fs::read_to_string(&signature_file).ok();
     let rules = signable(&text, last.as_deref())?;
-    let key = fs::read_to_string(&signing.key)?;
-    let public = [public_key("fixes"), public_key("spare")].map(fs::read_to_string);
-    let public: Vec<_> = public.into_iter().collect::<Result<_, _>>()?;
-    let signature = sign(&text, &rules, &key, None, &public)?;
-    fs::write(&signature_file, signature)?;
+    let paper = Paper {
+        text: &text,
+        comment: signed_as(&rules),
+        known: ["fixes", "spare"],
+    };
+    fs::write(&signature_file, paper.sign_with(&signing.key)?)?;
     println!("signed rules {}; commit both files, then:", rules.serial);
     println!("git push origin HEAD:rules");
     Ok(())
@@ -86,30 +95,37 @@ fn new_pair(name: &str, password: Option<String>) -> Result<(String, String), Fa
     Ok((secret, pair.pk.to_box()?.into_string()))
 }
 
-fn sign(
-    text: &str,
-    rules: &Rules,
-    key: &str,
-    password: Option<String>,
-    public_keys: &[String],
-) -> Result<String, Failure> {
-    let key = SecretKeyBox::from_string(key)?.into_secret_key(password)?;
-    let own = PublicKey::from_secret_key(&key)?;
-    let is_own = |text: &String| {
-        let known = PublicKeyBox::from_string(text).and_then(PublicKeyBox::into_public_key);
-        known.is_ok_and(|known| known == own)
-    };
-    if !public_keys.iter().any(is_own) {
-        return Err("the app does not know this key for its rules".into());
+impl Paper<'_> {
+    /// Asks for the password of the key.
+    pub fn sign_with(&self, key: &Path) -> Result<String, Failure> {
+        let key = fs::read_to_string(key)?;
+        let known = self.known.map(|name| fs::read_to_string(public_key(name)));
+        let known: Vec<_> = known.into_iter().collect::<Result<_, _>>()?;
+        self.sign(&key, None, &known)
     }
-    let (comment, note) = (signed_as(rules), "signature of rules.json");
-    let signature = minisign::sign(
-        Some(&own),
-        &key,
-        text.as_bytes(),
-        Some(&comment),
-        Some(note),
-    )?;
+
+    fn sign(
+        &self,
+        key: &str,
+        password: Option<String>,
+        known: &[String],
+    ) -> Result<String, Failure> {
+        let key = SecretKeyBox::from_string(key)?.into_secret_key(password)?;
+        let own = PublicKey::from_secret_key(&key)?;
+        let is_own = |text: &String| {
+            let known = PublicKeyBox::from_string(text).and_then(PublicKeyBox::into_public_key);
+            known.is_ok_and(|known| known == own)
+        };
+        if !known.iter().any(is_own) {
+            let names = self.known.join(" or ");
+            return Err(format!("this is not the {names} key that the app knows").into());
+        }
+        signature(self.text, &self.comment, &key)
+    }
+}
+
+pub fn signature(text: &str, comment: &str, key: &SecretKey) -> Result<String, Failure> {
+    let signature = minisign::sign(None, key, text.as_bytes(), Some(comment), Some(comment))?;
     Ok(signature.into_string())
 }
 
@@ -143,10 +159,6 @@ fn public_key(name: &str) -> PathBuf {
     repository().join(format!("assets/keys/{name}.pub"))
 }
 
-fn repository() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -172,8 +184,13 @@ mod tests {
         let rules = Rules::built_in();
         let text = serde_json::to_string(&rules).unwrap();
         let sign = |password: &str, public: &str| {
-            let public = [String::new(), public.to_owned()];
-            super::sign(&text, &rules, &key, Some(password.to_owned()), &public)
+            let paper = Paper {
+                text: &text,
+                comment: signed_as(&rules),
+                known: ["fixes", "spare"],
+            };
+            let known = [String::new(), public.to_owned()];
+            paper.sign(&key, Some(password.to_owned()), &known)
         };
         let signature = sign("bee", &public).unwrap();
         assert_eq!(signed_serial(&signature), Some(rules.serial));

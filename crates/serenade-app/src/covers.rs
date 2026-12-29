@@ -13,7 +13,7 @@ use crate::catalogue::{Catalogue, Trouble};
 
 const LARGEST_SIDE: u32 = 4096;
 const LARGEST_PICTURE: u64 = 80 << 20;
-const USUAL_LIMIT: usize = 24 << 20;
+const USUAL_LIMIT: usize = 16 << 20;
 const AT_ONCE: usize = 12;
 const DRAWS_WAITED: u64 = 2;
 

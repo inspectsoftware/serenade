@@ -12,7 +12,7 @@ use std::{
 };
 
 use jiff::Timestamp;
-use serenade_core::{brand, log, settings::SettingsText};
+use serenade_core::{Version, brand, log, settings::SettingsText};
 use serenade_win::{CodePlace, NativeCrash};
 
 use self::reports::ERROR;
@@ -151,7 +151,7 @@ impl Incident {
         let mut text = format!(
             "{} {} on Windows {}, {at:.0}\n{outcome}\n{ERROR}{}\nPlace: {}\nThread: {}\n",
             brand::NAME,
-            env!("CARGO_PKG_VERSION"),
+            Version::own(),
             serenade_win::windows_version(),
             self.error,
             self.place,

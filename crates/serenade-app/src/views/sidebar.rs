@@ -16,7 +16,8 @@ use crate::{
     router::{self, Part, Route},
     texts,
     theme::Look,
-    ui::{EdgeExt, Icon, SpokenExt, focus_ring, heading, icon, scrolling, tip, u},
+    ui::{EdgeExt, Icon, PressExt, SpokenExt, focus_ring, heading, icon, scrolling, tip, u},
+    updates,
 };
 
 const ENTRY: f32 = 37.0;
@@ -40,6 +41,8 @@ impl Sidebar {
         cx.observe(&downloads, |_, _, cx| cx.notify()).detach();
         let preferences = Desk::of(cx).preferences.clone();
         cx.observe(&preferences, |_, _, cx| cx.notify()).detach();
+        let updates = Desk::of(cx).updates.clone();
+        cx.observe(&updates, |_, _, cx| cx.notify()).detach();
         Self {
             scroll: UniformListScrollHandle::new(),
             cursor: 0,
@@ -217,6 +220,10 @@ impl Render for Sidebar {
                     .px(u(EDGE))
                     .pt(u(2.0))
                     .pb(u(10.0))
+                    .flex()
+                    .flex_col()
+                    .gap(u(2.0))
+                    .children(update_entry(is_wide, cx))
                     .child(entry(
                         "settings",
                         Icon::Settings,
@@ -226,6 +233,25 @@ impl Render for Sidebar {
                     )),
             )
     }
+}
+
+fn update_entry(is_wide: bool, cx: &App) -> Option<AnyElement> {
+    let label = texts::update_to(updates::to_tell(cx)?.version.to_string());
+    let accent = Look::of(cx).accent;
+    let line = place("update-app", label.clone(), false, cx)
+        .role(Role::Button)
+        .tab_index(0)
+        .h(u(ENTRY))
+        .text_color(accent)
+        .on_press(|_, _, cx| updates::offer(cx))
+        .child(icon(Icon::Update, 19.0));
+    Some(if is_wide {
+        let line = line.child(div().truncate().child(label));
+        line.test_support().into_any_element()
+    } else {
+        let line = line.px(u(10.0)).tooltip(tip(label));
+        line.test_support().into_any_element()
+    })
 }
 
 fn entry(
@@ -262,11 +288,16 @@ fn line(
     is_on: bool,
     cx: &App,
 ) -> Stateful<Div> {
+    place(id, label, is_on, cx)
+        .role(Role::Link)
+        .on_press(move |_, _, cx| router::open(route.clone(), cx))
+}
+
+fn place(id: impl Into<ElementId>, label: SharedString, is_on: bool, cx: &App) -> Stateful<Div> {
     let look = Look::of(cx);
     let raised = look.raised;
     div()
         .id(id)
-        .role(Role::Link)
         .aria_label(label)
         .flex_none()
         .px(u(12.0))
@@ -284,5 +315,4 @@ fn line(
         .hover(move |entry| entry.bg(raised.opacity(0.6)))
         .active(move |entry| entry.bg(raised.opacity(0.85)))
         .focus_visible(focus_ring(cx))
-        .on_click(move |_, _, cx| router::open(route.clone(), cx))
 }

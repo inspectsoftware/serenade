@@ -1,0 +1,46 @@
+name: Checks before a release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [before-release]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: before-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screen-reader:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo xtask access
+      - if: failure()
+        shell: pwsh
+        run: |
+          [Environment]::OSVersion.VersionString
+          Get-ChildItem target/told -ErrorAction Ignore | ForEach-Object { "::group::$($_.Name)"; Get-Content $_; "::endgroup::" }
+
+  rehearsal:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows-2025, windows-2022]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
+        with:
+          tool: cargo-about@0.9.3
+      - uses: ./.github/actions/inno-setup
+      - run: cargo xtask rehearse --maybe-silent

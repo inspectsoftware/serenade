@@ -23,7 +23,8 @@ use crate::{
     texts,
     theme::Look,
     ui::{
-        Button, EdgeExt, Flowing, Icon, IconButton, focus_ring, glide, icon, prose, text_button, u,
+        Button, EdgeExt, Flowing, Icon, IconButton, PressExt, focus_ring, glide, icon, prose,
+        text_button, u,
     },
 };
 
@@ -267,7 +268,7 @@ impl LyricsView {
                     .child(words),
             )
             .cursor_pointer()
-            .on_click(cx.listener(move |view, _, _, cx| {
+            .on_press(cx.listener(move |view, _, _, cx| {
                 view.moved_by_hand_at = None;
                 view.chosen = None;
                 let singing = Desk::of(cx).singing.clone();
@@ -554,7 +555,7 @@ impl LyricsView {
                     .py(u(7.0))
                     .cursor_pointer()
                     .hover(move |row| row.bg(raised.opacity(0.6)))
-                    .on_click(cx.listener(move |view, _, window, cx| {
+                    .on_press(cx.listener(move |view, _, window, cx| {
                         let lyrics = lyrics.clone();
                         let singing = Desk::of(cx).singing.clone();
                         singing.update(cx, |singing, cx| singing.choose(lyrics, cx));

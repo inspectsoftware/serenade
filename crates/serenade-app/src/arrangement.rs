@@ -1,6 +1,8 @@
 use gpui_kit::AnyWindowHandle;
 use serde::{Deserialize, Serialize};
 
+use serenade_services::Update;
+
 use crate::crash::Report;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,6 +24,7 @@ pub enum Mini {
 pub enum Dialog {
     CloseQuestion,
     CrashReport(Report),
+    Update(Update),
 }
 
 /// Whether the app has its main window or is only next to the clock.

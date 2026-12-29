@@ -35,8 +35,12 @@ pub struct Use {
     at: Instant,
 }
 
+pub fn repository() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
+}
+
 pub fn target() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target")
+    repository().join("target")
 }
 
 pub fn build() -> Result<(), Failure> {

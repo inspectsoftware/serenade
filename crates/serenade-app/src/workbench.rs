@@ -1,3 +1,5 @@
+mod drawn;
+
 use std::{
     env,
     path::Path,
@@ -46,6 +48,7 @@ use crate::{
 };
 
 const DATA_VARIABLE: &str = "SERENADE_DATA";
+const DRAWN_COVERS_VARIABLE: &str = "SERENADE_DRAWN_COVERS";
 const LONG_TEXTS_VARIABLE: &str = "SERENADE_LONG_TEXTS";
 const TEST_LYRICS_VARIABLE: &str = "SERENADE_TEST_LYRICS";
 const DISCORD_VARIABLE: &str = "SERENADE_DISCORD";
@@ -530,6 +533,10 @@ impl Catalogue for Stage {
     }
 
     fn cover(&self, cover: &Cover, pixels: u32) -> Answer<Bytes> {
+        if env::var_os(DRAWN_COVERS_VARIABLE).is_some() {
+            let address = cover.sized(1).to_string();
+            return Box::pin(async move { Ok(drawn::cover(&address, pixels)) });
+        }
         self.0.cover(cover, pixels)
     }
 }

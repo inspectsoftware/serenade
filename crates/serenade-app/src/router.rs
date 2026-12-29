@@ -12,7 +12,7 @@ use crate::{
 };
 
 const MOST_VISITS: usize = 50;
-const MOST_LIVE: usize = 12;
+const MOST_LIVE: usize = 8;
 
 pub const LIKED: &str = "VLLM";
 

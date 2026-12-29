@@ -12,6 +12,7 @@ name = "serenade"
 path = "src/main.rs"
 
 [features]
+test-update = ["serenade-core/test-update", "serenade-net/testing"]
 workbench = ["gpui-kit/driver-in-release", "gpui-kit/profiler"]
 
 [dependencies]

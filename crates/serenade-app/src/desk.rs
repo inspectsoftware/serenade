@@ -24,6 +24,7 @@ use crate::{
     songbook::Songbook,
     system::{Shortcuts, StartEntry},
     theme::{Look, ThemeFile},
+    updates::{Courier, Updates},
 };
 
 pub struct Desk {
@@ -44,6 +45,7 @@ pub struct Desk {
     pub arrangement: Entity<Arrangement>,
     pub singing: Entity<Singing>,
     pub shortcuts: Entity<Shortcuts>,
+    pub updates: Entity<Updates>,
     pub start_entry: Option<StartEntry>,
     pub rest: FocusHandle,
 }
@@ -64,6 +66,7 @@ pub struct Backstage {
     pub songbook: Box<dyn Songbook>,
     pub reception: Reception,
     pub lines: Lines,
+    pub courier: Box<dyn Courier>,
     pub arrangement: Arrangement,
     pub start_entry: Option<StartEntry>,
 }
@@ -84,6 +87,7 @@ impl Desk {
             songbook,
             reception,
             lines,
+            courier,
             arrangement,
             start_entry,
         } = backstage;
@@ -99,6 +103,7 @@ impl Desk {
         let router = cx.new(|_| Router::default());
         let arrangement = cx.new(|_| arrangement);
         let shortcuts = cx.new(|_| Shortcuts::default());
+        let updates = cx.new(|cx| Updates::new(courier, cx));
         let singing = cx.new(|cx| {
             Singing::new(
                 songbook,
@@ -192,6 +197,7 @@ impl Desk {
             arrangement,
             singing,
             shortcuts,
+            updates,
             start_entry,
             rest: cx.focus_handle(),
         });

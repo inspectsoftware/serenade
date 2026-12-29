@@ -108,6 +108,7 @@ pub struct Settings {
     pub save_quality: Quality,
     pub save_on_metered: bool,
     pub fetch_fixes: bool,
+    pub check_updates: bool,
     pub lrclib_lyrics: bool,
     pub theme: ThemeChoice,
     pub colours: ColourChoice,
@@ -159,6 +160,7 @@ impl Default for Settings {
             save_quality: Quality::High,
             save_on_metered: false,
             fetch_fixes: true,
+            check_updates: true,
             lrclib_lyrics: false,
             theme: ThemeChoice::default(),
             colours: ColourChoice::default(),
@@ -184,6 +186,7 @@ impl Settings {
     pub fn in_force(&self) -> Self {
         let mut settings = self.clone();
         settings.fetch_fixes &= self.is_set_up;
+        settings.check_updates &= self.is_set_up;
         settings.lrclib_lyrics &= self.is_set_up;
         settings.skip_parts_without_music &= self.is_set_up;
         settings

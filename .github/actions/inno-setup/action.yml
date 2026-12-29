@@ -1,0 +1,13 @@
+name: Inno Setup
+description: Installs the program that builds the installer
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: |
+        $file = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+        Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile $file
+        $hash = (Get-FileHash $file -Algorithm SHA256).Hash
+        if ($hash -ne '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0') { throw "Inno Setup is another file: $hash" }
+        $setup = Start-Process $file '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER' -Wait -PassThru
+        if ($setup.ExitCode -ne 0) { throw "Inno Setup was not installed: $($setup.ExitCode)" }

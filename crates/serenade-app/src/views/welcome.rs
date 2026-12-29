@@ -10,6 +10,7 @@ use crate::{
     texts,
     theme::Look,
     ui::{Button, EdgeExt, Edges, Icon, heading, prose, scrolling, u},
+    updates,
 };
 
 pub struct Welcome;
@@ -66,6 +67,16 @@ impl Welcome {
 impl Render for Welcome {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let settings = Desk::of(cx).preferences.read(cx).settings().clone();
+        let updates = updates::of(cx).can_look().then(|| {
+            Self::choice(
+                "welcome-updates",
+                texts::check_updates(),
+                texts::check_updates_hint(),
+                settings.check_updates,
+                |settings, is_on| settings.check_updates = is_on,
+                cx,
+            )
+        });
         let choices = [
             Self::choice(
                 "welcome-lrclib",
@@ -127,7 +138,8 @@ impl Render for Welcome {
                             .rounded(u(corners))
                             .bg(raised.opacity(0.5))
                             .edged(edges)
-                            .children(choices),
+                            .children(choices)
+                            .children(updates),
                     )
                     .child(
                         div()

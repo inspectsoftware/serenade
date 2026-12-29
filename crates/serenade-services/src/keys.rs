@@ -33,13 +33,27 @@ impl Keys {
         })
     }
 
-    pub(crate) fn have_signed_fixes(&self, bytes: &[u8], signature: &Signature) -> bool {
-        let mut keys = [&self.fixes, &self.spare].into_iter().flatten();
-        keys.any(|key| key.verify(bytes, signature, false).is_ok())
+    pub(crate) fn for_fixes(&self) -> Signers<'_> {
+        Signers([self.fixes.as_ref(), self.spare.as_ref()])
     }
 
-    pub(crate) fn can_check_fixes(&self) -> bool {
-        self.fixes.is_some() || self.spare.is_some()
+    pub(crate) fn for_releases(&self) -> Signers<'_> {
+        Signers([self.release.as_ref(), self.spare.as_ref()])
+    }
+}
+
+/// The keys that may sign for one purpose.
+#[derive(Clone, Copy)]
+pub(crate) struct Signers<'a>([Option<&'a PublicKey>; 2]);
+
+impl Signers<'_> {
+    pub fn can_check(self) -> bool {
+        self.0.iter().any(Option::is_some)
+    }
+
+    pub fn have_signed(self, bytes: &[u8], signature: &Signature) -> bool {
+        let mut keys = self.0.into_iter().flatten();
+        keys.any(|key| key.verify(bytes, signature, false).is_ok())
     }
 }
 
@@ -51,7 +65,7 @@ mod tests {
     fn the_built_in_keys_are_readable_and_a_missing_key_is_none() {
         let _ = Keys::built_in();
         let none = Keys::read("", "\r\n", " ").unwrap();
-        assert!(!none.can_check_fixes() && none.release.is_none());
+        assert!(!none.for_fixes().can_check() && !none.for_releases().can_check());
         assert!(Keys::read("untrusted comment: x\nabc", "", "").is_err());
     }
 }

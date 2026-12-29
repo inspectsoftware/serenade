@@ -3,7 +3,7 @@ use std::sync::{Mutex, PoisonError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use serenade_core::{
-    brand, link,
+    Version, brand, link,
     listen::{ListenService, Track},
 };
 use serenade_net::{Call, Net, NetError};
@@ -150,7 +150,7 @@ fn describe(track: &Track) -> Value {
         "additional_info": {
             "media_player": brand::NAME,
             "submission_client": brand::NAME,
-            "submission_client_version": env!("CARGO_PKG_VERSION"),
+            "submission_client_version": Version::own(),
             "music_service": MUSIC_SERVICE,
             "origin_url": link::to_song(&track.id),
         },

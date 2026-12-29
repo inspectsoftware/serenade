@@ -5,6 +5,7 @@ use std::{
 };
 
 use rusqlite::{Connection, MAIN_DB, OpenFlags, backup::Progress};
+use serenade_core::Version;
 
 use crate::{StoreError, whole_file};
 
@@ -118,7 +119,7 @@ fn upgrade(database: &mut Connection, path: &Path, upgrades: &[&str]) -> Result<
         change.execute("DELETE FROM about", [])?;
         change.execute(
             "INSERT INTO about (needs_app) VALUES (?)",
-            [env!("CARGO_PKG_VERSION")],
+            [Version::own().to_string()],
         )?;
         change.pragma_update(None, "user_version", number)?;
         change.commit()?;

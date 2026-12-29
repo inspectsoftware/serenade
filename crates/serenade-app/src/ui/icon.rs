@@ -65,6 +65,7 @@ icon_assets!(
         Play,
         Plus,
         Radio,
+        RefreshCw,
         Repeat,
         Repeat1,
         Search,
@@ -158,6 +159,7 @@ pub enum Icon {
     Unlike,
     Unpin,
     Up,
+    Update,
     Video,
     Waiting,
 }
@@ -237,6 +239,7 @@ impl Icon {
             Self::Unlike => "icons/heart-off.svg",
             Self::Unpin => "icons/pin-off.svg",
             Self::Up => "icons/arrow-up.svg",
+            Self::Update => "icons/refresh-cw.svg",
             Self::Video => "icons/monitor-play.svg",
             Self::Waiting => "icons/circle-dashed.svg",
         }
@@ -280,7 +283,7 @@ impl AssetSource for Assets {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 68] = [
+    const ALL: [Icon; 69] = [
         Icon::Account,
         Icon::Album,
         Icon::Artist,
@@ -347,6 +350,7 @@ mod tests {
         Icon::Unlike,
         Icon::Unpin,
         Icon::Up,
+        Icon::Update,
         Icon::Video,
         Icon::Waiting,
     ];

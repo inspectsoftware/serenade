@@ -20,7 +20,7 @@ use crate::{
     router::{self, Moved, Route},
     texts,
     theme::Look,
-    ui::{EdgeExt, Edges, Icon, IconButton, SpokenExt, cover, focus_ring, icon, u},
+    ui::{EdgeExt, Edges, Icon, IconButton, PressExt, SpokenExt, cover, focus_ring, icon, u},
 };
 
 const BEFORE_ASKING: Duration = Duration::from_millis(150);
@@ -267,7 +267,7 @@ impl SearchBox {
             .cursor_pointer()
             .when(is_chosen, |row| row.bg(raised).marked(look))
             .hover(move |row| row.bg(raised.opacity(0.75)))
-            .on_click(cx.listener(move |search, _, window, cx| {
+            .on_press(cx.listener(move |search, _, window, cx| {
                 search.follow(picked.clone(), window, cx);
             }))
             .child(start)

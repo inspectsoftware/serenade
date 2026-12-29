@@ -14,7 +14,7 @@ use crate::{
     frame::SIDE_PANEL,
     texts,
     theme::Look,
-    ui::{EdgeExt, Icon, IconButton, focus_ring, heading, u},
+    ui::{EdgeExt, Icon, IconButton, PressExt, focus_ring, heading, u},
 };
 
 const ROOM_AT_THE_RIGHT: f32 = 18.0;
@@ -128,7 +128,7 @@ fn tab(side: Side, id: &'static str, label: SharedString, is_shown: bool, cx: &A
         .cursor_pointer()
         .hover(move |tab| tab.text_color(text))
         .focus_visible(focus_ring(cx))
-        .on_click(move |_, window, cx| {
+        .on_press(move |_, window, cx| {
             if !is_shown {
                 Desk::toggle_side(side, window, cx);
             }

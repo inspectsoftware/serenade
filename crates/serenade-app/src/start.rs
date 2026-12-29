@@ -17,7 +17,7 @@ use serenade_player::{
 };
 use serenade_services::{
     AccountNews, Accounts, DiscordLine, Feed, Keys, LastFmKeys, LocalConnection, LyricsFinder,
-    ScrobblePace, Scrobbler, SponsorBlock,
+    ScrobblePace, Scrobbler, SponsorBlock, Updates,
 };
 use serenade_store::{CoverStore, Folders, Secrets, SettingsFile, SongStore, Store};
 use tokio::{
@@ -45,17 +45,22 @@ use crate::{
     texts,
     theme::{FONT_FILE, Look, WindowsLook, Wishes},
     ui::Assets,
+    updates::OnlineCourier,
     views::crash_report,
     window_memory::WindowMemory,
 };
 
 type Failure = Box<dyn Error + Send + Sync>;
 
+/// The name of the key that closes the kept songs.
+const SONG_KEY: &str = "audio";
+
 struct Ready {
     runtime: Runtime,
     stage: Stage,
     news: UnboundedReceiver<AccountNews>,
     was_damaged: bool,
+    was_moved: bool,
 }
 
 struct Outside {
@@ -180,6 +185,7 @@ fn prepare(folders: Folders, settings: &Settings, is_safe: bool) -> Result<Ready
     }
     store.be_private(settings.is_private);
     let secrets = Secrets::new(folders.secrets());
+    let was_moved = secrets.is_from_elsewhere(SONG_KEY);
     let solver = Arc::new(SolverKeeper::new(net.clone(), folders.solver()));
     let opening = Accounts::open(tube.clone(), store.clone(), secrets.clone(), solver.clone());
     let (accounts, news) = runtime.block_on(opening)?;
@@ -211,6 +217,7 @@ fn prepare(folders: Folders, settings: &Settings, is_safe: bool) -> Result<Ready
         },
         news,
         was_damaged: recovery.is_some(),
+        was_moved,
     })
 }
 
@@ -227,6 +234,7 @@ fn open(
         stage,
         news,
         was_damaged,
+        was_moved,
     } = ready;
     let Stage {
         folders, sources, ..
@@ -272,6 +280,7 @@ fn open(
             songbook: Box::new(songbook),
             reception: sources.reception(work.clone(), news),
             lines: sources.lines(work),
+            courier: Box::new(OnlineCourier::new(work.clone(), updates(sources, folders))),
             arrangement: Arrangement::new(memory.side, memory.mini_place),
             start_entry,
         },
@@ -306,6 +315,9 @@ fn open(
     }
     if was_damaged {
         Notice::problem(texts::database_was_damaged()).show(cx);
+    }
+    if was_moved {
+        Notice::problem(texts::came_from_another_pc(brand::NAME)).show(cx);
     }
     start_music(stage, runtime, cx);
     Ok(window)
@@ -362,6 +374,16 @@ fn discord() -> DiscordLine {
 #[cfg(feature = "workbench")]
 fn discord() -> DiscordLine {
     crate::workbench::discord().unwrap_or_else(|| DiscordLine::to(brand::DISCORD_APPLICATION))
+}
+
+#[cfg(feature = "test-update")]
+fn updates(_: &Sources, folders: &Folders) -> Updates {
+    crate::updates::updates_from_this_pc(folders)
+}
+
+#[cfg(not(feature = "test-update"))]
+fn updates(sources: &Sources, folders: &Folders) -> Updates {
+    Updates::new(sources.net.clone(), folders.updates(), Keys::built_in())
 }
 
 fn hold_shortcuts(cx: &mut App) {
@@ -532,7 +554,7 @@ async fn make_music(stage: Stage, settings: Settings, work: Handle) -> Result<Mu
         scrobbler,
         start_helper,
     } = sources;
-    let key = secrets.key("audio")?;
+    let key = secrets.key(SONG_KEY)?;
     let songs = SongStore::open(folders.audio(), &key, store.clone(), settings.song_cache_mb)?;
     let provider = Resolver::new(tube.clone(), store.clone(), songs.clone(), solver);
     #[cfg(feature = "workbench")]

@@ -11,9 +11,11 @@ use super::Request;
 
 const APP: &str = "serenade";
 const IN_TRAY: &str = "--tray";
+const QUIT: &str = "--quit";
 const OPEN: &str = "open ";
 const SHOW: &str = "show";
 const STAY: &str = "stay";
+const END: &str = "end";
 const BEFORE_ASKING_AGAIN: Duration = Duration::from_millis(100);
 const LONGEST_WAIT: Duration = Duration::from_secs(15);
 
@@ -23,6 +25,8 @@ pub enum Call {
     Show,
     StayInTray,
     Open(String),
+    /// The installer asks a running app to make room.
+    Quit,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -35,6 +39,8 @@ impl Call {
         for argument in arguments {
             if argument == IN_TRAY {
                 call = Self::StayInTray;
+            } else if argument == QUIT {
+                return Self::Quit;
             } else if !argument.starts_with('-') {
                 return Self::Open(argument);
             }
@@ -47,6 +53,7 @@ impl Call {
             Self::Show => Some(Request::Show),
             Self::StayInTray => None,
             Self::Open(address) => Some(Request::Open(address)),
+            Self::Quit => Some(Request::Quit),
         }
     }
 
@@ -55,6 +62,7 @@ impl Call {
             Self::Show => SHOW.to_owned(),
             Self::StayInTray => STAY.to_owned(),
             Self::Open(address) => format!("{OPEN}{address}"),
+            Self::Quit => END.to_owned(),
         }
     }
 
@@ -62,6 +70,7 @@ impl Call {
         match message {
             SHOW => Some(Self::Show),
             STAY => Some(Self::StayInTray),
+            END => Some(Self::Quit),
             _ => Some(Self::Open(message.strip_prefix(OPEN)?.to_owned())),
         }
     }
@@ -73,6 +82,10 @@ pub fn first_or_told(
     call: &Call,
     tell: UnboundedSender<Request>,
 ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+    if *call == Call::Quit {
+        let _ = InstanceName::new(APP, folders.data())?.tell(&call.message());
+        return Ok(false);
+    }
     fs::create_dir_all(folders.data())?;
     let name = InstanceName::new(APP, folders.data())?;
     let give_up = Instant::now() + LONGEST_WAIT;
@@ -117,7 +130,9 @@ mod tests {
         assert_eq!(read(&["--tray"]), Call::StayInTray);
         assert_eq!(read(&["--tray", link]), Call::Open(link.to_owned()));
         assert_eq!(read(&["--later"]), Call::Show);
-        for call in [Call::Show, Call::StayInTray, Call::Open(link.to_owned())] {
+        assert_eq!(read(&["--quit"]), Call::Quit);
+        let open = Call::Open(link.to_owned());
+        for call in [Call::Show, Call::StayInTray, open, Call::Quit] {
             assert_eq!(Call::heard(&call.message()), Some(call));
         }
         assert_eq!(Call::heard("dance"), None);
@@ -129,12 +144,16 @@ mod tests {
         let folders = Folders::under(&folder.path().join("new"));
         let (tell, mut told) = unbounded_channel();
         let start = |call| first_or_told(&folders, &call, tell.clone()).unwrap();
+        assert!(!start(Call::Quit));
+        assert!(!folders.data().exists());
         assert!(start(Call::Show));
         assert!(!start(Call::StayInTray));
         assert!(!start(Call::Open("a link".to_owned())));
         assert!(!start(Call::Show));
+        assert!(!start(Call::Quit));
         assert_eq!(told.try_recv(), Ok(Request::Open("a link".to_owned())));
         assert_eq!(told.try_recv(), Ok(Request::Show));
+        assert_eq!(told.try_recv(), Ok(Request::Quit));
         assert!(told.try_recv().is_err());
     }
 }

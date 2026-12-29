@@ -13,7 +13,7 @@ use crate::{
     router::{self, Route},
     texts,
     theme::Look,
-    ui::{EdgeExt, Icon, cover, focus_ring, icon, link_text, tip, u},
+    ui::{EdgeExt, Icon, PressExt, cover, focus_ring, icon, link_text, tip, u},
 };
 
 const PICTURE: f32 = 28.0;
@@ -164,7 +164,7 @@ pub fn private_chip(cx: &App) -> Option<AnyElement> {
         .cursor_pointer()
         .hover(move |chip| chip.bg(raised.opacity(0.85)))
         .focus_visible(focus_ring(cx))
-        .on_click(|_, _, cx| about_private_mode(cx))
+        .on_press(|_, _, cx| about_private_mode(cx))
         .child(icon(Icon::Private, 14.0).text_color(text))
         .child(texts::private());
     Some(chip.into_any_element())

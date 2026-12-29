@@ -5,7 +5,7 @@ use gpui_kit::{
     Toggled, Window, base::A11yDisabledExt, div, prelude::*,
 };
 
-use super::{ControlExt, EdgeExt, Icon, focus_ring, icon, u};
+use super::{ControlExt, EdgeExt, Icon, PressExt, focus_ring, icon, u};
 use crate::theme::Look;
 
 type Press = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -141,7 +141,7 @@ impl Button {
 }
 
 impl RenderOnce for IconButton {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let look = Look::of(cx);
         let (raised, accent, on_accent) = (look.raised, look.accent, look.on_accent);
         let is_on = self.is_on.unwrap_or(false);
@@ -182,20 +182,18 @@ impl RenderOnce for IconButton {
                     .active(move |style| style.bg(raised.opacity(0.85)))
             }
         };
-        pressable(
-            button,
+        let pressing = Pressing {
             label,
             tip,
-            self.is_off_because.is_some(),
-            self.press,
-            hover,
-            cx,
-        )
+            is_off: self.is_off_because.is_some(),
+            press: self.press,
+        };
+        pressing.on(button, hover, window, cx)
     }
 }
 
 impl RenderOnce for Button {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let look = Look::of(cx);
         let (raised, accent) = (look.raised, look.accent);
         let (ground, colour) = if self.is_main {
@@ -233,51 +231,58 @@ impl RenderOnce for Button {
                 .hover(move |style| style.bg(ground.opacity(0.85)))
                 .active(move |style| style.bg(ground.opacity(0.7)))
         };
-        pressable(
-            button,
-            self.told.unwrap_or(self.label),
-            tip.unwrap_or_default(),
-            self.is_off_because.is_some(),
-            self.press,
-            hover,
-            cx,
-        )
+        let pressing = Pressing {
+            label: self.told.unwrap_or(self.label),
+            tip: tip.unwrap_or_default(),
+            is_off: self.is_off_because.is_some(),
+            press: self.press,
+        };
+        pressing.on(button, hover, window, cx)
     }
 }
 
-fn pressable(
-    button: Stateful<Div>,
+struct Pressing {
     label: SharedString,
     tip: SharedString,
     is_off: bool,
     press: Option<Press>,
-    hover: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
-    cx: &App,
-) -> AnyElement {
-    let button = button
-        .role(Role::Button)
-        .aria_label(label)
-        .when(!tip.is_empty(), |button| {
-            button.tooltip(super::tip(tip.clone()))
-        });
-    if is_off {
-        return button
-            .opacity(FADED)
-            .aria_description(tip)
-            .test_support()
-            .a11y_disabled(true)
-            .into_any_element();
-    }
-    hover(button)
-        .cursor_pointer()
-        .focus_visible(focus_ring(cx))
-        .when_some(press, |button, press| {
-            button.on_click(move |event, window, cx| {
-                cx.stop_propagation();
-                press(event, window, cx);
+}
+
+impl Pressing {
+    fn on(
+        self,
+        button: Stateful<Div>,
+        hover: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
+        window: &Window,
+        cx: &App,
+    ) -> AnyElement {
+        let tip = self.tip;
+        let button = button
+            .role(Role::Button)
+            .aria_label(self.label)
+            .when(!tip.is_empty(), |button| {
+                button.tooltip(super::tip(tip.clone()))
+            });
+        if self.is_off {
+            return button
+                .opacity(FADED)
+                .aria_description(tip)
+                .test_support()
+                .a11y_disabled(true)
+                .into_any_element();
+        }
+        hover(button)
+            .cursor_pointer()
+            .focus_visible(focus_ring(cx))
+            .when_some(self.press, |button, press| {
+                let press = move |event: &ClickEvent, window: &mut Window, cx: &mut App| {
+                    cx.stop_propagation();
+                    press(event, window, cx);
+                };
+                button.on_press_in_place(press, window)
             })
-        })
-        .test_support()
-        .followed()
-        .into_any_element()
+            .test_support()
+            .followed()
+            .into_any_element()
+    }
 }

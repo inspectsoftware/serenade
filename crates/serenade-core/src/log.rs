@@ -6,10 +6,11 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-use tracing_appender::non_blocking::WorkerGuard;
+use tracing_appender::non_blocking::{NonBlockingBuilder, WorkerGuard};
 use tracing_subscriber::{filter::LevelFilter, fmt::writer::MakeWriterExt};
 
 const HIDDEN: &str = "***";
+const LINES_WAITING: usize = 4_096;
 const LARGEST_FILE: u64 = 2 << 20;
 const FILES: usize = 5;
 const LONGEST_PLAIN_WORD: usize = 40;
@@ -30,7 +31,9 @@ static RECENT: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
 pub struct Log(#[expect(dead_code, reason = "its drop writes the last lines")] WorkerGuard);
 
 pub fn start(folder: &Path) -> io::Result<Log> {
-    let (writer, guard) = tracing_appender::non_blocking(LogFiles::open(folder, LARGEST_FILE)?);
+    let (writer, guard) = NonBlockingBuilder::default()
+        .buffered_lines_limit(LINES_WAITING)
+        .finish(LogFiles::open(folder, LARGEST_FILE)?);
     tracing_subscriber::fmt()
         .with_max_level(LevelFilter::INFO)
         .with_ansi(false)

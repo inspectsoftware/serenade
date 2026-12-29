@@ -60,6 +60,10 @@ impl Folders {
         self.data.join("rules")
     }
 
+    pub fn updates(&self) -> PathBuf {
+        self.data.join("updates")
+    }
+
     pub fn solver(&self) -> PathBuf {
         self.data.join("solver")
     }

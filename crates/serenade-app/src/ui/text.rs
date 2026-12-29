@@ -3,7 +3,7 @@ use gpui_kit::{
     Text, Toggled, Window, div, prelude::*,
 };
 
-use super::{ControlExt, EdgeExt, focus_ring, u};
+use super::{ControlExt, EdgeExt, PressExt, focus_ring, u};
 use crate::theme::Look;
 
 /// Text that a screen reader can find, which plain strings are not.
@@ -70,7 +70,7 @@ fn pressable_text(
         .cursor_pointer()
         .hover(move |link| link.text_color(colour).underline())
         .focus_visible(focus_ring(cx))
-        .on_click(move |event, window, cx| {
+        .on_press(move |event, window, cx| {
             cx.stop_propagation();
             act(event, window, cx);
         })
@@ -115,7 +115,7 @@ pub fn chip(
         .hover(move |chip| chip.bg(ground.opacity(0.85)))
         .active(move |chip| chip.bg(ground.opacity(0.7)))
         .focus_visible(focus_ring(cx))
-        .on_click(act)
+        .on_press(act)
         .child(label)
         .test_support()
         .followed()

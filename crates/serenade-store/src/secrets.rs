@@ -29,6 +29,11 @@ impl Secrets {
         Ok(whole_file::remove(&self.0.join(name))?)
     }
 
+    /// Only the same person on the same PC can read a secret again.
+    pub fn is_from_elsewhere(&self, name: &str) -> bool {
+        matches!(self.read(name), Err(StoreError::Locked(_)))
+    }
+
     pub fn key(&self, name: &str) -> Result<[u8; 32], StoreError> {
         let known = match self.read(name) {
             Err(StoreError::Locked(_)) => None,
@@ -72,13 +77,16 @@ mod tests {
     fn a_key_stays_until_it_is_unreadable() {
         let folder = tempfile::tempdir().unwrap();
         let secrets = Secrets::new(folder.path().to_owned());
+        assert!(!secrets.is_from_elsewhere("songs"));
         let key = secrets.key("songs").unwrap();
         assert_eq!(secrets.key("songs").unwrap(), key);
+        assert!(!secrets.is_from_elsewhere("songs"));
         fs::write(folder.path().join("songs"), b"garbage").unwrap();
         assert!(matches!(
             secrets.read("songs"),
             Err(StoreError::Locked(name)) if name == "songs"
         ));
+        assert!(secrets.is_from_elsewhere("songs"));
         let fresh = secrets.key("songs").unwrap();
         assert_ne!(fresh, key);
         assert_eq!(secrets.key("songs").unwrap(), fresh);

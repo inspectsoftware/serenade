@@ -6,11 +6,15 @@ use resvg::{
     usvg::{Options, Tree},
 };
 
-use crate::Failure;
+use crate::{Failure, app::repository};
 
 const FOLDER: &str = "assets/icon";
+const ICON: &str = "serenade.ico";
 const LARGE: &str = "serenade.svg";
 const SMALL: &str = "serenade-small.svg";
+const INSTALLER: &str = "installer.svg";
+const INSTALLER_HEIGHT: u32 = 1022;
+const INSTALLER_SIDE: u32 = 192;
 const LARGEST_SMALL_SIDE: u32 = 24;
 const SIDES: [u32; 8] = [16, 20, 24, 32, 40, 48, 64, 256];
 const FIRST_SIDE_AS_PNG: u32 = 256;
@@ -36,9 +40,25 @@ pub fn draw() -> Result<(), Failure> {
         };
         drawn.push((side, stored));
     }
-    let to = folder.join("serenade.ico");
+    let to = folder.join(ICON);
     fs::write(&to, icon_file(&drawn)?)?;
     println!("drew {}", to.display());
+    Ok(())
+}
+
+/// The pictures of the installer, large enough for a screen at 250 %.
+pub fn draw_for_installer(into: &Path) -> Result<(), Failure> {
+    let folder = repository().join(FOLDER);
+    let (large, side) = (
+        picture(&folder.join(INSTALLER))?,
+        picture(&folder.join(LARGE))?,
+    );
+    let width = INSTALLER_HEIGHT as f32 * large.size().width() / large.size().height();
+    let large = drawn_with(&large, [width.round() as u32, INSTALLER_HEIGHT])?;
+    fs::write(into.join("wizard.png"), as_png(&large)?)?;
+    let small = drawn_at(&side, INSTALLER_SIDE)?;
+    fs::write(into.join("wizard-small.png"), as_png(&small)?)?;
+    fs::copy(folder.join(ICON), into.join(ICON))?;
     Ok(())
 }
 
@@ -48,9 +68,13 @@ fn picture(from: &Path) -> Result<Tree, Failure> {
 }
 
 fn drawn_at(tree: &Tree, side: u32) -> Result<RgbaImage, Failure> {
-    let mut canvas = Pixmap::new(side, side).ok_or("the icon has no size")?;
+    drawn_with(tree, [side, side])
+}
+
+fn drawn_with(tree: &Tree, [width, height]: [u32; 2]) -> Result<RgbaImage, Failure> {
+    let mut canvas = Pixmap::new(width, height).ok_or("the icon has no size")?;
     let size = tree.size();
-    let scale = Transform::from_scale(side as f32 / size.width(), side as f32 / size.height());
+    let scale = Transform::from_scale(width as f32 / size.width(), height as f32 / size.height());
     resvg::render(tree, scale, &mut canvas.as_mut());
     let pixels = canvas
         .pixels()
@@ -60,7 +84,7 @@ fn drawn_at(tree: &Tree, side: u32) -> Result<RgbaImage, Failure> {
             [plain.red(), plain.green(), plain.blue(), plain.alpha()]
         })
         .collect();
-    Ok(RgbaImage::from_raw(side, side, pixels).ok_or("the icon has missing pixels")?)
+    Ok(RgbaImage::from_raw(width, height, pixels).ok_or("the icon has missing pixels")?)
 }
 
 fn as_png(image: &RgbaImage) -> Result<Vec<u8>, Failure> {

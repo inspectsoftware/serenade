@@ -12,8 +12,8 @@ use windows::{
                 IUIAutomationInvokePattern, IUIAutomationSelectionItemPattern,
                 IUIAutomationTogglePattern, TreeScope, TreeScope_Children, TreeScope_Descendants,
                 UIA_BoundingRectanglePropertyId, UIA_ControlTypePropertyId,
-                UIA_HasKeyboardFocusPropertyId, UIA_InvokePatternId, UIA_IsEnabledPropertyId,
-                UIA_IsExpandCollapsePatternAvailablePropertyId,
+                UIA_E_ELEMENTNOTAVAILABLE, UIA_HasKeyboardFocusPropertyId, UIA_InvokePatternId,
+                UIA_IsEnabledPropertyId, UIA_IsExpandCollapsePatternAvailablePropertyId,
                 UIA_IsInvokePatternAvailablePropertyId, UIA_IsKeyboardFocusablePropertyId,
                 UIA_IsOffscreenPropertyId, UIA_IsRangeValuePatternAvailablePropertyId,
                 UIA_IsSelectionItemPatternAvailablePropertyId,
@@ -24,7 +24,7 @@ use windows::{
             WindowsAndMessaging::{SendMessageW, WA_ACTIVE, WM_ACTIVATE},
         },
     },
-    core::Result,
+    core::{Error, Result},
 };
 
 use crate::use_com_on_this_thread;
@@ -91,6 +91,7 @@ pub struct ScreenReader {
 pub struct Told {
     element: IUIAutomationElement,
     pub id: Vec<i32>,
+    pub process: u32,
     pub kind: &'static str,
     pub name: String,
     pub is_enabled: bool,
@@ -110,6 +111,7 @@ impl ScreenReader {
             let wanted = automation.CreateCacheRequest()?;
             let properties = [
                 UIA_NamePropertyId,
+                UIA_ProcessIdPropertyId,
                 UIA_ControlTypePropertyId,
                 UIA_IsEnabledPropertyId,
                 UIA_IsOffscreenPropertyId,
@@ -125,16 +127,22 @@ impl ScreenReader {
     }
 
     pub fn windows_of(&self, process: u32) -> Result<Vec<Told>> {
-        let of_process = unsafe {
-            let process = VARIANT::from(process.cast_signed());
+        let process = VARIANT::from(process.cast_signed());
+        self.windows(UIA_ProcessIdPropertyId, &process)
+    }
+
+    pub fn windows_called(&self, title: &str) -> Result<Vec<Told>> {
+        self.windows(UIA_NamePropertyId, &VARIANT::from(title))
+    }
+
+    fn windows(&self, property: UIA_PROPERTY_ID, wanted: &VARIANT) -> Result<Vec<Told>> {
+        let found = unsafe {
             let desktop = self.automation.GetRootElement()?;
-            let is_wanted = self
-                .automation
-                .CreatePropertyCondition(UIA_ProcessIdPropertyId, &process)?;
+            let is_wanted = self.automation.CreatePropertyCondition(property, wanted)?;
             desktop.FindAllBuildCache(TreeScope_Children, &is_wanted, &self.wanted)?
         };
-        (0..unsafe { of_process.Length()? })
-            .map(|number| self.told(unsafe { of_process.GetElement(number)? }))
+        (0..unsafe { found.Length()? })
+            .filter_map(|number| self.still_there(unsafe { found.GetElement(number) }))
             .collect()
     }
 
@@ -147,8 +155,15 @@ impl ScreenReader {
                 .FindAllBuildCache(depth, &is_told, &self.wanted)?
         };
         (0..unsafe { inside.Length()? })
-            .map(|number| self.told(unsafe { inside.GetElement(number)? }))
+            .filter_map(|number| self.still_there(unsafe { inside.GetElement(number) }))
             .collect()
+    }
+
+    /// A window may take something away while it is being read.
+    fn still_there(&self, element: Result<IUIAutomationElement>) -> Option<Result<Told>> {
+        let told = element.and_then(|element| self.told(element));
+        let is_gone = |error: &Error| error.code().0.cast_unsigned() == UIA_E_ELEMENTNOTAVAILABLE;
+        (!told.as_ref().is_err_and(is_gone)).then_some(told)
     }
 
     fn told(&self, element: IUIAutomationElement) -> Result<Told> {
@@ -161,6 +176,7 @@ impl ScreenReader {
         let kind = usize::try_from(kind).ok().and_then(|kind| KINDS.get(kind));
         Ok(Told {
             id: self.id_of(&element)?,
+            process: unsafe { element.CachedProcessId()? }.cast_unsigned(),
             kind: kind.copied().unwrap_or("unknown"),
             name: unsafe { element.CachedName()? }.to_string(),
             is_enabled: unsafe { element.CachedIsEnabled()? }.as_bool(),

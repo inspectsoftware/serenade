@@ -16,7 +16,7 @@ use serenade_core::{
     settings::Settings,
     stream::{Guise, LoadId, Playable, WayId, Why},
 };
-use serenade_services::{Cause, Feed, FeedError};
+use serenade_services::{Cause, Feed, FeedError, FetchError};
 use serenade_store::Store;
 use tokio::{
     sync::mpsc::{UnboundedReceiver, UnboundedSender},
@@ -1266,7 +1266,11 @@ impl<P: StreamProvider> Core<P> {
                 Ok(rules) => {
                     let _ = inputs.send(Input::NewRules(rules));
                 }
-                Err(FeedError::NotYet | FeedError::NoKey | FeedError::NotNewer { .. }) => {}
+                Err(
+                    FeedError::NotFetched(FetchError::NotYet)
+                    | FeedError::NoKey
+                    | FeedError::NotNewer { .. },
+                ) => {}
                 Err(error) => tracing::warn!(%error, "the fixes feed was not used"),
             }
         });

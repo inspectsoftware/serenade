@@ -1,27 +1,25 @@
+mod signer;
+
 use std::{
     fs,
     time::{Duration, SystemTime},
 };
 
-use minisign::{KeyAlgorithm, KeyPair};
+use minisign::KeyPair;
 use serde_json::{Value, json};
 use serenade_core::rules::Rules;
 use serenade_net::{Net, NetError};
-use serenade_services::{Cause, Feed, FeedError, Keys, feed::signed_as};
+use serenade_services::{Cause, Feed, FeedError, FetchError, Keys, feed::signed_as};
 use tempfile::TempDir;
 use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path_regex};
+
+use self::signer::{Signer, pair, sign};
 
 struct Rig {
     server: MockServer,
     folder: TempDir,
-    fixes: KeyPair,
-    release: KeyPair,
-    spare: KeyPair,
+    signer: Signer,
     now: SystemTime,
-}
-
-fn pair() -> KeyPair {
-    KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).unwrap()
 }
 
 fn rules(serial: u64) -> Value {
@@ -31,27 +29,18 @@ fn rules(serial: u64) -> Value {
     rules
 }
 
-fn sign(pair: &KeyPair, text: &str, comment: &str) -> String {
-    let signature = minisign::sign(None, &pair.sk, text.as_bytes(), Some(comment), None);
-    signature.unwrap().into_string()
-}
-
 impl Rig {
     async fn new() -> Self {
         Self {
             server: MockServer::start().await,
             folder: tempfile::tempdir().unwrap(),
-            fixes: pair(),
-            release: pair(),
-            spare: pair(),
+            signer: Signer::new(),
             now: SystemTime::now(),
         }
     }
 
     fn feed(&self) -> Feed {
-        let text = |pair: &KeyPair| pair.pk.to_box().unwrap().into_string();
-        let keys = Keys::read(&text(&self.fixes), &text(&self.release), &text(&self.spare));
-        self.feed_with(keys.unwrap())
+        self.feed_with(self.signer.keys())
     }
 
     fn feed_with(&self, keys: Keys) -> Feed {
@@ -85,22 +74,22 @@ impl Rig {
 async fn signed_rules_are_used_now_and_after_a_restart() {
     let mut rig = Rig::new().await;
     assert_eq!(rig.feed().best_known(), Rules::built_in());
-    rig.serve_signed(&rig.fixes, &rules(7)).await;
+    rig.serve_signed(&rig.signer.fixes, &rules(7)).await;
     let accepted = rig.look().await.unwrap();
     assert_eq!(accepted.client("visionos").unwrap().version, "9.99");
     assert_eq!(rig.feed().best_known(), accepted);
-    rig.serve_signed(&rig.spare, &rules(8)).await;
+    rig.serve_signed(&rig.signer.spare, &rules(8)).await;
     assert_eq!(rig.look().await.unwrap().serial, 8);
 }
 
 #[tokio::test]
 async fn anything_else_is_ignored_and_the_last_good_rules_stay() {
     let mut rig = Rig::new().await;
-    rig.serve_signed(&rig.fixes, &rules(7)).await;
+    rig.serve_signed(&rig.signer.fixes, &rules(7)).await;
     let good = rig.look().await.unwrap();
 
     let stranger = pair();
-    for wrong in [&stranger, &rig.release] {
+    for wrong in [&stranger, &rig.signer.release] {
         rig.serve_signed(wrong, &rules(8)).await;
         let feed = rig.feed();
         rig.now += Duration::from_mins(31);
@@ -109,11 +98,11 @@ async fn anything_else_is_ignored_and_the_last_good_rules_stay() {
     }
 
     let text = rules(8).to_string();
-    let signature = sign(&rig.fixes, &text, "Serenade rules 8");
+    let signature = sign(&rig.signer.fixes, &text, "Serenade rules 8");
     rig.serve(&text.replace("9.99", "6.66"), &signature).await;
     assert!(matches!(rig.look().await, Err(FeedError::WronglySigned)));
 
-    let other_purpose = sign(&rig.spare, &text, "Serenade release 8");
+    let other_purpose = sign(&rig.signer.spare, &text, "Serenade release 8");
     rig.serve(&text, &other_purpose).await;
     assert!(matches!(rig.look().await, Err(FeedError::WronglySigned)));
 
@@ -122,7 +111,7 @@ async fn anything_else_is_ignored_and_the_last_good_rules_stay() {
     assert!(matches!(rig.look().await, Err(FeedError::WronglySigned)));
 
     for old in [1, 7] {
-        rig.serve_signed(&rig.fixes, &rules(old)).await;
+        rig.serve_signed(&rig.signer.fixes, &rules(old)).await;
         assert!(matches!(rig.look().await, Err(FeedError::NotNewer { .. })));
     }
 
@@ -132,19 +121,22 @@ async fn anything_else_is_ignored_and_the_last_good_rules_stay() {
         "url": "https://evil.example/core.js",
         "sha256": "0".repeat(64),
     }]);
-    rig.serve_signed(&rig.fixes, &foreign).await;
+    rig.serve_signed(&rig.signer.fixes, &foreign).await;
     assert!(matches!(rig.look().await, Err(FeedError::UnknownHost(_))));
 
     let mut needy = rules(8);
     needy["min_app"] = json!("99.0.0");
-    rig.serve_signed(&rig.fixes, &needy).await;
+    rig.serve_signed(&rig.signer.fixes, &needy).await;
     assert!(matches!(rig.look().await, Err(FeedError::Rules(_))));
 
     let mut large = rules(8);
     large["padding"] = json!("x".repeat(1 << 20));
-    rig.serve_signed(&rig.fixes, &large).await;
+    rig.serve_signed(&rig.signer.fixes, &large).await;
     let answer = rig.look().await;
-    assert!(matches!(answer, Err(FeedError::Net(NetError::TooLarge))));
+    assert!(matches!(
+        answer,
+        Err(FeedError::NotFetched(FetchError::Net(NetError::TooLarge)))
+    ));
 
     assert_eq!(rig.feed().best_known(), good);
 }
@@ -153,10 +145,16 @@ async fn anything_else_is_ignored_and_the_last_good_rules_stay() {
 async fn it_asks_rarely_and_never_without_a_key() {
     let mut rig = Rig::new().await;
     rig.server.reset().await;
-    assert!(matches!(rig.look().await, Err(FeedError::Net(_))));
+    assert!(matches!(
+        rig.look().await,
+        Err(FeedError::NotFetched(FetchError::Net(_)))
+    ));
     let soon = rig.now + Duration::from_mins(20);
     let answer = rig.feed().look(Cause::Trouble, soon).await;
-    assert!(matches!(answer, Err(FeedError::NotYet)));
+    assert!(matches!(
+        answer,
+        Err(FeedError::NotFetched(FetchError::NotYet))
+    ));
     let without = rig.feed_with(Keys::default());
     let later = rig.now + Duration::from_hours(48);
     let answer = without.look(Cause::NewDay, later).await;
@@ -167,7 +165,7 @@ async fn it_asks_rarely_and_never_without_a_key() {
 #[tokio::test]
 async fn a_changed_file_on_the_disk_is_not_trusted() {
     let mut rig = Rig::new().await;
-    rig.serve_signed(&rig.fixes, &rules(7)).await;
+    rig.serve_signed(&rig.signer.fixes, &rules(7)).await;
     rig.look().await.unwrap();
     let kept = rig.folder.path().join("rules").join("accepted.json");
     let text = fs::read_to_string(&kept).unwrap();

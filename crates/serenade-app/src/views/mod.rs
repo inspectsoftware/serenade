@@ -20,5 +20,6 @@ pub mod sign_in;
 pub mod sound;
 pub mod title_bar;
 pub mod transport;
+mod update;
 pub mod welcome;
 mod window_buttons;

@@ -28,6 +28,7 @@ mod tests;
 mod texts;
 mod theme;
 mod ui;
+mod updates;
 mod views;
 mod window_memory;
 #[cfg(feature = "workbench")]

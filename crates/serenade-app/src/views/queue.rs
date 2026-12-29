@@ -22,7 +22,10 @@ use crate::{
     notices::{Notice, blocked},
     texts,
     theme::Look,
-    ui::{EdgeExt, Icon, IconButton, cover, focus_ring, heading, icon, prose, u},
+    ui::{
+        EdgeExt, Icon, IconButton, PressExt, cover, focus_ring, heading, icon, prose, u,
+        under_the_mouse,
+    },
     views::page::all_names,
 };
 
@@ -330,7 +333,7 @@ impl QueuePanel {
             .when(is_now, |row| row.bg(raised.opacity(0.85)).marked(look))
             .hover(move |row| row.bg(raised.opacity(0.6)))
             .when(reason.is_some(), |row| row.opacity(0.5))
-            .on_click(cx.listener(move |panel, _, _, cx| {
+            .on_press(cx.listener(move |panel, _, _, cx| {
                 panel.chosen = Some(id);
                 Desk::play(cx, Command::PlayEntry(id));
                 cx.notify();
@@ -383,24 +386,20 @@ impl QueuePanel {
             .when(is_now, |row| {
                 row.child(icon(Icon::Playing, 16.0).text_color(accent))
             })
-            .child(
-                div()
-                    .invisible()
-                    .group_hover(group, |button| button.visible())
-                    .child(
-                        IconButton::new(
-                            ("remove", id.0 as usize),
-                            Icon::Close,
-                            texts::remove_from_queue(),
-                        )
-                        .told_as(texts::remove_it_from_queue(song.title.clone()))
-                        .size(14.0, 26.0)
-                        .without_tab_stop()
-                        .press(cx.listener(move |panel, _, window, cx| {
-                            panel.remove(id, window, cx);
-                        })),
-                    ),
-            )
+            .child(under_the_mouse(
+                group,
+                IconButton::new(
+                    ("remove", id.0 as usize),
+                    Icon::Close,
+                    texts::remove_from_queue(),
+                )
+                .told_as(texts::remove_it_from_queue(song.title.clone()))
+                .size(14.0, 26.0)
+                .without_tab_stop()
+                .press(cx.listener(move |panel, _, window, cx| {
+                    panel.remove(id, window, cx);
+                })),
+            ))
             .when(is_target, |row| row.child(drop_line(accent).top(u(-2.0))))
             .when(self.target == Some(place + 1), |row| {
                 row.child(drop_line(accent).bottom(u(-2.0)))

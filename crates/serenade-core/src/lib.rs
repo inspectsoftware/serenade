@@ -20,8 +20,10 @@ pub mod rules;
 mod secret;
 pub mod settings;
 pub mod stream;
+mod version;
 mod volume;
 
 pub use ids::{PageId, PlaylistId, VideoId};
 pub use secret::{Cookie, SecretUrl, Token};
+pub use version::Version;
 pub use volume::Volume;

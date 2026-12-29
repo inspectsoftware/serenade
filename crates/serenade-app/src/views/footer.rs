@@ -35,7 +35,7 @@ use crate::{
     texts,
     theme::Look,
     ui::{
-        EdgeExt, Icon, IconButton, SpokenExt, Track, TrackEvent, cover, focus_ring, icon,
+        EdgeExt, Icon, IconButton, PressExt, SpokenExt, Track, TrackEvent, cover, focus_ring, icon,
         link_text, prose, text_button, tip, u,
     },
 };
@@ -207,7 +207,7 @@ impl Footer {
             .rounded(u(corners))
             .cursor_pointer()
             .focus_visible(focus_ring(cx))
-            .on_click(|_, window, cx| Desk::toggle_now_playing(window, cx))
+            .on_press(|_, window, cx| Desk::toggle_now_playing(window, cx))
             .child(cover(song.cover.as_ref(), COVER, corners, window, cx))
             .child(
                 div()
@@ -666,7 +666,7 @@ impl Chip {
             .hover(move |chip| chip.text_color(text))
             .focus_visible(focus_ring(cx))
             .tooltip(tip(about))
-            .on_click(act)
+            .on_press(act)
             .child(icon(picture, 13.0).text_color(muted))
             .when(!is_short, |chip| chip.whitespace_nowrap().child(label))
             .into_any_element()

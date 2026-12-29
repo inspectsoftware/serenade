@@ -30,8 +30,8 @@ use crate::{
     texts,
     theme::Look,
     ui::{
-        Button, ControlExt, EdgeExt, Edges, Icon, IconButton, cover, focus_ring, icon,
-        link_told_as, prose, scrolling_sideways, text_button, u, wide_cover,
+        Button, ControlExt, EdgeExt, Edges, Icon, IconButton, PressExt, cover, focus_ring, icon,
+        link_told_as, prose, scrolling_sideways, text_button, u, under_the_mouse, wide_cover,
     },
     views::heart::heart,
 };
@@ -116,8 +116,7 @@ impl PageView {
                     .size(16.0, 30.0)
                     .without_tab_stop()
                     .press(move |_, _, cx| hide_shelf(title.clone(), cx));
-                let hide = div().invisible().child(hide);
-                line.child(hide.group_hover(SHELF, |button| button.visible()))
+                line.child(under_the_mouse(SHELF, hide))
             })
             .when_some(arrows, |line, strip| {
                 let (name, strip) = (title.to_string(), &strip);
@@ -281,7 +280,7 @@ impl PageView {
             .focus_visible(focus_ring(cx))
             .cursor_pointer()
             .active(|element| element.opacity(0.85))
-            .on_click(cx.listener(move |page, event: &ClickEvent, _, cx| {
+            .on_press(cx.listener(move |page, event: &ClickEvent, _, cx| {
                 if event.click_count() < 2 {
                     page.activate(at, cx);
                 }
@@ -375,11 +374,12 @@ impl PageView {
             return cell;
         };
         let (button, is_liked) = heart(id_of("like", at), song, cx);
-        cell.when(!is_liked, |cell| {
-            cell.invisible()
-                .group_hover(group.clone(), |cell| cell.visible())
-        })
-        .child(button.size(picture, room).without_tab_stop())
+        let button = button.size(picture, room).without_tab_stop();
+        if is_liked {
+            cell.child(button)
+        } else {
+            cell.child(under_the_mouse(group.clone(), button))
+        }
     }
 
     fn card(
@@ -418,9 +418,7 @@ impl PageView {
                         .absolute()
                         .right(u(8.0))
                         .bottom(u(8.0))
-                        .invisible()
-                        .group_hover(group, |button| button.visible())
-                        .child(self.card_play(at, &item, cx)),
+                        .child(under_the_mouse(group, self.card_play(at, &item, cx))),
                 )
             }))
             .child(
@@ -660,9 +658,7 @@ impl PageView {
             .child(
                 div()
                     .w(u(MORE))
-                    .invisible()
-                    .group_hover(group, |button| button.visible())
-                    .child(self.more_of(at, words.title, cx)),
+                    .child(under_the_mouse(group, self.more_of(at, words.title, cx))),
             );
         self.pressable(element, "row", at, words.label, cx)
     }

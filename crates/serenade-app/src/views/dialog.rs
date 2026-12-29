@@ -3,12 +3,13 @@ use gpui_kit::{
     TestSupportExt, Window, component::FocusTrapElement, div, prelude::*,
 };
 
-use super::{close_question, crash_report};
+use super::{close_question, crash_report, update};
 use crate::{
     arrangement::Dialog,
     desk::Desk,
     theme::Look,
     ui::{Button, heading, prose, u},
+    updates,
 };
 
 type Act = fn(&mut Window, &mut App);
@@ -31,6 +32,8 @@ pub struct Content {
 
 impl DialogView {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let updates = Desk::of(cx).updates.clone();
+        cx.observe(&updates, |_, _, cx| cx.notify()).detach();
         Self {
             focus: cx.focus_handle(),
         }
@@ -50,6 +53,10 @@ pub fn is_open(cx: &App) -> bool {
 }
 
 pub fn leave(window: &mut Window, cx: &mut App) {
+    let dialog = Desk::of(cx).arrangement.read(cx).dialog.clone();
+    if let Some(Dialog::Update(_)) = dialog {
+        updates::with(cx, |updates, cx| updates.stop(cx));
+    }
     Desk::arrange(cx, |arrangement| arrangement.dialog = None);
     Desk::rest_focus(window, cx);
 }
@@ -63,6 +70,7 @@ impl Render for DialogView {
             None => return div(),
             Some(Dialog::CloseQuestion) => close_question::content(),
             Some(Dialog::CrashReport(report)) => crash_report::content(&report, window, cx),
+            Some(Dialog::Update(update)) => update::content(&update, cx),
         };
         let Content {
             id,

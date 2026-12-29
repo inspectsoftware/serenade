@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use url::Url;
 
 use crate::{
-    VideoId,
+    Version, VideoId,
     account::Tier,
     provider::Quality,
     stream::{Form, WayId},
@@ -102,8 +102,8 @@ impl Rules {
         if head.schema != SCHEMA {
             return Err(RulesError::OtherSchema(head.schema));
         }
-        let (needed, own) = (version(&head.min_app), version(env!("CARGO_PKG_VERSION")));
-        if needed.is_none() || needed > own {
+        let needed: Result<Version, _> = head.min_app.parse();
+        if needed.is_err() || needed.is_ok_and(|needed| needed > Version::own()) {
             return Err(RulesError::NeedsNewerApp(head.min_app));
         }
         let rules: Self = serde_json::from_slice(bytes)?;
@@ -217,12 +217,6 @@ fn ways(order: &[String]) -> Vec<WayId> {
     order.iter().filter_map(|way| way.parse().ok()).collect()
 }
 
-fn version(text: &str) -> Option<[u32; 3]> {
-    let mut parts = text.split('.').map(|part| part.parse().ok());
-    let version = [parts.next()??, parts.next()??, parts.next()??];
-    parts.next().is_none().then_some(version)
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -266,12 +260,5 @@ mod tests {
     #[test]
     fn unknown_fields_do_not_matter() {
         assert!(changed(|rules| rules["later"] = json!({"a": 1})).is_ok());
-    }
-
-    #[test]
-    fn versions_compare_as_numbers() {
-        assert!(version("1.10.0") > version("1.9.9"));
-        assert_eq!(version("1.0"), None);
-        assert_eq!(version("1.0.0.0"), None);
     }
 }

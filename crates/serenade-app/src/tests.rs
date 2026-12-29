@@ -8,6 +8,7 @@ mod sound;
 mod switchboard;
 mod system;
 mod tweaks;
+mod updates;
 
 use std::{
     collections::HashMap,
@@ -51,7 +52,7 @@ use tokio::sync::{
 };
 use url::Url;
 
-use self::{clerk::Clerk, switchboard::Switchboard};
+use self::{clerk::Clerk, switchboard::Switchboard, updates::Post};
 use crate::{
     arrangement::{Arrangement, Mini},
     catalogue::{Answer, Catalogue, Trouble},
@@ -238,6 +239,7 @@ struct Stand {
     lyricist: Arc<Lyricist>,
     clerk: Arc<Clerk>,
     switchboard: Switchboard,
+    post: Arc<Post>,
     solver: watch::Sender<SolverState>,
     sent: Arc<Mutex<Vec<Command>>>,
     view: watch::Sender<View>,
@@ -268,6 +270,7 @@ impl Stand {
         let lyricist = Arc::new(Lyricist::default());
         let clerk = Arc::new(Clerk::default());
         let (switchboard, lines) = Switchboard::new();
+        let post = Arc::new(Post::default());
         let (_, no_news) = unbounded_channel();
         let (solver, solver_state) = watch::channel(SolverState::Off);
         let catalogue = Arc::new(Recorded::default());
@@ -306,6 +309,7 @@ impl Stand {
                         solver: solver_state,
                     },
                     lines,
+                    courier: Box::new(post.clone()),
                     arrangement: Arrangement::default(),
                     start_entry: None,
                 },
@@ -353,6 +357,7 @@ impl Stand {
             lyricist,
             clerk,
             switchboard,
+            post,
             solver,
             sent,
             view,
