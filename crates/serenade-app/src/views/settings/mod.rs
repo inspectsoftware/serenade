@@ -30,7 +30,9 @@ use crate::{
     arrangement::{Dialog, Side},
     crash::Reports,
     desk::Desk,
-    downloads, household, menus,
+    downloads, household,
+    keys::CloseTop,
+    menus,
     notices::Notice,
     router::{self, Route},
     system::{ShortcutTrouble, StartEntry, StartState, act_label},
@@ -699,6 +701,16 @@ impl SettingsView {
         rows.into_iter().chain(connections::credit(cx)).collect()
     }
 
+    fn leave_search(&mut self, _: &CloseTop, window: &mut Window, cx: &mut Context<Self>) {
+        let search = self.search_field(window, cx);
+        if search.read(cx).value().is_empty() {
+            cx.propagate();
+        } else {
+            search.update(cx, |search, cx| search.set_value("", window, cx));
+            cx.notify();
+        }
+    }
+
     fn search_field(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
         if let Some(search) = &self.search {
             return search.clone();
@@ -839,6 +851,7 @@ impl Render for SettingsView {
                     )
                     .child(
                         div()
+                            .on_action(cx.listener(Self::leave_search))
                             .w(u(260.0))
                             .h(u(34.0))
                             .px(u(4.0))

@@ -32,7 +32,7 @@ const FOR_TEXT_AND_CONTAINERS: [&str; 10] = [
 /// Windows adds these to every window by itself.
 const FROM_WINDOWS: [&str; 2] = ["title bar", "menu bar"];
 const SYSTEM_MENU: &str = "System";
-/// Alt+Space opens the first ones for the keyboard. Escape empties a search field.
+/// Alt+Space opens the first ones for the keyboard. Ctrl+A and Delete empty a field.
 const WITH_ANOTHER_KEY: [&str; 4] = ["Minimize", "Maximize", "Close", "Clear"];
 /// The menu of any card in the shelf has this too.
 const IN_THE_MENU: &str = "Hide “";

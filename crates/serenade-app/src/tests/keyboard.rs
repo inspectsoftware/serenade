@@ -115,3 +115,14 @@ async fn a_chosen_suggestion_is_told(cx: &mut TestAppContext) {
     assert!(chosen.is_some());
     assert_eq!(told, chosen);
 }
+
+#[gpui_kit::test]
+async fn escape_shows_all_settings_again(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    stand.open(Route::Settings, cx).await;
+    stand.press(&["tab"], cx);
+    stand.act(cx, |window, cx| window.input("equalizer", cx));
+    assert!(!stand.sees_id("theme", cx));
+    stand.press(&["escape"], cx);
+    assert!(stand.sees_id("theme", cx));
+}
