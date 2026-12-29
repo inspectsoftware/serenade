@@ -54,7 +54,7 @@ impl Stand {
         panic!("the tab key does not reach {id}");
     }
 
-    fn has(&self, id: &'static str, cx: &mut TestAppContext) -> bool {
+    pub(super) fn has(&self, id: &'static str, cx: &mut TestAppContext) -> bool {
         self.act(cx, |window, _| window.try_find(id).is_some())
     }
 

@@ -1,7 +1,10 @@
-use std::sync::Arc;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
-use serenade_core::{VideoId, account::AccountId, catalogue::Song};
-use serenade_services::{Accounts, Loan};
+use serenade_core::{VideoId, account::AccountId, catalogue::Song, listen::Track};
+use serenade_services::{Accounts, Loan, Scrobbler};
 
 /// What the player needs to know about the one who listens.
 pub trait Listener: Send + Sync {
@@ -23,6 +26,28 @@ pub struct Pass {
     pub loan: Loan,
     pub auth_user: u32,
     pub page_id: Option<String>,
+}
+
+/// Tells the listening websites what is heard. It hears nothing in private mode.
+pub trait Reporter: Send + Sync {
+    fn starts(&self, song: &Song, length: Option<Duration>);
+
+    /// Enough of a song was heard, which started a while ago.
+    fn counts(&self, song: &Song, length: Option<Duration>, since: Instant);
+}
+
+impl Reporter for Scrobbler {
+    fn starts(&self, song: &Song, length: Option<Duration>) {
+        if let Some(track) = Track::of(song, length) {
+            self.tell_playing(track);
+        }
+    }
+
+    fn counts(&self, song: &Song, length: Option<Duration>, since: Instant) {
+        if let Some(track) = Track::of(song, length) {
+            self.add_listen(track, since);
+        }
+    }
 }
 
 impl Listener for Accounts {

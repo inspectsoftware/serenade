@@ -8,12 +8,14 @@ use serenade_store::{SettingsFile, SongStore, Store};
 use crate::{
     arrangement::{Arrangement, Side},
     catalogue::Catalogue,
+    connections::{Connections, Lines},
     covers::Covers,
     downloads::{self, Downloads},
     household::{Household, ListenerChanged},
     menus::OpenMenu,
     notices::Notices,
     playing::Playing,
+    playing_cover::PlayingCover,
     preferences::Preferences,
     registry::Reception,
     router::{Part, Route, Router},
@@ -31,6 +33,8 @@ pub struct Desk {
     pub covers: Entity<Covers>,
     pub household: Entity<Household>,
     pub playing: Entity<Playing>,
+    pub playing_cover: Entity<PlayingCover>,
+    pub connections: Entity<Connections>,
     pub downloads: Entity<Downloads>,
     pub preferences: Entity<Preferences>,
     pub notices: Entity<Notices>,
@@ -57,6 +61,7 @@ pub struct Backstage {
     pub folders: Shown,
     pub songbook: Box<dyn Songbook>,
     pub reception: Reception,
+    pub lines: Lines,
     pub arrangement: Arrangement,
     pub start_entry: Option<StartEntry>,
 }
@@ -76,6 +81,7 @@ impl Desk {
             folders,
             songbook,
             reception,
+            lines,
             arrangement,
             start_entry,
         } = backstage;
@@ -83,6 +89,8 @@ impl Desk {
         let household = cx.new(|cx| Household::new(reception, catalogue.clone(), cx));
         let preferences = cx.new(|_| Preferences::new(settings));
         let playing = cx.new(|cx| Playing::new(catalogue.clone(), covers.clone(), cx));
+        let playing_cover = cx.new(|cx| PlayingCover::new(&playing, covers.clone(), cx));
+        let connections = cx.new(|cx| Connections::new(lines, cx));
         let downloads = cx.new(|_| Downloads::default());
         let notices = cx.new(|_| Notices::default());
         let menu = cx.new(|_| OpenMenu::default());
@@ -172,6 +180,8 @@ impl Desk {
             covers,
             household,
             playing,
+            playing_cover,
+            connections: connections.clone(),
             downloads,
             preferences,
             notices,
@@ -183,6 +193,7 @@ impl Desk {
             start_entry,
             rest: cx.focus_handle(),
         });
+        connections.update(cx, |connections, cx| connections.listen(cx));
     }
 
     pub fn theme_file(&self, name: Option<&str>) -> Option<ThemeFile> {

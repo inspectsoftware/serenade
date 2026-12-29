@@ -5,27 +5,36 @@ use gpui_kit::{
     size,
 };
 use serenade_audio::{Downloads, Engine, WindowsDevices};
-use serenade_core::{brand, log, settings::Settings};
+use serenade_core::{
+    brand,
+    broadcast::Broadcast,
+    log,
+    settings::{DiscordChoice, Settings},
+};
 use serenade_innertube::{Place, Resolver, SolverKeeper, Tube};
 use serenade_net::Net;
 use serenade_player::{
     Message, OnlineShelves, Parts, Player, Saver, SaverParts, StartHelper, helper_beside_this_app,
     windows_network,
 };
-use serenade_services::{AccountNews, Accounts, Feed, Keys, LyricsFinder, SponsorBlock};
+use serenade_services::{
+    AccountNews, Accounts, DiscordLine, Feed, Keys, LastFmKeys, LocalConnection, LyricsFinder,
+    ScrobblePace, Scrobbler, SponsorBlock,
+};
 use serenade_store::{CoverStore, Folders, Secrets, SettingsFile, SongStore, Store};
 use serenade_win::WindowId;
 use tokio::{
     runtime::{Handle, Runtime},
     sync::{
         mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
-        oneshot,
+        oneshot, watch,
     },
 };
 
 use crate::{
     arrangement::{Arrangement, Presence},
     catalogue::Online,
+    connections::{Lines, OnlineExchange},
     desk::{Backstage, Desk, Shown},
     downloads::SaverLine,
     frame::SMALLEST_WINDOW,
@@ -66,6 +75,7 @@ struct Sources {
     solver: Arc<SolverKeeper>,
     covers: Arc<CoverStore>,
     accounts: Accounts,
+    scrobbler: Scrobbler,
     start_helper: StartHelper,
 }
 
@@ -138,6 +148,12 @@ fn prepare(folders: &Folders, settings: &Settings) -> Result<Ready, Failure> {
     let (accounts, news) = runtime.block_on(opening)?;
     let covers = CoverStore::new(folders.covers(), folders.saved_covers());
     covers.be_private(settings.is_private);
+    let scrobbler = {
+        let _inside = runtime.enter();
+        let (keys, pace) = (LastFmKeys::built_in(), ScrobblePace::default());
+        Scrobbler::open(net.clone(), store.clone(), secrets.clone(), keys, pace)
+    };
+    scrobbler.be_private(settings.is_private);
     Ok(Ready {
         runtime,
         sources: Sources {
@@ -148,6 +164,7 @@ fn prepare(folders: &Folders, settings: &Settings) -> Result<Ready, Failure> {
             solver,
             covers: Arc::new(covers),
             accounts,
+            scrobbler,
             start_helper: helper_beside_this_app(folders.data().to_owned()),
         },
         news,
@@ -209,6 +226,7 @@ fn open(
             },
             songbook: Box::new(songbook),
             reception: sources.reception(work.clone(), news),
+            lines: sources.lines(work),
             arrangement: Arrangement::new(memory.side, memory.mini_place),
             start_entry,
         },
@@ -243,6 +261,7 @@ impl Sources {
                 runtime: work,
                 tube: self.tube.clone(),
                 accounts: self.accounts.clone(),
+                scrobbler: self.scrobbler.clone(),
                 store: self.store.clone(),
                 covers: self.covers.clone(),
                 start_helper: self.start_helper.clone(),
@@ -252,6 +271,40 @@ impl Sources {
             solver: self.solver.state(),
         }
     }
+}
+
+impl Sources {
+    fn lines(&self, work: &Handle) -> Lines {
+        let (broadcast, heard) = watch::channel(Broadcast::default());
+        let (choice, chosen) = watch::channel(DiscordChoice::default());
+        let (door, wanted) = watch::channel(None);
+        let discord = discord().map(|line| line.open(work, heard.clone(), chosen));
+        let LocalConnection { state, commands } = LocalConnection::open(work, heard, wanted);
+        Lines {
+            exchange: Box::new(OnlineExchange {
+                runtime: work.clone(),
+                scrobbler: self.scrobbler.clone(),
+                secrets: self.secrets.clone(),
+            }),
+            accounts: self.scrobbler.view(),
+            discord,
+            local: state,
+            commands,
+            broadcast,
+            choice,
+            door,
+        }
+    }
+}
+
+#[cfg(not(feature = "workbench"))]
+fn discord() -> Option<DiscordLine> {
+    brand::DISCORD_APPLICATION.map(DiscordLine::to)
+}
+
+#[cfg(feature = "workbench")]
+fn discord() -> Option<DiscordLine> {
+    crate::workbench::discord().or(brand::DISCORD_APPLICATION.map(DiscordLine::to))
 }
 
 fn hold_shortcuts(cx: &mut App) {
@@ -424,6 +477,7 @@ async fn make_music(
         solver,
         covers,
         accounts,
+        scrobbler,
         start_helper,
     } = sources;
     let key = secrets.key("audio")?;
@@ -460,6 +514,7 @@ async fn make_music(
         feed: Some(Arc::new(feed)),
         network: Arc::new(windows_network),
         listener: Arc::new(accounts),
+        reporter: Arc::new(scrobbler),
         start_helper,
         parts_without_music: Arc::new(move |video| {
             let sponsorblock = sponsorblock.clone();

@@ -1,3 +1,5 @@
+mod connections;
+
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, Render, Role,
     SharedString, TestSupportExt, Window,
@@ -22,6 +24,7 @@ use serenade_innertube::SolverState;
 use serenade_player::Order;
 use serenade_store::Pin;
 
+use self::connections::Fields;
 use super::{account::set_private, page::set_shelf_hidden};
 use crate::{
     arrangement::Side,
@@ -53,6 +56,7 @@ const SPONSORBLOCK: &str = "https://sponsor.ajay.app/";
 pub struct SettingsView {
     focus: FocusHandle,
     search: Option<Entity<InputState>>,
+    fields: Option<Fields>,
     tint: Entity<Track>,
     crossfade: Entity<Track>,
     themes: Vec<String>,
@@ -78,6 +82,8 @@ impl SettingsView {
         cx.observe(&downloads, |_, _, cx| cx.notify()).detach();
         let shortcuts = Desk::of(cx).shortcuts.clone();
         cx.observe(&shortcuts, |_, _, cx| cx.notify()).detach();
+        let connections = Desk::of(cx).connections.clone();
+        cx.observe(&connections, |_, _, cx| cx.notify()).detach();
         cx.on_release(|_, cx| {
             let shortcuts = Desk::of(cx).shortcuts.clone();
             shortcuts.update(cx, |shortcuts, cx| shortcuts.stop_asking(cx));
@@ -115,6 +121,7 @@ impl SettingsView {
         let mut view = Self {
             focus: cx.focus_handle(),
             search: None,
+            fields: None,
             tint,
             crossfade,
             themes: themes.map(ThemeFile::names).unwrap_or_default(),
@@ -641,14 +648,14 @@ impl SettingsView {
         ]
     }
 
-    fn about() -> Vec<Row> {
+    fn about(cx: &App) -> Vec<Row> {
         let source = Button::new("source", texts::source_code())
             .icon(Icon::Open)
             .press(|_, _, cx| cx.open_url(brand::REPOSITORY));
         let sponsorblock = Button::new("sponsorblock", texts::open_website())
             .icon(Icon::Open)
             .press(|_, _, cx| cx.open_url(SPONSORBLOCK));
-        vec![
+        let rows = [
             row(
                 format!("{} {}", brand::NAME, env!("CARGO_PKG_VERSION")).into(),
                 texts::about_hint(),
@@ -659,7 +666,8 @@ impl SettingsView {
                 texts::sponsorblock_hint(),
                 sponsorblock,
             ),
-        ]
+        ];
+        rows.into_iter().chain(connections::credit(cx)).collect()
     }
 
     fn search_field(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
@@ -688,6 +696,10 @@ impl Render for SettingsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let search = self.search_field(window, cx);
         let wanted = search.read(cx).value().trim().to_lowercase();
+        let fields = match &self.fields {
+            Some(fields) => fields.clone(),
+            None => self.fields.insert(Fields::new(window, cx)).clone(),
+        };
         let settings = Desk::of(cx).preferences.read(cx).settings().clone();
         let groups = [
             (texts::accounts(), Self::accounts(cx)),
@@ -696,10 +708,14 @@ impl Render for SettingsView {
             (texts::playback(), self.playback(&settings, cx)),
             (texts::in_windows(), self.windows(&settings, cx)),
             (texts::shortcuts(), Self::shortcuts(&settings, cx)),
+            (
+                texts::connections(),
+                connections::rows(&settings, &fields, cx),
+            ),
             (texts::never_play(), Self::never_play(&settings)),
             (texts::storage(), Self::storage(&settings, cx)),
             (texts::privacy(), Self::privacy(&settings, cx)),
-            (texts::about(), Self::about()),
+            (texts::about(), Self::about(cx)),
         ];
         let look = Look::of(cx);
         let (muted, raised, line) = (look.muted, look.raised, look.text.opacity(0.1));

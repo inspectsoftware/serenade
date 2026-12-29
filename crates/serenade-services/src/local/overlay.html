@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Now playing</title>
+<style>
+  :root {
+    --background: #17100f;
+    --text: #f6ecea;
+    --accent: #ff5a4f;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    padding: 16px;
+    background: transparent;
+    color: var(--text);
+    font-family: Onest, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+
+  #card {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 16px;
+    align-items: center;
+    width: min(440px, 100%);
+    padding: 12px 18px 12px 12px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--background) 92%, transparent);
+    transition: opacity 0.35s ease-out, transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+
+  #card.hidden {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  #cover {
+    width: 92px;
+    height: 92px;
+    border-radius: 8px;
+    object-fit: cover;
+    background: color-mix(in srgb, var(--text) 12%, transparent);
+  }
+
+  #title,
+  #artists {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  #title {
+    font-size: 19px;
+    line-height: 1.35;
+    font-weight: 650;
+  }
+
+  #artists {
+    font-size: 15px;
+    line-height: 1.4;
+    opacity: 0.78;
+  }
+
+  #line {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+    align-items: center;
+    margin-top: 10px;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #line[hidden] {
+    display: none;
+  }
+
+  #track {
+    height: 4px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--text) 20%, transparent);
+  }
+
+  #heard {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--accent);
+    transform-origin: left;
+    transform: scaleX(0);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #card {
+      transition: none;
+    }
+  }
+</style>
+<body>
+  <div id="card" class="hidden">
+    <img id="cover" alt="">
+    <div>
+      <div id="title"></div>
+      <div id="artists"></div>
+      <div id="line">
+        <div id="track"><div id="heard"></div></div>
+        <div id="left"></div>
+      </div>
+    </div>
+  </div>
+</body>
+<script>
+  const BEFORE_ASKING_AGAIN = 3000;
+  const token = new URLSearchParams(location.search).get("token") ?? "";
+  const part = (name) => document.getElementById(name);
+  const signed = (path) => {
+    const address = new URL(path, location.href);
+    address.searchParams.set("token", token);
+    return address;
+  };
+
+  let shown = null;
+  let since = 0;
+
+  function show(state) {
+    const song = state.playing ? state.song : null;
+    part("card").classList.toggle("hidden", !song);
+    shown = song ? state : null;
+    since = performance.now();
+    if (!song) {
+      return;
+    }
+    for (const [name, colour] of Object.entries(state.colours)) {
+      document.documentElement.style.setProperty(`--${name}`, colour);
+    }
+    part("title").textContent = song.title;
+    part("artists").textContent = song.artists.join(", ");
+    const cover = song.cover ? signed(song.cover).href : "";
+    if (!cover) {
+      part("cover").removeAttribute("src");
+    } else if (part("cover").src !== cover) {
+      part("cover").src = cover;
+    }
+    move();
+  }
+
+  function move() {
+    if (!shown) {
+      return;
+    }
+    const { position, duration, rate } = shown;
+    const at = position + ((performance.now() - since) / 1000) * rate;
+    const heard = duration ? Math.min(at / duration, 1) : 0;
+    part("line").hidden = !duration;
+    part("heard").style.transform = `scaleX(${heard})`;
+    const left = Math.max(0, Math.round((duration ?? 0) - at));
+    const seconds = String(left % 60).padStart(2, "0");
+    part("left").textContent = `-${Math.floor(left / 60)}:${seconds}`;
+  }
+
+  function listen() {
+    const address = signed("/v1/events");
+    address.protocol = "ws:";
+    const line = new WebSocket(address);
+    line.onmessage = (message) => show(JSON.parse(message.data));
+    line.onclose = () => {
+      show({ playing: false });
+      setTimeout(listen, BEFORE_ASKING_AGAIN);
+    };
+  }
+
+  setInterval(move, 250);
+  listen();
+</script>
+</html>

@@ -13,6 +13,7 @@ Serenade is **not made by, connected to or endorsed by Google or YouTube**. YouT
 - Show synced lyrics, play without gaps, and work offline inside the app
 - Shape the sound: equalizer, crossfade, speed, pitch and skipped silence, plus a sleep timer
 - Keep playing next to the clock when the window is closed, with media keys, the lock screen, buttons on the taskbar and your own shortcuts in every program
+- Show what plays on Discord, send it to Last.fm and ListenBrainz, and let OBS, a Stream Deck or your own scripts use it through a [local connection](docs/local-connection.md); all of it off until you turn it on
 - Leave out what you don't want to hear: artists and songs you never want, disliked songs, and parts of music videos without music
 - Send no telemetry and have a private mode that leaves no trace on your PC, see [PRIVACY.md](PRIVACY.md)
 

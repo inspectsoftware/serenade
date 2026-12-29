@@ -27,7 +27,7 @@ use crate::{
     core::{Core, Pace},
     finder::{AskNetwork, AskParts, Found},
     helper::StartHelper,
-    listener::Listener,
+    listener::{Listener, Reporter},
     sleep::{Sleep, SleepRule},
 };
 
@@ -153,6 +153,7 @@ pub struct Parts<P> {
     pub network: AskNetwork,
     pub parts_without_music: AskParts,
     pub listener: Arc<dyn Listener>,
+    pub reporter: Arc<dyn Reporter>,
     pub start_helper: StartHelper,
     pub consent_title: String,
 }

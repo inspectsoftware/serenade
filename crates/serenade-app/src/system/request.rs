@@ -1,8 +1,9 @@
 use std::time::Duration;
 
 use gpui_kit::App;
-use serenade_core::{link, settings::Shortcut};
+use serenade_core::{Volume, link, settings::Shortcut};
 use serenade_player::{Command, SleepRule};
+use serenade_services::LocalCommand;
 use serenade_win::{MediaButton, TaskbarButton};
 
 use crate::{
@@ -20,9 +21,11 @@ pub enum Request {
     Next,
     Previous,
     SeekTo(Duration),
+    SetVolume(Volume),
     Louder,
     Quieter,
     Like,
+    SetLike(bool),
     Mini,
     Show,
     Open(String),
@@ -40,9 +43,11 @@ impl Request {
             Self::Next => Desk::play(cx, Command::Next),
             Self::Previous => Desk::play(cx, Command::Previous),
             Self::SeekTo(to) => Desk::play(cx, Command::Seek(to)),
+            Self::SetVolume(volume) => Desk::play(cx, Command::SetVolume(volume)),
             Self::Louder => transport::louder(cx),
             Self::Quieter => transport::quieter(cx),
             Self::Like => transport::toggle_like(cx),
+            Self::SetLike(is_liked) => transport::set_like(is_liked, cx),
             Self::Mini => mini::toggle(cx),
             Self::Show => main_window::show(cx),
             Self::Open(address) => {
@@ -77,6 +82,22 @@ impl From<TaskbarButton> for Request {
             TaskbarButton::Previous => Self::Previous,
             TaskbarButton::Toggle => Self::Toggle,
             TaskbarButton::Next => Self::Next,
+        }
+    }
+}
+
+impl From<LocalCommand> for Request {
+    fn from(command: LocalCommand) -> Self {
+        match command {
+            LocalCommand::Play => Self::Play,
+            LocalCommand::Pause => Self::Pause,
+            LocalCommand::Toggle => Self::Toggle,
+            LocalCommand::Next => Self::Next,
+            LocalCommand::Previous => Self::Previous,
+            LocalCommand::Seek(to) => Self::SeekTo(to),
+            LocalCommand::SetVolume(volume) => Self::SetVolume(volume),
+            LocalCommand::Like(None) => Self::Like,
+            LocalCommand::Like(Some(is_liked)) => Self::SetLike(is_liked),
         }
     }
 }

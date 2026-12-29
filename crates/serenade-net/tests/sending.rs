@@ -6,7 +6,7 @@ use serde_json::json;
 use serenade_net::{Call, Net, NetError};
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
-    matchers::{body_json, header, method, path, query_param},
+    matchers::{body_json, body_string, header, method, path, query_param},
 };
 
 async fn server_and_net() -> (MockServer, Net) {
@@ -47,6 +47,35 @@ async fn method_headers_query_and_body_arrive() {
         net.send(call).await.unwrap().json().unwrap(),
         json!({"ok": true})
     );
+}
+
+#[tokio::test]
+async fn a_form_arrives_escaped() {
+    let (server, net) = server_and_net().await;
+    Mock::given(method("POST"))
+        .and(header("content-type", "application/x-www-form-urlencoded"))
+        .and(body_string("track%5B0%5D=Caf%C3%A9+%26+Bar&sk=key"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let url = "https://ws.audioscrobbler.com/2.0/".parse().unwrap();
+    let fields = [("track[0]", "Café & Bar"), ("sk", "key")];
+    net.send(Call::post_form(url, fields)).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_refusal_is_read_only_on_request() {
+    let (server, net) = server_and_net().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(403).set_body_string("why"))
+        .mount(&server)
+        .await;
+    let url = "https://ws.audioscrobbler.com/2.0/";
+    let refused = net.send(call(url)).await;
+    assert!(matches!(refused, Err(NetError::Status(403))));
+    let answer = net.send(call(url).with_refusals()).await.unwrap();
+    assert_eq!(answer.text().unwrap(), "why");
 }
 
 #[tokio::test]

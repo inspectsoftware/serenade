@@ -8,13 +8,14 @@ use rusqlite::{Connection, MAIN_DB, OpenFlags, backup::Progress};
 
 use crate::{StoreError, whole_file};
 
-const UPGRADES: [&str; 6] = [
+const UPGRADES: [&str; 7] = [
     include_str!("migrations/1.sql"),
     include_str!("migrations/2.sql"),
     include_str!("migrations/3.sql"),
     include_str!("migrations/4.sql"),
     include_str!("migrations/5.sql"),
     include_str!("migrations/6.sql"),
+    include_str!("migrations/7.sql"),
 ];
 const UPGRADE_COPIES: usize = 2;
 const DAILY_COPIES: usize = 3;
@@ -39,7 +40,7 @@ pub fn open(path: &Path) -> Result<(Connection, Option<Recovery>), StoreError> {
     };
     upgrade(&mut database, path, &UPGRADES)?;
     if matches!(recovery, Some(Recovery::FromCopyOf(_))) {
-        database.execute("DELETE FROM outbox", [])?;
+        database.execute_batch("DELETE FROM outbox; DELETE FROM reports;")?;
     }
     if let Err(error) = copy_once_a_day(&database, path) {
         tracing::warn!(%error, "the daily copy of the database failed");
@@ -195,13 +196,14 @@ mod tests {
         let change = "INSERT OR IGNORE INTO logins VALUES (1, 0, 0);
             INSERT OR IGNORE INTO accounts (id, login_id, channel_key, name, auth_user, tier)
                 VALUES (1, 1, 'a', 'A', 0, '\"free\"');
-            INSERT OR IGNORE INTO outbox (account_id, kind, target, wish) VALUES (1, 'a', 'b', '');";
+            INSERT OR IGNORE INTO outbox (account_id, kind, target, wish) VALUES (1, 'a', 'b', '');
+            INSERT OR IGNORE INTO reports (id, service, report, made_at) VALUES (1, 'a', '', 0);";
         database.execute_batch(change).unwrap();
-        assert_eq!(waiting_changes(database), 1);
+        assert_eq!(waiting_changes(database), 2);
     }
 
     fn waiting_changes(database: &Connection) -> u64 {
-        let question = "SELECT count(*) FROM outbox";
+        let question = "SELECT (SELECT count(*) FROM outbox) + (SELECT count(*) FROM reports)";
         database.query_row(question, [], |row| row.get(0)).unwrap()
     }
 

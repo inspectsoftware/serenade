@@ -3,15 +3,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use gpui_kit::{Context, Task};
-use serenade_core::catalogue::Cover;
+use gpui_kit::App;
 use serenade_win::{MediaControls, MediaState, MediaTexts, WindowId};
 use tokio::sync::{mpsc::UnboundedSender, watch};
 
-use super::{Request, System};
+use super::Request;
 use crate::{desk::Desk, views::page::all_names};
 
-const COVER_PIXELS: u32 = 300;
 const TELL_PLACE_EVERY: Duration = Duration::from_secs(5);
 const LARGEST_DRIFT: Duration = Duration::from_millis(1_200);
 
@@ -32,9 +30,6 @@ struct Place {
 
 #[derive(Default)]
 pub struct Media {
-    cover_of: Option<Cover>,
-    cover: Option<Arc<Vec<u8>>>,
-    loading: Option<Task<()>>,
     clock: Clock,
 }
 
@@ -50,8 +45,9 @@ struct Told {
 }
 
 impl Media {
-    pub fn now(&mut self, cx: &mut Context<System>) -> MediaShown {
-        let playing = Desk::of(cx).playing.read(cx);
+    pub fn now(&mut self, cx: &App) -> MediaShown {
+        let desk = Desk::of(cx);
+        let playing = desk.playing.read(cx);
         let Some(song) = playing.song().cloned() else {
             *self = Self::default();
             return MediaShown::default();
@@ -61,7 +57,6 @@ impl Media {
             at: playing.position.read(cx).at,
             length,
         });
-        self.follow_cover(song.cover.as_ref(), cx);
         let now = cx.background_executor().now();
         MediaShown {
             state: if is_playing {
@@ -77,28 +72,9 @@ impl Media {
                     .as_ref()
                     .map_or_else(String::new, |album| album.name.clone()),
             },
-            cover: self.cover.clone(),
+            cover: desk.playing_cover.read(cx).file(song.cover.as_ref()),
             place: self.clock.tell(place, is_playing, now),
         }
-    }
-
-    fn follow_cover(&mut self, cover: Option<&Cover>, cx: &mut Context<System>) {
-        if self.cover_of.as_ref() == cover {
-            return;
-        }
-        self.cover_of = cover.cloned();
-        self.cover = None;
-        self.loading = cover.map(|cover| {
-            let covers = Desk::of(cx).covers.read(cx);
-            let file = covers.file(cover, COVER_PIXELS, cx);
-            cx.spawn(async move |system, cx| {
-                let file = file.await;
-                let _ = system.update(cx, |system, cx| {
-                    system.media.cover = file.map(Arc::new);
-                    system.look(cx);
-                });
-            })
-        });
     }
 }
 

@@ -20,7 +20,7 @@ use serenade_core::{
 use serenade_innertube::{Place, Resolver, Tube};
 use serenade_net::Net;
 use serenade_player::{
-    Command, Message, Parts, Player, View, helper_beside_this_app, windows_network,
+    Command, Message, Parts, Player, Reporter, View, helper_beside_this_app, windows_network,
 };
 use serenade_services::{Accounts, Feed, Keys};
 use serenade_store::{Folders, Secrets, SettingsFile, SongStore, Store};
@@ -50,6 +50,14 @@ pub struct Songs {
     /// Where the queue, the kept songs, the sign-ins and the log are
     #[arg(long, default_value = "target/play")]
     folder: PathBuf,
+}
+
+struct Nobody;
+
+impl Reporter for Nobody {
+    fn starts(&self, _: &Song, _: Option<Duration>) {}
+
+    fn counts(&self, _: &Song, _: Option<Duration>, _: Instant) {}
 }
 
 #[derive(PartialEq)]
@@ -142,6 +150,7 @@ async fn start(
         feed: has_every_way.then(|| Arc::new(feed)),
         network: Arc::new(windows_network),
         listener: Arc::new(accounts.clone()),
+        reporter: Arc::new(Nobody),
         start_helper: helper_beside_this_app(folders.data().to_owned()),
         parts_without_music: Arc::new(|_| Box::pin(async { Some(Arc::default()) })),
         consent_title: "YouTube asks for your consent".to_owned(),

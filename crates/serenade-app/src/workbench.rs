@@ -28,7 +28,7 @@ use serenade_core::{
     stream::{WayId, Why},
 };
 use serenade_innertube::{Resolver, request::catalogue::SearchFilter};
-use serenade_services::{LyricsMatch, SongLyrics};
+use serenade_services::{DiscordLine, LyricsMatch, SongLyrics};
 use serenade_store::Folders;
 use url::Url;
 
@@ -43,6 +43,7 @@ use crate::{
 const DATA_VARIABLE: &str = "SERENADE_DATA";
 const LONG_TEXTS_VARIABLE: &str = "SERENADE_LONG_TEXTS";
 const TEST_LYRICS_VARIABLE: &str = "SERENADE_TEST_LYRICS";
+const DISCORD_VARIABLE: &str = "SERENADE_DISCORD";
 const OFFICIAL_ONLY_VARIABLE: &str = "SERENADE_OFFICIAL_ONLY";
 const TEST_LINES: u32 = 100;
 const WORD_MS: u32 = 300;
@@ -70,6 +71,21 @@ pub struct Understudy(pub Resolver);
 pub fn folders() -> Option<Folders> {
     let folder = env::var_os(DATA_VARIABLE)?;
     Some(Folders::under(Path::new(&folder)))
+}
+
+/// The number of an app, and after an `@` the pipe of a stand-in for Discord.
+pub fn discord() -> Option<DiscordLine> {
+    let chosen = env::var(DISCORD_VARIABLE).ok()?;
+    let (application, pipe) = chosen
+        .split_once('@')
+        .map_or((chosen.as_str(), None), |(number, pipe)| {
+            (number, Some(pipe))
+        });
+    let mut line = DiscordLine::to(application);
+    if let Some(pipe) = pipe {
+        line.pipe = pipe.to_owned();
+    }
+    Some(line)
 }
 
 pub fn start(cx: &mut App) {

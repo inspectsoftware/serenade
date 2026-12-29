@@ -11,6 +11,8 @@ use crate::{
 
 pub const LARGEST_CACHE_MB: u32 = 50 * 1024;
 pub const WHOLE_WORLD: &str = "ZZ";
+pub const LOCAL_PORT: u16 = 26_538;
+pub const SMALLEST_PORT: u16 = 1024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -75,6 +77,17 @@ pub enum Shortcut {
     Show,
 }
 
+/// What the status on Discord tells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiscordChoice {
+    pub is_on: bool,
+    pub shows_artist: bool,
+    pub shows_cover: bool,
+    pub shows_time: bool,
+    pub shows_link: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -108,7 +121,22 @@ pub struct Settings {
     pub when_closed: Option<WhenClosed>,
     pub taskbar_progress: bool,
     pub shortcuts: BTreeMap<Shortcut, String>,
+    pub discord: DiscordChoice,
+    pub local_connection: bool,
+    pub local_port: u16,
     pub is_set_up: bool,
+}
+
+impl Default for DiscordChoice {
+    fn default() -> Self {
+        Self {
+            is_on: false,
+            shows_artist: true,
+            shows_cover: true,
+            shows_time: true,
+            shows_link: true,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -144,6 +172,9 @@ impl Default for Settings {
             when_closed: None,
             taskbar_progress: false,
             shortcuts: BTreeMap::new(),
+            discord: DiscordChoice::default(),
+            local_connection: false,
+            local_port: LOCAL_PORT,
             is_set_up: false,
         }
     }
@@ -193,6 +224,7 @@ impl SettingsText {
         let mut settings: Settings = accept_valid_values(&self.written);
         settings.song_cache_mb = settings.song_cache_mb.min(LARGEST_CACHE_MB);
         settings.tint_percent = settings.tint_percent.min(100);
+        settings.local_port = settings.local_port.max(SMALLEST_PORT);
         settings
     }
 
@@ -271,6 +303,20 @@ mod tests {
         let settings = read(json!({"song_cache_mb": 4_000_000_000_u32, "tint_percent": 250}));
         assert_eq!(settings.song_cache_mb, LARGEST_CACHE_MB);
         assert_eq!(settings.tint_percent, 100);
+    }
+
+    #[test]
+    fn the_status_on_discord_keeps_its_parts() {
+        let settings = read(json!({"discord": {"is_on": true, "shows_time": false}}));
+        let expected = DiscordChoice {
+            is_on: true,
+            shows_time: false,
+            ..DiscordChoice::default()
+        };
+        assert_eq!(settings.discord, expected);
+        assert_eq!(read(json!({"discord": true})), Settings::default());
+        assert_eq!(read(json!({"local_port": 80})).local_port, SMALLEST_PORT);
+        assert_eq!(read(json!({"local_port": 99_999})).local_port, LOCAL_PORT);
     }
 
     #[test]

@@ -128,7 +128,8 @@ impl Net {
         if status == StatusCode::TOO_MANY_REQUESTS || is_overloaded {
             return Err(NetError::RateLimited { retry_after });
         }
-        if !status.is_success() {
+        let is_wanted = status.is_success() || (call.wants_refusals && status.is_client_error());
+        if !is_wanted {
             return Err(NetError::Status(status.as_u16()));
         }
         let answer = Answer {

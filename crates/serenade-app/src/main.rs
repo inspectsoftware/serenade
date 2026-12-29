@@ -3,6 +3,7 @@
 
 mod arrangement;
 mod catalogue;
+mod connections;
 mod covers;
 mod desk;
 mod downloads;
@@ -13,6 +14,7 @@ mod main_window;
 mod menus;
 mod notices;
 mod playing;
+mod playing_cover;
 mod preferences;
 mod registry;
 mod router;

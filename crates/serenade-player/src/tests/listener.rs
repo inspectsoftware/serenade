@@ -1,7 +1,9 @@
 use std::{
     collections::HashSet,
+    mem,
+    ops::RangeInclusive,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use serenade_audio::PlayState;
@@ -17,8 +19,8 @@ use serenade_core::{
 use serenade_innertube::{CookieJar, Loan, Login};
 use serenade_testkit::{FakeDevices, FakeProvider};
 
-use super::{Rig, songs, without_similar};
-use crate::{Command, Listener, Message, Pass};
+use super::{LONGEST, Rig, songs, without_similar};
+use crate::{Command, Listener, Message, Pass, Reporter};
 
 const ANNA: AccountId = AccountId(1);
 const BEN: AccountId = AccountId(2);
@@ -82,6 +84,39 @@ impl Listener for FakeListener {
             auth_user: 1,
             page_id: Some("108".to_owned()),
         })
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Told {
+    Starts(String),
+    Counts(String),
+}
+
+#[derive(Default)]
+pub struct FakeReporter(Mutex<Vec<Told>>);
+
+impl FakeReporter {
+    fn hear(&self, told: Told) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(told);
+    }
+
+    fn told(&self) -> Vec<Told> {
+        mem::take(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+impl Reporter for FakeReporter {
+    fn starts(&self, song: &Song, _: Option<Duration>) {
+        self.hear(Told::Starts(song.id.as_str().to_owned()));
+    }
+
+    fn counts(&self, song: &Song, length: Option<Duration>, since: Instant) {
+        assert!(length.is_some() && since.elapsed() < LONGEST);
+        self.hear(Told::Counts(song.id.as_str().to_owned()));
     }
 }
 
@@ -209,6 +244,48 @@ fn nothing_is_kept_in_private_mode_or_without_history() {
     rig.until_song(&songs[1]);
     rig.until_state(PlayState::Idle);
     assert_eq!(rig.listener.plays(), [played(None, &songs[1])]);
+}
+
+#[test]
+fn a_song_is_reported_when_it_starts_and_once_it_is_heard_to_its_half() {
+    let rig = Rig::new();
+    let songs = songs(1);
+    let name = songs[0].id.as_str().to_owned();
+    let load = rig.play_officially(&songs);
+    let hears = |seconds: RangeInclusive<u64>| {
+        let last = *seconds.end();
+        for second in seconds {
+            rig.helper.sound(load, Doing::Playing, second * 1_000);
+        }
+        rig.until_at(Duration::from_secs(last));
+    };
+    let half = super::backup::LENGTH / 2_000;
+    hears(0..=40);
+    assert_eq!(rig.reporter.told(), [Told::Starts(name.clone())]);
+    hears(half..=half + 20);
+    assert_eq!(rig.reporter.told(), []);
+    hears(half + 20..=half * 2 - 5);
+    assert_eq!(rig.reporter.told(), [Told::Counts(name)]);
+    hears(0..=half + 5);
+    assert_eq!(rig.reporter.told(), []);
+}
+
+#[test]
+fn nobody_is_told_about_short_songs_or_private_mode() {
+    let mut rig = Rig::new();
+    let songs = songs(1);
+    let name = songs[0].id.as_str().to_owned();
+    rig.playable(&songs);
+    rig.play(&songs);
+    rig.until_playing(&songs[0]);
+    rig.until_state(PlayState::Idle);
+    assert_eq!(rig.reporter.told(), [Told::Starts(name)]);
+    rig.settings = privately();
+    rig.restart();
+    rig.play(&songs);
+    rig.until_playing(&songs[0]);
+    rig.until_state(PlayState::Idle);
+    assert_eq!(rig.reporter.told(), []);
 }
 
 #[test]

@@ -18,7 +18,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use super::{LONGEST, Rig, SHORT_PATIENCE, assert_about, songs};
 use crate::{Command, Link, Message, StartHelper};
 
-const LENGTH: u64 = 200_000;
+pub const LENGTH: u64 = 200_000;
 
 #[derive(Clone, Default)]
 pub struct FakeHelper(Arc<Mutex<State>>);

@@ -13,7 +13,7 @@ Serenade's network code refuses every host that is not on the list in [`hosts.rs
 | `accounts.youtube.com` | Signed in: keeps the session alive |
 | `lrclib.net` | Only if you turn on LRCLIB lyrics. It gets the title, artist, album and length of a song whose lyrics you open, or the words you search for |
 | `sponsor.ajay.app` | Only if you turn on "Skip parts without music", and only for music videos. It gets the first five characters of a hash of the video's address, which many videos share, so it does not learn which one you play |
-| `ws.audioscrobbler.com`, `api.listenbrainz.org` | Only if you connect Last.fm or ListenBrainz |
+| `ws.audioscrobbler.com`, `api.listenbrainz.org` | Only if you connect Last.fm or ListenBrainz. They get the title, artist, album and length of a song when it starts, again with the time once you have heard half of it or four minutes, and when you like it. ListenBrainz also gets the song's address |
 | `raw.githubusercontent.com`, `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | Fixes and updates, each with its own switch |
 
 These services see your IP address, as they do when you open their websites. Google's own privacy policy applies to everything on YouTube.
@@ -31,6 +31,7 @@ Serenade keeps these in `%LOCALAPPDATA%\Serenade` and `%APPDATA%\Serenade`, and 
 - covers, and songs you played or downloaded, encrypted for your Windows account
 - which songs, albums, playlists and episodes you downloaded
 - for each account: its name and picture, the session cookies, encrypted for your Windows account, the pages of its library, and changes that YouTube has not received yet
+- for Last.fm and ListenBrainz: your name there and the sign-in, encrypted for your Windows account, and up to 5,000 songs you heard while they could not be reached, for at most 14 days
 - a log of limited size, without song names, links or cookies
 
 "Start with Windows" adds one entry to the list of startup apps in the registry, and turning it off removes it.
@@ -43,9 +44,17 @@ Serenade tells Windows the title, artist, album and cover of the song that plays
 
 A second start of Serenade hands its link over to the first one. Only programs of your own Windows account can use this way, and nothing of it leaves your PC.
 
+## Discord, Last.fm, ListenBrainz and other programs
+
+All of these are off until you turn them on in Settings, under "Connections", and none of them hears anything in private mode.
+
+- **Discord:** Serenade tells the Discord app on your PC what plays, and Discord shows it to others by its own rules. You choose whether the artist, the cover, the time and a link are part of it. Discord loads the cover from Google's servers. The status disappears when the music pauses or Serenade closes.
+- **Last.fm and ListenBrainz:** these websites keep what you hear and like. ListenBrainz profiles are public. "Disconnect" deletes the sign-in and everything that still waits to be sent from your PC. What the websites already have stays there until you delete it there.
+- **Local connection:** programs on your PC that know its token can see what plays and control it. It can't be reached from other devices, and websites are refused. See [docs/local-connection.md](docs/local-connection.md).
+
 ## Private mode
 
-In private mode Serenade adds nothing to your YouTube history, and it writes nothing to this PC that names a song: no played songs, searches, likes, lyrics, queue, covers or cached songs. Searches go out without your account, and the browser window keeps nothing. It stays on until you turn it off, also after a restart.
+In private mode Serenade adds nothing to your YouTube history, and it writes nothing to this PC that names a song: no played songs, searches, likes, lyrics, queue, covers or cached songs. Discord, Last.fm, ListenBrainz and programs that use the local connection learn nothing about it either. Searches go out without your account, and the browser window keeps nothing. It stays on until you turn it off, also after a restart.
 
 What you play, search and like in private mode is held in memory and is gone when you turn private mode off or close Serenade. The queue from before then comes back at the next start. If you are signed in, likes and changes to your library still go to your account.
 

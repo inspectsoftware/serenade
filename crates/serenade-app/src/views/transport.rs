@@ -1,4 +1,5 @@
 use gpui_kit::{App, Div, InteractiveElement, Stateful};
+use serenade_core::account::Opinion;
 use serenade_player::Command;
 
 use crate::{
@@ -80,6 +81,16 @@ pub fn quieter(cx: &mut App) {
 pub fn toggle_like(cx: &mut App) {
     if let Some(song) = Desk::of(cx).playing.read(cx).song().cloned() {
         household::with(cx, |household, cx| household.toggle_like(&song, cx));
+    }
+}
+
+pub fn set_like(is_liked: bool, cx: &mut App) {
+    let Some(song) = Desk::of(cx).playing.read(cx).song().cloned() else {
+        return;
+    };
+    let was_liked = household::of(cx).opinion(&song.id) == Opinion::Liked;
+    if was_liked != is_liked {
+        toggle_like(cx);
     }
 }
 

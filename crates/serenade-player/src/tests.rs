@@ -30,7 +30,11 @@ use serenade_testkit::{
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use self::{backup::FakeHelper, listener::FakeListener, versions::FakeParts};
+use self::{
+    backup::FakeHelper,
+    listener::{FakeListener, FakeReporter},
+    versions::FakeParts,
+};
 use crate::{Command, Message, Parts, Player, Position, View, backup::Patience, core::Pace};
 
 const LONGEST: Duration = Duration::from_secs(20);
@@ -46,6 +50,7 @@ struct Rig<P: StreamProvider> {
     feed: Option<Arc<Feed>>,
     helper: FakeHelper,
     listener: Arc<FakeListener>,
+    reporter: Arc<FakeReporter>,
     parts: FakeParts,
     pace: Pace,
     server: SoundServer,
@@ -140,6 +145,7 @@ impl<P: StreamProvider> Rig<P> {
             feed: None,
             helper: FakeHelper::default(),
             listener: Arc::default(),
+            reporter: Arc::default(),
             parts: FakeParts::default(),
             pace: quick(),
             server,
@@ -167,6 +173,7 @@ impl<P: StreamProvider> Rig<P> {
             network: Arc::new(Network::default),
             parts_without_music: self.parts.ask(),
             listener: self.listener.clone(),
+            reporter: self.reporter.clone(),
             start_helper: self.helper.starter(),
             consent_title: "YouTube asks".to_owned(),
         };

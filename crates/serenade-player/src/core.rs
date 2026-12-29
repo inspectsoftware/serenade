@@ -10,6 +10,7 @@ use serenade_core::{
     VideoId, Volume,
     catalogue::{Continuation, Named, Song, SongKind, UpNext},
     cuts::{Cuts, Part},
+    listen,
     provider::{Failed, Next, Reason, ResolveError, Resolved, SimilarTo, StreamProvider, Tried},
     queue::{AddedBy, Batch, Cleared, EntryId, Queue, Repeat, Step},
     settings::Settings,
@@ -27,17 +28,16 @@ use crate::{
     backup::{Backup, BackupNews, Patience},
     decks::Decks,
     finder::{Finder, Found, Search},
-    listener::Listener,
+    listener::{Listener, Reporter},
     player::{Input, Outputs},
     sleep::{SleepRule, SleepTimer},
-    slot::{Play, Slot, Stage, Task},
+    slot::{Hearing, Play, Slot, Stage, Task},
 };
 
 const FAILURES_IN_A_ROW: usize = 5;
 const REPLACEMENTS: usize = 5;
 const REPLACEMENTS_WITHIN: Duration = Duration::from_mins(10);
 const COUNTS_AFTER: Duration = Duration::from_secs(30);
-const LONGEST_STEP: Duration = Duration::from_secs(5);
 const PREVIOUS_RESTARTS_AFTER: Duration = Duration::from_secs(3);
 const LONG_AFTER: Duration = Duration::from_hours(24);
 
@@ -78,6 +78,7 @@ pub struct Core<P> {
     has_no_consent: bool,
     store: Store,
     listener: Arc<dyn Listener>,
+    reporter: Arc<dyn Reporter>,
     settings: Settings,
     feed: Option<Arc<Feed>>,
     pace: Pace,
@@ -145,6 +146,7 @@ impl<P: StreamProvider> Core<P> {
             has_no_consent: false,
             store: parts.store,
             listener: parts.listener,
+            reporter: parts.reporter,
             settings: parts.settings,
             feed: parts.feed,
             pace,
@@ -466,8 +468,8 @@ impl<P: StreamProvider> Core<P> {
         }
         slot.is_over = false;
         slot.start = to;
-        if let Play::Counting { at, .. } = &mut slot.play {
-            *at = to;
+        if let Play::Counting(hearing) = &mut slot.play {
+            hearing.at = to;
         }
         if slot.is_in_engine() {
             self.decks.seek(to);
@@ -1174,7 +1176,7 @@ impl<P: StreamProvider> Core<P> {
         self.decks.backup.be_private(self.settings.is_private);
         if self.settings.is_private
             && let Some(slot) = &mut self.current
-            && matches!(slot.play, Play::Counting { .. })
+            && matches!(slot.play, Play::Counting(_))
         {
             slot.play = Play::Over;
         }
@@ -1224,33 +1226,32 @@ impl<P: StreamProvider> Core<P> {
         let Some(slot) = &mut self.current else {
             return;
         };
-        let Play::Counting { account, heard, at } = &mut slot.play else {
-            if slot.play == Play::NotStarted {
-                slot.play = if self.settings.is_private {
-                    Play::Over
-                } else {
-                    Play::Counting {
-                        account: self.listener.account(),
-                        heard: Duration::ZERO,
-                        at: now,
-                    }
-                };
+        let hearing = match &mut slot.play {
+            Play::Counting(hearing) => hearing,
+            Play::Over => return,
+            Play::NotStarted if self.settings.is_private => {
+                slot.play = Play::Over;
+                return;
             }
-            return;
+            Play::NotStarted => {
+                slot.play = Play::Counting(Hearing::starts(self.listener.account(), now));
+                return self.reporter.starts(&slot.song, length);
+            }
         };
-        let step = now.saturating_sub(*at);
-        if step <= LONGEST_STEP {
-            *heard += step;
+        hearing.goes_to(now);
+        let for_history = length.map_or(COUNTS_AFTER, |length| COUNTS_AFTER.min(length / 2));
+        if hearing.heard >= for_history
+            && !mem::replace(&mut hearing.is_in_history, true)
+            && may_record
+            && !is_recorded_there
+        {
+            self.listener.keep_play(hearing.account, slot.song.clone());
         }
-        *at = now;
-        let enough = length.map_or(COUNTS_AFTER, |length| COUNTS_AFTER.min(length / 2));
-        if *heard < enough {
-            return;
-        }
-        let account = *account;
-        slot.play = Play::Over;
-        if may_record && !is_recorded_there {
-            self.listener.keep_play(account, slot.song.clone());
+        let for_reports = length.and_then(listen::enough_of);
+        if for_reports.is_some_and(|enough| hearing.heard >= enough)
+            && !mem::replace(&mut hearing.is_reported, true)
+        {
+            self.reporter.counts(&slot.song, length, hearing.since);
         }
     }
 

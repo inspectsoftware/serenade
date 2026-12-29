@@ -47,10 +47,13 @@ impl System {
         cx.new(|cx| {
             let desk = Desk::of(cx);
             let (playing, preferences) = (desk.playing.clone(), desk.preferences.clone());
+            let cover = desk.playing_cover.clone();
             let position = playing.read(cx).position.clone();
             cx.observe(&playing, |system: &mut Self, _, cx| system.look(cx))
                 .detach();
             cx.observe(&position, |system: &mut Self, _, cx| system.look(cx))
+                .detach();
+            cx.observe(&cover, |system: &mut Self, _, cx| system.look(cx))
                 .detach();
             cx.observe(
                 &preferences,

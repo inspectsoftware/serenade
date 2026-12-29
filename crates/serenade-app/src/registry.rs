@@ -6,10 +6,11 @@ use serenade_core::{
     brand,
     catalogue::Song,
     helper::{FromHelper, ToHelper},
+    listen::Track,
 };
 use serenade_innertube::{Added, NewPlaylist, Pasted, PlaylistEdit, SolverState, Tube, TubeError};
 use serenade_player::{Link, StartHelper};
-use serenade_services::{AccountNews, Accounts, AccountsView, SignInError};
+use serenade_services::{AccountNews, Accounts, AccountsView, Scrobbler, SignInError};
 use serenade_store::{CoverStore, Play, Store, StoreError};
 use tokio::{
     runtime::Handle,
@@ -68,6 +69,7 @@ pub struct OnlineRegistry {
     pub runtime: Handle,
     pub tube: Arc<Tube>,
     pub accounts: Accounts,
+    pub scrobbler: Scrobbler,
     pub store: Store,
     pub covers: Arc<CoverStore>,
     pub start_helper: StartHelper,
@@ -127,7 +129,14 @@ impl Registry for OnlineRegistry {
     }
 
     fn rate(&self, song: &Song, opinion: Opinion) {
+        let before = self.accounts.view().borrow().standing.opinion_of(song);
         self.accounts.rate(song, opinion);
+        let is_liked = opinion == Opinion::Liked;
+        if is_liked != (before == Opinion::Liked)
+            && let Some(track) = Track::of(song, song.duration)
+        {
+            self.scrobbler.love(track, is_liked);
+        }
     }
 
     fn wish(&self, wish: Wish) {
@@ -192,6 +201,7 @@ impl Registry for OnlineRegistry {
         self.tube.be_private(is_private);
         self.store.be_private(is_private);
         self.covers.be_private(is_private);
+        self.scrobbler.be_private(is_private);
         if !is_private {
             let accounts = self.accounts.clone();
             let forget = async move { accounts.forget_private_opinions().await };

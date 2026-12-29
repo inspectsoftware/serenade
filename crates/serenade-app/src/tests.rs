@@ -1,7 +1,9 @@
 mod accounts;
 mod clerk;
+mod connections;
 mod downloads;
 mod sound;
+mod switchboard;
 mod system;
 mod tweaks;
 
@@ -47,7 +49,7 @@ use tokio::sync::{
 };
 use url::Url;
 
-use self::clerk::Clerk;
+use self::{clerk::Clerk, switchboard::Switchboard};
 use crate::{
     arrangement::{Arrangement, Mini},
     catalogue::{Answer, Catalogue, Trouble},
@@ -232,6 +234,7 @@ struct Stand {
     catalogue: Arc<Recorded>,
     lyricist: Arc<Lyricist>,
     clerk: Arc<Clerk>,
+    switchboard: Switchboard,
     solver: watch::Sender<SolverState>,
     sent: Arc<Mutex<Vec<Command>>>,
     view: watch::Sender<View>,
@@ -261,6 +264,7 @@ impl Stand {
         settings.save(&known).unwrap();
         let lyricist = Arc::new(Lyricist::default());
         let clerk = Arc::new(Clerk::default());
+        let (switchboard, lines) = Switchboard::new();
         let (_, no_news) = unbounded_channel();
         let (solver, solver_state) = watch::channel(SolverState::Off);
         let catalogue = Arc::new(Recorded::default());
@@ -298,6 +302,7 @@ impl Stand {
                         news: no_news,
                         solver: solver_state,
                     },
+                    lines,
                     arrangement: Arrangement::default(),
                     start_entry: None,
                 },
@@ -343,6 +348,7 @@ impl Stand {
             catalogue,
             lyricist,
             clerk,
+            switchboard,
             solver,
             sent,
             view,

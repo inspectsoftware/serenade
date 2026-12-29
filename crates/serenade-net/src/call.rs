@@ -5,7 +5,7 @@ use reqwest::{
     Method,
     header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue},
 };
-use url::Url;
+use url::{Url, form_urlencoded};
 
 use crate::NetError;
 
@@ -22,6 +22,7 @@ pub struct Call {
     pub(crate) timeout: Duration,
     pub(crate) repeatable: bool,
     pub(crate) at_most: usize,
+    pub(crate) wants_refusals: bool,
 }
 
 impl Call {
@@ -34,6 +35,7 @@ impl Call {
             timeout: DEFAULT_TIMEOUT,
             repeatable: true,
             at_most: LARGEST_ANSWER,
+            wants_refusals: false,
         }
     }
 
@@ -42,11 +44,21 @@ impl Call {
     }
 
     pub fn post_text(url: Url, body: impl Into<Bytes>) -> Self {
+        Self::post(url, body.into(), "application/json")
+    }
+
+    pub fn post_form<'a>(url: Url, fields: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        let mut form = form_urlencoded::Serializer::new(String::new());
+        let body = form.extend_pairs(fields).finish();
+        Self::post(url, body.into(), "application/x-www-form-urlencoded")
+    }
+
+    fn post(url: Url, body: Bytes, content: &'static str) -> Self {
         let mut call = Self::get(url);
         call.method = Method::POST;
-        call.body = body.into();
+        call.body = body;
         call.headers
-            .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+            .insert(CONTENT_TYPE, HeaderValue::from_static(content));
         call
     }
 
@@ -69,6 +81,12 @@ impl Call {
 
     pub fn at_most(mut self, bytes: usize) -> Self {
         self.at_most = bytes;
+        self
+    }
+
+    /// Hands back what the server says with a status between 400 and 499, too.
+    pub fn with_refusals(mut self) -> Self {
+        self.wants_refusals = true;
         self
     }
 

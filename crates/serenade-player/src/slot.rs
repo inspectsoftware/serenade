@@ -13,6 +13,8 @@ use serenade_core::{
 };
 use tokio::task::{AbortHandle, JoinHandle};
 
+const LONGEST_STEP: Duration = Duration::from_secs(5);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
     Waiting,
@@ -23,17 +25,44 @@ pub enum Stage {
     Failed,
 }
 
-/// How much of a song was heard, until it counts as played.
+/// Whether hearing a song counts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Play {
     #[default]
     NotStarted,
-    Counting {
-        account: Option<AccountId>,
-        heard: Duration,
-        at: Duration,
-    },
+    Counting(Hearing),
     Over,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hearing {
+    pub account: Option<AccountId>,
+    pub since: Instant,
+    pub heard: Duration,
+    pub at: Duration,
+    pub is_in_history: bool,
+    pub is_reported: bool,
+}
+
+impl Hearing {
+    pub fn starts(account: Option<AccountId>, at: Duration) -> Self {
+        Self {
+            account,
+            since: Instant::now(),
+            heard: Duration::ZERO,
+            at,
+            is_in_history: false,
+            is_reported: false,
+        }
+    }
+
+    pub fn goes_to(&mut self, at: Duration) {
+        let step = at.saturating_sub(self.at);
+        if step <= LONGEST_STEP {
+            self.heard += step;
+        }
+        self.at = at;
+    }
 }
 
 pub struct Slot {
