@@ -22,6 +22,7 @@ Serenade is **not made by, connected to or endorsed by Google or YouTube**. YouT
 - Shows what plays on Discord, sends it to Last.fm and ListenBrainz, and lets OBS, a Stream Deck or your own scripts use it through a [local connection](docs/local-connection.md); all of it off until you turn it on
 - Leaves out what you don't want to hear: artists and songs you never want, disliked songs, and parts of music videos without music
 - Takes its look from you: dark or light, its own red or the colours of the cover, or a [theme file](docs/themes.md)
+- Is as large or small as you like, from 80 % to 150 % (`Ctrl` with `+`, `−` and `0`)
 - Works with a keyboard alone, with screen readers, high contrast and large text
 - Sends no telemetry and has a private mode that leaves no trace on your PC, see [PRIVACY.md](PRIVACY.md)
 

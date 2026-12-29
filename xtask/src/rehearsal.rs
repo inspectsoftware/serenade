@@ -310,13 +310,18 @@ impl Places {
 
 fn until(what: &str, mut is_so: impl FnMut() -> Result<bool, Failure>) -> Result<(), Failure> {
     let end = Instant::now() + PATIENCE;
-    while !is_so()? {
+    loop {
+        // Windows gives errors for a window whose program is just closing or starting.
+        let trouble = match is_so() {
+            Ok(true) => return Ok(()),
+            Ok(false) => String::new(),
+            Err(error) => format!(" ({error})"),
+        };
         if Instant::now() > end {
-            return Err(format!("waited in vain for: {what}").into());
+            return Err(format!("waited in vain for: {what}{trouble}").into());
         }
         thread::sleep(LOOK_AGAIN_AFTER);
     }
-    Ok(())
 }
 
 fn quit(folder: &Path, app: &mut Child) -> Result<(), Failure> {
