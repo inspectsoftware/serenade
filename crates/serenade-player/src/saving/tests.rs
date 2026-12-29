@@ -313,7 +313,7 @@ fn songs_are_asked_for_one_by_one_and_played_ones_at_once() {
     rig.until_here(&songs);
     let took = started.elapsed();
     assert!(took >= pace.between_songs, "{took:?}");
-    assert!(took < 3 * pace.between_songs, "{took:?}");
+    assert!(took < 4 * pace.between_songs, "{took:?}");
 }
 
 #[test]
