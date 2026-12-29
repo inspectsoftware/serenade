@@ -35,6 +35,8 @@ use crate::{
     ui::{EdgeExt, Icon, IconButton, SpokenExt, text_button, u},
 };
 
+/// GPUI mixes the edge of a stretched picture with whatever lies beside it in graphics memory.
+const GLOW_OUTSIDE: f32 = 0.005;
 const FADE: Duration = Duration::from_millis(400);
 
 pub struct Shell {
@@ -446,7 +448,9 @@ pub fn backdrop(cx: &App) -> AnyElement {
     let picture = |picture| {
         img(gpui_kit::ImageSource::Render(picture))
             .absolute()
-            .size_full()
+            .top(relative(-GLOW_OUTSIDE))
+            .left(relative(-GLOW_OUTSIDE))
+            .size(relative(1.0 + 2.0 * GLOW_OUTSIDE))
             .object_fit(gpui_kit::ObjectFit::Fill)
     };
     let has_motion = !cx.reduce_motion();

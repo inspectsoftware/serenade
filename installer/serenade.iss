@@ -45,6 +45,8 @@ UninstallDisplayIcon={app}\{#Program}
 WizardStyle=modern dynamic
 WizardImageFile=wizard.png
 WizardSmallImageFile=wizard-small.png
+WizardImageFileDynamicDark=wizard.png
+WizardSmallImageFileDynamicDark=wizard-small.png
 Compression=lzma2/ultra64
 SolidCompression=yes
 

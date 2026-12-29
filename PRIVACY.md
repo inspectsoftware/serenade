@@ -14,7 +14,8 @@ Serenade's network code refuses every host that is not on the list in [`hosts.rs
 | `lrclib.net` | Only if you turn on LRCLIB lyrics. It gets the title, artist, album and length of a song whose lyrics you open, or the words you search for |
 | `sponsor.ajay.app` | Only if you turn on "Skip parts without music", and only for music videos. It gets the first five characters of a hash of the video's address, which many videos share, so it does not learn which one you play |
 | `ws.audioscrobbler.com`, `api.listenbrainz.org` | Only if you connect Last.fm or ListenBrainz. They get the title, artist, album and length of a song when it starts, again with the time once you have heard half of it or four minutes, and when you like it. ListenBrainz also gets the song's address |
-| `raw.githubusercontent.com`, `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | Fixes and updates, each with its own switch |
+| `raw.githubusercontent.com` | Once a day, and when nothing plays any more: asks for a file with fixes, unless "Fetch fixes when YouTube changes" is off |
+| `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | Once a day: asks which version is the newest, unless "Tell me about new versions" is off. The new version itself is downloaded only after you agree |
 
 These services see your IP address, as they do when you open their websites. Google's own privacy policy applies to everything on YouTube.
 
@@ -33,11 +34,14 @@ Serenade keeps these in `%LOCALAPPDATA%\Serenade` and `%APPDATA%\Serenade`, and 
 - for each account: its name and picture, the session cookies, encrypted for your Windows account, the pages of its library, and changes that YouTube has not received yet
 - for Last.fm and ListenBrainz: your name there and the sign-in, encrypted for your Windows account, and up to 5,000 songs you heard while they could not be reached, for at most 14 days
 - a log of limited size, without song names, links or cookies
+- the installer of an update, until the next start after it
 - up to ten crash reports, see [below](#crash-reports)
 
 "Start with Windows" adds one entry to the list of startup apps in the registry, and turning it off removes it.
 
-Removing an account in Settings deletes what belongs to it. Its downloads stay only if you choose so. Turn off "Start with Windows" and delete both folders to remove everything.
+Removing an account in Settings deletes what belongs to it. Its downloads stay only if you choose so. The uninstaller removes the entry for "Start with Windows" and asks whether these folders should go too; it keeps them unless you say so.
+
+The portable copy keeps all of this in the folder `data` beside the program instead.
 
 ## What Windows shows
 

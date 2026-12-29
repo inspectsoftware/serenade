@@ -13,7 +13,6 @@ const LIGHTNESS_STEP: f32 = 0.02;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ThemeFile {
-    pub name: Option<String>,
     pub font: Option<String>,
     pub corners: Option<f32>,
     dark: Vec<(Part, Colour)>,
@@ -71,14 +70,10 @@ impl ThemeFile {
     pub fn parse(text: &str) -> Result<Self, serde_json::Error> {
         let written: Map<String, Value> =
             serde_json::from_str(text.trim_start_matches('\u{feff}'))?;
-        let words = |name: &str| {
-            let words = written.get(name)?.as_str()?.trim();
-            (!words.is_empty()).then(|| words.to_owned())
-        };
+        let font = written.get("font").and_then(Value::as_str).map(str::trim);
         let corners = written.get("corners").and_then(Value::as_f64);
         Ok(Self {
-            name: words("name"),
-            font: words("font"),
+            font: font.filter(|font| !font.is_empty()).map(str::to_owned),
             corners: corners.map(|size| size.clamp(0.0, LARGEST_CORNERS) as f32),
             dark: colours(written.get("dark")),
             light: colours(written.get("light")),
@@ -187,13 +182,12 @@ mod tests {
     #[test]
     fn good_colours_are_taken_as_they_are() {
         let file = json!({
-            "name": " Forest ",
-            "font": "Georgia",
+            "font": " Georgia ",
             "corners": 40,
             "dark": { "base": "#101f14", "accent": "#a5e8b0" },
         });
         let file = ThemeFile::parse(&file.to_string()).unwrap();
-        assert_eq!(file.name.as_deref(), Some("Forest"));
+        assert_eq!(file.font.as_deref(), Some("Georgia"));
         assert_eq!(file.corners, Some(16.0));
         let dressed = file.dress(plain(Mode::Dark), Mode::Dark);
         assert_eq!(dressed.base, Colour::from_hex("#101f14").unwrap());
@@ -206,9 +200,24 @@ mod tests {
     }
 
     #[test]
+    fn the_example_in_the_documents_is_a_theme() {
+        let page = include_str!("../../../../docs/themes.md");
+        let (_, example) = page.split_once("```json").unwrap();
+        let (example, _) = example.split_once("```").unwrap();
+        let file = ThemeFile::parse(example).unwrap();
+        assert_eq!(file.font.as_deref(), Some("Segoe UI"));
+        assert_eq!(file.corners, Some(6.0));
+        assert_eq!((file.dark.len(), file.light.len()), (4, 2));
+        assert!(
+            PARTS
+                .iter()
+                .all(|(name, _)| page.contains(&format!("`{name}`")))
+        );
+    }
+
+    #[test]
     fn wrong_values_are_left_out() {
         let file = json!({
-            "name": 4,
             "font": " ",
             "corners": "round",
             "dark": { "base": "red", "text": [1, 2], "later": "#ffffff" },
