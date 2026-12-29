@@ -10,7 +10,7 @@ A native YouTube Music player for Windows. Free, open source and without telemet
 
 Serenade is **not made by, connected to or endorsed by Google or YouTube**. YouTube and YouTube Music are trademarks of Google LLC. Serenade uses parts of YouTube that Google does not offer to other apps, so it can stop working at any time, and using it may be against YouTube's terms.
 
-> There is no release yet. Testers have it now, and [Discord](https://discord.gg/4AfG2uAczM) hears first when it is out. Until then you can [build it yourself](docs/building.md).
+**[Download the newest version](https://github.com/inspectsoftware/serenade/releases/latest)**, or [build it yourself](docs/building.md). Serenade is young: if something breaks, tell us on [Discord](https://discord.gg/4AfG2uAczM) or [open an issue](https://github.com/inspectsoftware/serenade/issues/new/choose).
 
 ## What it does
 
@@ -48,10 +48,10 @@ Get one of these from [Releases](https://github.com/inspectsoftware/serenade/rel
 **Windows will warn you.** The files are not signed with a paid certificate, so Windows says "Windows protected your PC" for every new version. Press **More info**, then **Run anyway**. To be sure that the file is the one that GitHub built from this source, look before you run it:
 
 ```
-gh attestation verify Serenade-1.0.0-setup.exe --repo inspectsoftware/serenade
+gh attestation verify Serenade-0.9.3-setup.exe --repo inspectsoftware/serenade
 ```
 
-This needs [GitHub's command line tool](https://cli.github.com). Without it, compare the SHA-256 that the release page shows beside the file with the answer of `Get-FileHash Serenade-1.0.0-setup.exe` in PowerShell.
+This needs [GitHub's command line tool](https://cli.github.com). Without it, compare the SHA-256 that the release page shows beside the file with the answer of `Get-FileHash Serenade-0.9.3-setup.exe` in PowerShell.
 
 Uninstall it in Windows' settings. It asks whether your settings and downloads should go too, and keeps them unless you say so.
 
