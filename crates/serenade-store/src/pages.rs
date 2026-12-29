@@ -17,7 +17,7 @@ impl Store {
             return;
         };
         let (account, name) = (owner(account), name.to_owned());
-        self.tell("page", move |database| {
+        self.tell_new("page", move |database| {
             let change = "INSERT OR REPLACE INTO pages (account_id, name, page, kept_at)
                           VALUES (?, ?, ?, ?)";
             database
@@ -33,19 +33,25 @@ impl Store {
     ) -> Result<Option<KeptPage>, StoreError> {
         let key = (owner(account), name.to_owned());
         let question = "SELECT page, kept_at FROM pages WHERE account_id = ? AND name = ?";
-        let kept: Option<(String, u64)> = self
-            .ask(move |database| {
+        let kept: Vec<Option<(String, u64)>> = self
+            .ask_everywhere(move |database| {
                 database
-                    .query_row(question, key, |row| Ok((row.get(0)?, row.get(1)?)))
+                    .query_row(question, (key.0, &key.1), |row| {
+                        Ok((row.get(0)?, row.get(1)?))
+                    })
                     .optional()
             })
             .await?;
-        Ok(kept.and_then(|(page, kept_at)| {
-            Some(KeptPage {
-                page: serde_json::from_str(&page).ok()?,
-                age: Duration::from_secs(unix_now().saturating_sub(kept_at)),
-            })
-        }))
+        Ok(kept
+            .into_iter()
+            .flatten()
+            .next()
+            .and_then(|(page, kept_at)| {
+                Some(KeptPage {
+                    page: serde_json::from_str(&page).ok()?,
+                    age: Duration::from_secs(unix_now().saturating_sub(kept_at)),
+                })
+            }))
     }
 }
 

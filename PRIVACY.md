@@ -12,7 +12,7 @@ Serenade's network code refuses every host that is not on the list in [`hosts.rs
 | `s.youtube.com` | Signed in: adds a play to your YouTube history, unless "Remember played songs" is off |
 | `accounts.youtube.com` | Signed in: keeps the session alive |
 | `lrclib.net` | Only if you turn on LRCLIB lyrics. It gets the title, artist, album and length of a song whose lyrics you open, or the words you search for |
-| `sponsor.ajay.app` | Only if you turn on SponsorBlock |
+| `sponsor.ajay.app` | Only if you turn on "Skip parts without music", and only for music videos. It gets the first five characters of a hash of the video's address, which many videos share, so it does not learn which one you play |
 | `ws.audioscrobbler.com`, `api.listenbrainz.org` | Only if you connect Last.fm or ListenBrainz |
 | `raw.githubusercontent.com`, `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | Fixes and updates, each with its own switch |
 
@@ -24,7 +24,7 @@ On the first start, Serenade contacts nobody until you choose "Sign in" or "Cont
 
 Serenade keeps these in `%LOCALAPPDATA%\Serenade` and `%APPDATA%\Serenade`, and nowhere else:
 
-- your settings and theme files
+- your settings and theme files; the settings name the songs and artists you never want to hear and the shelves you hid
 - the queue, the volume, the last 50 searches and the last Home page
 - the lyrics you opened, and the lyrics and times you chose yourself
 - songs you like and play without an account; they are not copied to an account later
@@ -37,9 +37,11 @@ Removing an account in Settings deletes what belongs to it. Its downloads stay o
 
 ## Private mode
 
-In private mode Serenade adds nothing to your YouTube history, to the played songs on this PC or to your last searches. Searches go out without your account, and the browser window keeps nothing. It stays on until you turn it off. What you download in private mode stays until you remove it.
+In private mode Serenade adds nothing to your YouTube history, and it writes nothing to this PC that names a song: no played songs, searches, likes, lyrics, queue, covers or cached songs. Searches go out without your account, and the browser window keeps nothing. It stays on until you turn it off, also after a restart.
 
-Serenade is still being built: the queue and the encrypted song cache are kept in private mode too, until that part is done.
+What you play, search and like in private mode is held in memory and is gone when you turn private mode off or close Serenade. The queue from before then comes back at the next start. If you are signed in, likes and changes to your library still go to your account.
+
+Three things stay because you ask for them: what you download, what you put on the "Never play" list, and shelves you hide.
 
 ## The browser window
 

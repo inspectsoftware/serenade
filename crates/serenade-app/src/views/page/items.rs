@@ -3,7 +3,7 @@ use std::ops::Range;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, ElementId, EmptyView, FontWeight,
     MouseButton, MouseDownEvent, Role, ScrollHandle, SharedString, Stateful, TestSupportExt,
-    Window, div, prelude::*, px, relative,
+    Window, component::menu::PopupMenu, div, prelude::*, px, relative,
 };
 use serenade_core::{
     catalogue::{Collection, CollectionKind, Cover, Item, Named, Song},
@@ -22,7 +22,9 @@ use super::{
     },
 };
 use crate::{
+    desk::Desk,
     downloads, menus,
+    notices::Notice,
     playing::{How, describe},
     router::{self, Route},
     texts,
@@ -37,6 +39,7 @@ const LENGTH: f32 = 56.0;
 const MORE: f32 = 32.0;
 const HEART: f32 = 30.0;
 const SMALL_HEART: f32 = 24.0;
+const SHELF: &str = "shelf";
 
 struct Words {
     title: SharedString,
@@ -60,7 +63,9 @@ impl PageView {
         let (more, can_retry) = (section.more.clone(), section.can_retry);
         let strip = self.strips.get(&number).cloned();
         let arrows = strip.filter(|strip| strip.max_offset().x > px(1.0));
+        let hides = self.title_to_hide(number);
         div()
+            .group(SHELF)
             .flex()
             .items_center()
             .gap(u(4.0))
@@ -73,6 +78,8 @@ impl PageView {
                     .font_weight(FontWeight::SEMIBOLD)
                     .id(("title", number))
                     .role(Role::Heading)
+                    .aria_label(title.clone())
+                    .test_support()
                     .child(title),
             )
             .when_some(more, |line, link| {
@@ -98,11 +105,33 @@ impl PageView {
                 let retry = link_text("retry-missing", texts::try_again(), retry, cx);
                 line.child(div().text_size(u(13.0)).text_color(muted).child(retry))
             })
+            .when_some(hides, |line, title| {
+                let hide = IconButton::new(("hide", number), Icon::Hide, texts::hide_shelf())
+                    .size(16.0, 30.0)
+                    .without_tab_stop()
+                    .press(move |_, _, cx| hide_shelf(title.clone(), cx));
+                let hide = div().invisible().child(hide);
+                line.child(hide.group_hover(SHELF, |button| button.visible()))
+            })
             .when_some(arrows, |line, strip| {
                 line.child(self.arrow(number, false, &strip, cx))
                     .child(self.arrow(number, true, &strip, cx))
             })
             .into_any_element()
+    }
+
+    fn title_to_hide(&self, number: usize) -> Option<String> {
+        let title = self.section(number)?.title.clone();
+        title.filter(|_| self.route == Route::Home)
+    }
+
+    pub(super) fn with_hiding(&self, menu: PopupMenu, at: At) -> PopupMenu {
+        let Some(title) = self.title_to_hide(at.section) else {
+            return menu;
+        };
+        let label = texts::hide_shelf_named(title.clone());
+        let hide = move |_: &mut Window, cx: &mut App| hide_shelf(title.clone(), cx);
+        menu.separator().item(menus::entry(Icon::Hide, label, hide))
     }
 
     fn arrow(
@@ -768,12 +797,24 @@ impl PageView {
             }))
     }
 
-    fn is_now(&self, item: &Item) -> bool {
+    pub(super) fn is_now(&self, item: &Item) -> bool {
         let Some((playing, _)) = &self.playing else {
             return false;
         };
-        as_song(item)
-            .is_some_and(|song| song.id == *playing || song.counterpart.as_ref() == Some(playing))
+        as_song(item).is_some_and(|song| song.is_same_as(playing))
+    }
+
+    pub(super) fn all_hidden(cx: &Context<Self>) -> AnyElement {
+        let settings = Button::new("hidden-shelves", texts::settings());
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(u(12.0))
+            .text_color(Look::of(cx).muted)
+            .child(texts::all_shelves_hidden())
+            .child(settings.press(|_, _, cx| router::open(Route::Settings, cx)))
+            .into_any_element()
     }
 
     pub(super) fn more_line(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -880,6 +921,25 @@ impl PageView {
         });
         page.children(shelves).into_any_element()
     }
+}
+
+fn hide_shelf(title: String, cx: &mut App) {
+    set_shelf_hidden(title.clone(), true, cx);
+    Notice::news(texts::shelf_hidden(title.clone()))
+        .button(texts::undo(), move |_, cx| {
+            set_shelf_hidden(title.clone(), false, cx);
+        })
+        .show(cx);
+}
+
+pub fn set_shelf_hidden(title: String, is_hidden: bool, cx: &mut App) {
+    Desk::change_settings(cx, |settings| {
+        if is_hidden {
+            settings.hidden_shelves.insert(title);
+        } else {
+            settings.hidden_shelves.remove(&title);
+        }
+    });
 }
 
 fn strip_of(number: usize, handle: &ScrollHandle, gap: f32) -> Stateful<Div> {

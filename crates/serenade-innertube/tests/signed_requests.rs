@@ -9,6 +9,7 @@ use serenade_core::{
 };
 use serenade_innertube::{
     Added, CookieJar, Login, NewPlaylist, Place, PlaylistEdit, Session, Tube, TubeError, history,
+    request::catalogue::SearchFilter,
 };
 use serenade_net::Net;
 use wiremock::{
@@ -266,14 +267,14 @@ async fn a_lent_sign_in_is_left_to_the_borrower() {
 }
 
 #[tokio::test]
-async fn private_searches_carry_no_account() {
+async fn private_searches_and_those_of_the_app_carry_no_account() {
     let (server, tube, _) = signed_in().await;
     asks("search")
         .and(header("x-goog-visitor-id", "guest"))
         .respond_with(answers(
             json!({"contents": {"sectionListRenderer": {"contents": []}}}),
         ))
-        .expect(1)
+        .expect(2)
         .mount(&server)
         .await;
     Mock::given(path("/www.youtube.com/youtubei/v1/visitor_id"))
@@ -282,6 +283,9 @@ async fn private_searches_carry_no_account() {
         ))
         .mount(&server)
         .await;
+    tube.look_up("asked by the app", SearchFilter::Songs)
+        .await
+        .unwrap();
     tube.be_private(true);
     tube.search("a secret", None).await.unwrap();
     let requests = server.received_requests().await.unwrap();

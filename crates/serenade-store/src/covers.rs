@@ -4,7 +4,10 @@ use std::{
     fmt::Write as _,
     fs, io,
     path::{Path, PathBuf},
-    sync::{Mutex, PoisonError},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::SystemTime,
 };
 
@@ -16,12 +19,14 @@ use crate::whole_file;
 
 const LIMIT: u64 = 200 << 20;
 
-/// The covers seen lately, and those of saved songs, which stay as long as the songs.
+/// The covers seen lately, except in private, and those of saved songs, which stay as long as
+/// the songs.
 pub struct CoverStore {
     folder: PathBuf,
     saved: PathBuf,
     limit: u64,
     used: Mutex<Option<u64>>,
+    is_private: AtomicBool,
 }
 
 impl CoverStore {
@@ -31,18 +36,32 @@ impl CoverStore {
             saved,
             limit: LIMIT,
             used: Mutex::default(),
+            is_private: AtomicBool::new(false),
         }
+    }
+
+    pub fn be_private(&self, is_private: bool) {
+        self.is_private.store(is_private, Ordering::Release);
+    }
+
+    fn is_private(&self) -> bool {
+        self.is_private.load(Ordering::Acquire)
     }
 
     pub fn get(&self, url: &Url) -> Option<Bytes> {
         let path = self.folder.join(name(url));
         let picture = whole_file::read(&path).ok()??;
-        let file = fs::File::options().write(true).open(path);
-        let _ = file.and_then(|file| file.set_modified(SystemTime::now()));
+        if !self.is_private() {
+            let file = fs::File::options().write(true).open(path);
+            let _ = file.and_then(|file| file.set_modified(SystemTime::now()));
+        }
         Some(picture.into())
     }
 
     pub fn put(&self, url: &Url, picture: &[u8]) -> io::Result<()> {
+        if self.is_private() {
+            return Ok(());
+        }
         whole_file::write(&self.folder.join(name(url)), picture)?;
         let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
         let total = match *used {

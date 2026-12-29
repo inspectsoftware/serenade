@@ -5,7 +5,6 @@ use std::{
 
 use serde::{Deserialize, de::DeserializeOwned};
 use serenade_core::{
-    brand,
     catalogue::Song,
     lyrics::{Lyrics, LyricsSource, LyricsText},
     names,
@@ -15,6 +14,7 @@ use tokio::sync::Mutex;
 use url::Url;
 
 use super::{lrc, word_file};
+use crate::user_agent;
 
 const SERVICE: &str = "https://lrclib.net/api";
 const BETWEEN_REQUESTS: Duration = Duration::from_millis(300);
@@ -117,14 +117,8 @@ impl Lrclib {
     ) -> Result<T, NetError> {
         let url = Url::parse_with_params(&format!("{SERVICE}/{name}"), asked)
             .map_err(|_| NetError::Unreadable)?;
-        let app = format!(
-            "{}/{} ({})",
-            brand::NAME,
-            env!("CARGO_PKG_VERSION"),
-            brand::REPOSITORY
-        );
         let call = Call::get(url)
-            .header("user-agent", &app)?
+            .header("user-agent", &user_agent())?
             .at_most(LARGEST_ANSWER)
             .only_once();
         let mut free_at = self.free_at.lock().await;

@@ -12,7 +12,10 @@ use serenade_core::{
 
 use crate::{
     Pin, Store, StoreError,
-    player::{SONG_COLUMN_COUNT, SONG_COLUMNS, json, optional_json, save_song, song, to_json},
+    player::{
+        SONG_COLUMN_COUNT, SONG_COLUMNS, forget_unused_songs, json, optional_json, save_song, song,
+        to_json,
+    },
     store::unix_now,
 };
 
@@ -71,9 +74,11 @@ impl Store {
 
     pub fn forget_saved(&self, pins: Vec<Pin>) {
         self.tell("saved lists", move |database| {
-            let mut delete = database.prepare("DELETE FROM saved WHERE pin = ?")?;
-            pins.iter()
-                .try_for_each(|pin| delete.execute([to_json(pin)]).map(drop))
+            let delete = "DELETE FROM saved WHERE pin = ?";
+            for pin in pins {
+                database.execute(delete, [to_json(&pin)])?;
+            }
+            forget_unused_songs(database)
         });
     }
 

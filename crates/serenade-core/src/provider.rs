@@ -174,6 +174,12 @@ pub trait StreamProvider: Send + Sync + 'static {
         skip: &[WayId],
     ) -> impl Future<Output = Result<Resolved, Failed>> + Send;
 
+    /// The song of this music video as it is on an album.
+    fn album_version(
+        &self,
+        video: &Song,
+    ) -> impl Future<Output = Result<Option<Song>, ResolveError>> + Send;
+
     fn similar(&self, to: &SimilarTo) -> impl Future<Output = Result<UpNext, ResolveError>> + Send;
 
     fn report(&self, song: &VideoId, way: &WayId, why: Why) -> Advice;

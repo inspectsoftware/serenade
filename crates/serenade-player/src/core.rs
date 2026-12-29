@@ -8,7 +8,8 @@ use std::{
 use serenade_audio::{self as audio, DeviceChoice, DeviceId, Event, Join, PlayState};
 use serenade_core::{
     VideoId, Volume,
-    catalogue::{Continuation, Named, Song, UpNext},
+    catalogue::{Continuation, Named, Song, SongKind, UpNext},
+    cuts::{Cuts, Part},
     provider::{Failed, Next, Reason, ResolveError, Resolved, SimilarTo, StreamProvider, Tried},
     queue::{AddedBy, Batch, Cleared, EntryId, Queue, Repeat, Step},
     settings::Settings,
@@ -25,7 +26,7 @@ use crate::{
     Command, Message, Now, Parts, Position, View,
     backup::{Backup, BackupNews, Patience},
     decks::Decks,
-    finder::{Finder, Found},
+    finder::{Finder, Found, Search},
     listener::Listener,
     player::{Input, Outputs},
     sleep::{SleepRule, SleepTimer},
@@ -50,6 +51,7 @@ pub struct Pace {
     pub between_saves: Duration,
     pub between_feed_checks: Duration,
     pub falling_asleep: Duration,
+    pub before_asking_for_parts_again: Duration,
     pub with_backup: Patience,
 }
 
@@ -64,6 +66,7 @@ impl Default for Pace {
             between_saves: Duration::from_secs(5),
             between_feed_checks: Duration::from_hours(1),
             falling_asleep: Duration::from_secs(10),
+            before_asking_for_parts_again: Duration::from_mins(1),
             with_backup: Patience::default(),
         }
     }
@@ -126,6 +129,7 @@ impl<P: StreamProvider> Core<P> {
             provider: parts.provider,
             songs: parts.songs,
             network: parts.network,
+            parts: parts.parts_without_music,
         };
         let View { queue, now } = outputs.view.borrow().clone();
         let position = outputs.position.borrow().at;
@@ -212,6 +216,8 @@ impl<P: StreamProvider> Core<P> {
         match input {
             Input::Command(command) => self.obey(command),
             Input::Found { load, found } => self.follow_search(load, found),
+            Input::StaysAVideo(load) => self.ask_for_parts(load, Duration::ZERO),
+            Input::Parts { load, parts } => self.take_parts(load, parts),
             Input::MoveOn(load) => {
                 if let Some(slot) = self.current.as_mut().filter(|slot| slot.load == load) {
                     slot.is_over = true;
@@ -268,11 +274,7 @@ impl<P: StreamProvider> Core<P> {
                 self.apply_effects();
             }
             Command::SetSleepTimer(rule) => self.set_sleep_timer(rule),
-            Command::UseSettings(settings) => {
-                self.settings = settings;
-                self.apply_settings();
-                self.look_ahead();
-            }
+            Command::UseSettings(settings) => self.use_settings(settings),
             Command::ChangeListener => {
                 self.edit(Queue::unblock_all);
             }
@@ -293,6 +295,9 @@ impl<P: StreamProvider> Core<P> {
                 let slot = self.current.as_ref();
                 if slot.is_some_and(|slot| slot.load == load && !slot.is_over) {
                     self.rate = rate;
+                    if self.leaves_a_part_out_of_the_backup(at) {
+                        return;
+                    }
                     self.set_position(at);
                     self.count_play(at);
                 }
@@ -401,7 +406,8 @@ impl<P: StreamProvider> Core<P> {
     }
 
     fn go_back(&mut self) {
-        let restarts = self.position > PREVIOUS_RESTARTS_AFTER;
+        let left_out = self.cuts().before(self.position);
+        let restarts = self.position.saturating_sub(left_out) > PREVIOUS_RESTARTS_AFTER;
         if restarts || self.queue.previous().is_none() {
             return self.seek(Duration::ZERO);
         }
@@ -594,7 +600,8 @@ impl<P: StreamProvider> Core<P> {
     }
 
     fn is_unwanted(&self, song: &Song) -> bool {
-        self.settings.skip_disliked && self.listener.dislikes(&song.id)
+        let is_disliked = self.settings.skip_disliked && self.listener.dislikes(&song.id);
+        is_disliked || self.settings.never_play.forbid(song)
     }
 
     fn step_after_song(&self) -> Step {
@@ -679,23 +686,103 @@ impl<P: StreamProvider> Core<P> {
         let (finder, inputs) = (self.finder.clone(), self.inputs.clone());
         let (quality, has_no_consent) = (self.settings.quality, self.has_no_consent);
         let may_be_recorded = self.settings.may_record_plays();
+        let prefers_albums = self.settings.prefer_album_version;
         let Some(slot) = self.slot(load) else {
             return;
         };
         if !slot.is_in_engine() {
             slot.stage = Stage::Searching;
         }
-        let (song, mut skip) = (slot.song.clone(), slot.skip.clone());
+        let is_new_video = slot.song.kind == SongKind::Video
+            && slot.start.is_zero()
+            && !matches!(slot.stage, Stage::Replacing(_));
+        let looks_on_albums = prefers_albums && is_new_video;
+        let mut skip = slot.skip.clone();
         if has_no_consent {
             skip.push(WayId::Official);
         }
+        let search = Search {
+            song: slot.song.clone(),
+            quality,
+            may_be_recorded,
+            skip,
+        };
         let task = tokio::spawn(async move {
             sleep(wait).await;
-            let found = finder.find(&song, quality, may_be_recorded, &skip);
-            let found = found.await;
+            let mut found = None;
+            if looks_on_albums {
+                found = finder.find_on_an_album(&search).await;
+                if found.is_none() {
+                    let _ = inputs.send(Input::StaysAVideo(load));
+                }
+            }
+            let found = match found {
+                Some(found) => found,
+                None => finder.find(&search).await,
+            };
             let _ = inputs.send(Input::Found { load, found });
         });
         slot.task = Some(task.into());
+        if !looks_on_albums {
+            self.ask_for_parts(load, wait);
+        }
+    }
+
+    fn ask_for_parts(&mut self, load: LoadId, wait: Duration) {
+        if !self.settings.skip_parts_without_music {
+            return;
+        }
+        let (finder, inputs) = (self.finder.clone(), self.inputs.clone());
+        let retry_after = self.pace.before_asking_for_parts_again;
+        let Some(slot) = self.slot(load) else {
+            return;
+        };
+        let is_known = slot.parts.is_some() || slot.asking_parts.is_some();
+        if is_known || slot.song.kind != SongKind::Video {
+            return;
+        }
+        let video = slot.song.id.clone();
+        let task = tokio::spawn(async move {
+            sleep(wait).await;
+            let parts = finder.parts_without_music(&video, retry_after).await;
+            let _ = inputs.send(Input::Parts { load, parts });
+        });
+        slot.asking_parts = Some(task.into());
+    }
+
+    fn take_parts(&mut self, load: LoadId, parts: Arc<[Part]>) {
+        if let Some(slot) = self.slot(load) {
+            slot.asking_parts = None;
+            slot.parts = Some(parts);
+            self.leave_parts_out(load);
+        }
+    }
+
+    fn leave_parts_out(&mut self, load: LoadId) {
+        let slot = self.slot(load).filter(|slot| slot.is_in_engine());
+        let Some(slot) = slot.filter(|slot| slot.parts.is_some()) else {
+            return;
+        };
+        let cuts = slot.cuts(None);
+        self.decks.leave_out(load, cuts);
+    }
+
+    fn leaves_a_part_out_of_the_backup(&mut self, at: Duration) -> bool {
+        if !self.decks.backup.is_on_air() {
+            return false;
+        }
+        let cuts = self.cuts();
+        let Some(part) = cuts.entered(self.position, at) else {
+            return false;
+        };
+        self.seek(part.end);
+        true
+    }
+
+    fn cuts(&self) -> Cuts {
+        let slot = self.current.as_ref();
+        slot.map(|slot| slot.cuts(self.now.duration))
+            .unwrap_or_default()
     }
 
     fn follow_search(&mut self, load: LoadId, found: Found) {
@@ -709,11 +796,22 @@ impl<P: StreamProvider> Core<P> {
         if must_ask {
             self.ask_feed(Cause::Trouble);
         }
+        self.use_version(load, found.song);
         match found.outcome {
             Ok(resolved) => self.use_sound(load, resolved),
             Err(failed) if self.is_current(load) => self.current_failed(failed.error, failed.tried),
             Err(failed) => self.next_failed(load, &failed),
         }
+    }
+
+    fn use_version(&mut self, load: LoadId, song: Arc<Song>) {
+        let Some(slot) = self.slot(load).filter(|slot| slot.song.id != song.id) else {
+            return;
+        };
+        slot.song = song.clone();
+        let entry = slot.entry;
+        Arc::make_mut(&mut self.queue).exchange(entry, song);
+        self.must_save_queue = true;
     }
 
     fn use_sound(&mut self, load: LoadId, resolved: Resolved) {
@@ -754,6 +852,7 @@ impl<P: StreamProvider> Core<P> {
                 self.load_what_was_found();
             }
         }
+        self.leave_parts_out(load);
         self.look_ahead();
     }
 
@@ -768,8 +867,10 @@ impl<P: StreamProvider> Core<P> {
         };
         if play || playable.stream().is_some() {
             slot.stage = Stage::Loaded;
+            let load = slot.load;
             self.decks
-                .load(slot.load, &slot.song.id, playable, slot.start, play);
+                .load(load, &slot.song.id, playable, slot.start, play);
+            self.leave_parts_out(load);
         }
     }
 
@@ -966,8 +1067,11 @@ impl<P: StreamProvider> Core<P> {
                 self.similar.is_station = true;
             }
             Ok(mut found) => {
-                let is_new = |song: &Song| song.playable && !self.queue.has_song(&song.id);
-                found.songs.retain(is_new);
+                let bans = &self.settings.never_play;
+                let is_new = |song: &Song| song.playable && !self.queue.has_song(song);
+                found
+                    .songs
+                    .retain(|song| is_new(song) && !bans.forbid(song));
                 self.similar.more = found.next;
                 if found.songs.is_empty() {
                     self.find_nothing_similar();
@@ -1018,6 +1122,52 @@ impl<P: StreamProvider> Core<P> {
         let effects = self.settings.effects(self.now.tune);
         let engine = self.decks.engine();
         engine.send(audio::Command::SetEffects(effects));
+    }
+
+    fn use_settings(&mut self, settings: Settings) {
+        let before = mem::replace(&mut self.settings, settings);
+        self.apply_settings();
+        if before.is_private && !self.settings.is_private {
+            self.must_save_queue = true;
+            self.must_save_position = true;
+        }
+        self.ask_for_parts_or_play_them();
+        self.leave_a_song_that_was_banned(&before);
+        self.look_ahead();
+    }
+
+    fn ask_for_parts_or_play_them(&mut self) {
+        let skips = self.settings.skip_parts_without_music;
+        let slots = self.current.iter().chain(&self.next);
+        let loads: Vec<_> = slots.map(|slot| slot.load).collect();
+        for load in loads {
+            if skips {
+                self.ask_for_parts(load, Duration::ZERO);
+            } else if let Some(slot) = self.slot(load) {
+                slot.asking_parts = None;
+                let had_parts = slot.parts.take().is_some();
+                if had_parts && slot.is_in_engine() {
+                    self.decks.leave_out(load, Cuts::default());
+                }
+            }
+        }
+    }
+
+    fn leave_a_song_that_was_banned(&mut self, before: &Settings) {
+        let Some(song) = self.current.as_ref().map(|slot| &slot.song) else {
+            return;
+        };
+        if !self.settings.never_play.forbid(song) || before.never_play.forbid(song) {
+            return;
+        }
+        if let Some(entry) = self.upcoming(Step::Asked) {
+            return self.enter(entry, Duration::ZERO);
+        }
+        self.silence();
+        if let Some(slot) = &mut self.current {
+            slot.is_over = true;
+        }
+        self.advance(Step::Asked);
     }
 
     fn apply_settings(&mut self) {
@@ -1222,6 +1372,7 @@ impl<P: StreamProvider> Core<P> {
             .map(|stream| stream.duration)
             .or_else(|| self.decks.backup.length())
             .or_else(|| song.and_then(|song| song.duration));
+        self.now.cuts = self.cuts();
         let tried = self.current.as_ref().map(|slot| slot.tried.clone());
         self.now.tried = tried.unwrap_or_default();
         self.outputs.view.send_if_modified(|view| {

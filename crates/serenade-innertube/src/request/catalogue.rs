@@ -199,6 +199,16 @@ impl Tube {
         parse::search(&self.answer(&Question::Search { text, filter }).await?)
     }
 
+    /// Searches as a guest, so that no account remembers what the listener did not type.
+    pub async fn look_up(&self, text: &str, filter: SearchFilter) -> Result<Found, TubeError> {
+        let question = Question::Search {
+            text: text.to_owned(),
+            filter: Some(filter),
+        };
+        let (endpoint, body) = question.request();
+        parse::search(&self.ask_as_guest(endpoint, body).await?)
+    }
+
     pub async fn more_of_search(&self, next: Continuation) -> Result<Found, TubeError> {
         parse::search(&self.answer(&Question::MoreOfSearch(next)).await?)
     }

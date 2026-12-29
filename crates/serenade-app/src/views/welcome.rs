@@ -68,6 +68,14 @@ impl Render for Welcome {
                 cx,
             ),
             Self::choice(
+                "welcome-sponsorblock",
+                texts::skip_parts_without_music(),
+                texts::skip_parts_without_music_hint(),
+                settings.skip_parts_without_music,
+                |settings, is_on| settings.skip_parts_without_music = is_on,
+                cx,
+            ),
+            Self::choice(
                 "welcome-fixes",
                 texts::fetch_fixes(),
                 texts::fetch_fixes_hint(),
@@ -84,18 +92,22 @@ impl Render for Welcome {
             .aria_label(texts::welcome(brand::NAME))
             .test_support()
             .size_full()
-            .overflow_y_scroll()
             .px(u(24.0))
+            .pt(u(12.0))
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
             .child(
                 div()
-                    .mx_auto()
+                    .id("welcome-texts")
+                    .min_h_0()
+                    .w_full()
                     .max_w(u(560.0))
-                    .min_h_full()
-                    .py(u(24.0))
+                    .overflow_y_scroll()
                     .flex()
                     .flex_col()
-                    .justify_center()
-                    .gap(u(18.0))
+                    .gap(u(15.0))
                     .child(
                         div()
                             .text_size(u(30.0))
@@ -114,25 +126,29 @@ impl Render for Welcome {
                             .text_size(u(13.0))
                             .text_color(muted)
                             .child(texts::welcome_terms()),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .w_full()
+                    .max_w(u(560.0))
+                    .py(u(18.0))
+                    .flex()
+                    .flex_wrap()
+                    .gap(u(8.0))
+                    .child(
+                        Button::new("welcome-sign-in", texts::sign_in())
+                            .icon(Icon::SignIn)
+                            .main()
+                            .press(|_, _, cx| {
+                                finish(cx);
+                                router::open(Route::SignIn, cx);
+                            }),
                     )
                     .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap(u(8.0))
-                            .child(
-                                Button::new("welcome-sign-in", texts::sign_in())
-                                    .icon(Icon::SignIn)
-                                    .main()
-                                    .press(|_, _, cx| {
-                                        finish(cx);
-                                        router::open(Route::SignIn, cx);
-                                    }),
-                            )
-                            .child(
-                                Button::new("welcome-done", texts::continue_without_account())
-                                    .press(|_, _, cx| finish(cx)),
-                            ),
+                        Button::new("welcome-done", texts::continue_without_account())
+                            .press(|_, _, cx| finish(cx)),
                     ),
             )
     }

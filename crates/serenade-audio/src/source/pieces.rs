@@ -120,6 +120,7 @@ struct State {
     plan: Plan,
     parts: Vec<Option<Bytes>>,
     reader_at: usize,
+    awaited: Vec<usize>,
     line: Line,
     ends_at_gap: bool,
     closed: bool,
@@ -175,6 +176,7 @@ impl Pieces {
                 parts: vec![None; plan.pieces()],
                 plan,
                 reader_at: 0,
+                awaited: Vec::new(),
                 line: Line::Good,
                 ends_at_gap: false,
                 closed: false,
@@ -320,15 +322,32 @@ impl Pieces {
         }
         let moved = state.reader_at != at;
         state.reader_at = at;
-        let is_here = state.parts[at].is_some();
-        drop(state);
-        if moved || !is_here {
-            self.0.changed.notify_one();
+        if let Some(part) = &state.parts[at] {
+            let part = part.clone();
+            drop(state);
+            if moved {
+                self.0.changed.notify_one();
+            }
+            return Ok(Some(part));
         }
-        let state = self.wait(stop, |state| {
-            state.parts.get(at).is_none_or(Option::is_some)
-        })?;
-        Ok(state.parts.get(at).cloned().flatten())
+        state.awaited.push(at);
+        drop(state);
+        self.0.changed.notify_one();
+        let is_there = |state: &State| state.parts.get(at).is_none_or(Option::is_some);
+        let part = self
+            .wait(stop, is_there)
+            .map(|state| state.parts.get(at).cloned().flatten());
+        self.no_longer_await(at);
+        part
+    }
+
+    fn no_longer_await(&self, part: usize) {
+        let mut state = self.state();
+        if let Some(at) = state.awaited.iter().position(|awaited| *awaited == part) {
+            state.awaited.swap_remove(at);
+        }
+        drop(state);
+        self.0.changed.notify_one();
     }
 
     fn wait(
@@ -426,7 +445,11 @@ impl Pieces {
             };
         }
         let end = self.lead_end(&state);
-        let missing = (state.reader_at..end).find(|at| state.parts[*at].is_none());
+        let awaited = state.awaited.iter().copied();
+        let ahead = state.reader_at..end;
+        let missing = awaited
+            .chain(ahead)
+            .find(|at| state.parts.get(*at).is_some_and(Option::is_none));
         let load = missing.and_then(|at| {
             let what = match &state.plan {
                 Plan::File { url, ranges, kept } => {
@@ -829,6 +852,7 @@ mod tests {
             plan: Plan::Segments(Vec::new()),
             parts: vec![Some(part); 100],
             reader_at: 90,
+            awaited: Vec::new(),
             line: Line::Good,
             ends_at_gap: false,
             closed: false,

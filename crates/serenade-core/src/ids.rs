@@ -38,6 +38,16 @@ impl PageId {
         self.0.strip_prefix("VL").and_then(PlaylistId::parse)
     }
 
+    /// The page that everybody sees, for that of an artist in somebody's library.
+    pub fn of_everybody(&self) -> Self {
+        let id = &self.0;
+        Self(id.strip_prefix("MPLA").unwrap_or(id).to_owned())
+    }
+
+    pub fn is_artist(&self) -> bool {
+        self.of_everybody().0.starts_with("UC")
+    }
+
     pub fn is_album(&self) -> bool {
         self.0.starts_with("MPREb_")
     }

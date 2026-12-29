@@ -8050,6 +8050,7 @@ dependencies = [
  "serenade-innertube",
  "serenade-net",
  "serenade-store",
+ "sha2",
  "tempfile",
  "thiserror 2.0.27",
  "tokio",

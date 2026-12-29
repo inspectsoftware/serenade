@@ -127,7 +127,11 @@ pub fn set_private(is_private: bool, cx: &mut App) {
 }
 
 fn about_private_mode(cx: &mut App) {
-    Notice::news(texts::private_mode_on())
+    let text = match household::of(cx).active() {
+        Some(_) => texts::private_mode_on_with_account(),
+        None => texts::private_mode_on(),
+    };
+    Notice::news(text)
         .button(texts::turn_off(), |_, cx| set_private(false, cx))
         .show(cx);
 }

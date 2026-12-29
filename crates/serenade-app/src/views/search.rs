@@ -200,9 +200,7 @@ impl SearchBox {
 
     fn search(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         self.show_text(text.clone(), window, cx);
-        let desk = Desk::of(cx);
-        let is_private = desk.preferences.read(cx).settings().is_private;
-        if let Some(store) = desk.store.as_ref().filter(|_| !is_private) {
+        if let Some(store) = &Desk::of(cx).store {
             store.remember_search(&text);
         }
         router::open(Route::Search { text, filter: None }, cx);

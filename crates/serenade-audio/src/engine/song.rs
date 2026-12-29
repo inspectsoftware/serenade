@@ -1,6 +1,7 @@
-use std::{sync::Arc, time::Duration};
+use std::{ops::Range, sync::Arc, time::Duration};
 
 use serenade_core::{
+    cuts::Cuts,
     effects::Tune,
     stream::{LoadId, Stream},
 };
@@ -34,6 +35,7 @@ pub struct Song {
     pub source: NumberedSource,
     pub told_near_end: bool,
     pub told_damage: bool,
+    cuts: Vec<Range<u64>>,
     reel: Reel,
     tune: Tune,
     stretcher: Option<Stretcher>,
@@ -52,7 +54,7 @@ impl Song {
         start: Duration,
     ) -> Self {
         let gain = gain_for(stream.loudness_db);
-        let reel = Reel::start(source.source.clone(), frame_at(start), entry_at(start));
+        let reel = start_reel(&source, start, &[]);
         Self {
             load,
             join,
@@ -60,6 +62,7 @@ impl Song {
             source,
             told_near_end: false,
             told_damage: false,
+            cuts: Vec::new(),
             reel,
             tune: Tune::default(),
             stretcher: None,
@@ -71,12 +74,33 @@ impl Song {
     }
 
     pub fn play_from(&mut self, start: Duration) {
-        let source = self.source.source.clone();
         let skips_silence = self.reel.skips_silence();
-        self.reel = Reel::start(source, frame_at(start), entry_at(start));
+        self.reel = start_reel(&self.source, start, &self.cuts);
         self.reel.skip_silence(skips_silence);
         self.stretcher = None;
         self.blend = Blend::default();
+    }
+
+    /// Leaves out these parts from now on. A song that was not heard yet starts behind a part
+    /// at its beginning, and then the answer is true.
+    pub fn leave_out(&mut self, cuts: &Cuts) -> bool {
+        let to_the_end = |end: Duration| end >= self.duration;
+        let cut = |part: &Range<Duration>| {
+            let end = if to_the_end(part.end) {
+                Reel::REST
+            } else {
+                frame_at(part.end)
+            };
+            frame_at(part.start)..end
+        };
+        self.cuts = cuts.iter().map(cut).collect();
+        let can_start_again = self.reel.index() == 0 && self.place().frame == 0.0;
+        if can_start_again && first_frame(&self.cuts) > 0 {
+            self.play_from(Duration::ZERO);
+            return true;
+        }
+        self.reel.leave_out(self.cuts.iter().cloned());
+        false
     }
 
     pub fn can_go_on_with(&self, stream: &Stream) -> bool {
@@ -92,12 +116,13 @@ impl Song {
     pub fn change_source(&mut self, source: NumberedSource) {
         self.source.source.pieces.end_at_gap();
         self.reel.change_source(source.source.clone());
+        self.reel.leave_out(self.cuts.iter().cloned());
         self.source = source;
         self.told_damage = false;
     }
 
-    pub fn prepare_following(&mut self) {
-        self.reel.prepare_following();
+    pub fn prepare_what_follows(&mut self) {
+        self.reel.prepare();
     }
 
     pub fn has_unreported_damage(&self) -> bool {
@@ -151,16 +176,25 @@ impl Song {
     }
 
     pub fn length(&self) -> f64 {
-        frame_at(self.duration) as f64 / self.tune.speed.factor()
+        let end = self.end();
+        let cuts = self.cuts.iter().filter(|cut| cut.end != Reel::REST);
+        let left_out: u64 = cuts.map(|cut| cut.end - cut.start).sum();
+        end.saturating_sub(left_out) as f64 / self.tune.speed.factor()
+    }
+
+    /// The frame in which the last sound of the song ends.
+    pub fn end(&self) -> u64 {
+        let known = self.reel.known_end();
+        known.unwrap_or_else(|| frame_at(self.duration))
     }
 
     pub fn left(&mut self) -> f64 {
-        let end = self.reel.known_end();
-        let end = end.unwrap_or_else(|| frame_at(self.duration)) as f64;
+        let end = self.end() as f64;
         let place = self.place();
-        let left = (end - place.frame).max(0.0);
+        let left = end - place.frame - self.reel.left_out_after(place.frame);
+        let left = left.max(0.0);
         let loaded = self.reel.loaded();
-        let is_running_dry = self.reel.known_end().is_none() && loaded < ENOUGH_FOR_A_FADE;
+        let is_running_dry = !self.reel.is_loaded_to_the_end() && loaded < ENOUGH_FOR_A_FADE;
         let left = if is_running_dry {
             left.min(loaded as f64)
         } else {
@@ -170,7 +204,7 @@ impl Song {
     }
 
     pub fn is_ready_for_a_fade(&self) -> bool {
-        self.reel.loaded() >= ENOUGH_FOR_A_FADE || self.reel.known_end().is_some()
+        self.reel.loaded() >= ENOUGH_FOR_A_FADE || self.reel.is_loaded_to_the_end()
     }
 
     pub fn available(&mut self, wanted: usize) -> usize {
@@ -258,8 +292,24 @@ impl Song {
     }
 }
 
-pub fn entry_at(start: Duration) -> Entry {
-    if start.is_zero() {
+fn start_reel(source: &NumberedSource, start: Duration, cuts: &[Range<u64>]) -> Reel {
+    let start = if start.is_zero() {
+        first_frame(cuts)
+    } else {
+        frame_at(start)
+    };
+    let mut reel = Reel::start(source.source.clone(), start, entry_at(start));
+    reel.leave_out(cuts.iter().cloned());
+    reel
+}
+
+fn first_frame(cuts: &[Range<u64>]) -> u64 {
+    let first = cuts.first().filter(|cut| cut.start == 0);
+    first.map_or(0, |cut| cut.end)
+}
+
+pub fn entry_at(start: u64) -> Entry {
+    if start == 0 {
         Entry::Sharp
     } else {
         Entry::Soft

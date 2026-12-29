@@ -1,8 +1,10 @@
 #![forbid(unsafe_code)]
 
 pub mod account;
+pub mod bans;
 pub mod brand;
 pub mod catalogue;
+pub mod cuts;
 pub mod effects;
 pub mod helper;
 mod ids;

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
 use crate::{
+    bans::Bans,
     effects::{Crossfade, Effects, Equalizer, Tune},
     provider::{Quality, QualityChoice},
 };
@@ -41,6 +42,17 @@ pub enum ListKind {
     Downloads,
 }
 
+/// An entry of the sidebar that can be hidden.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Place {
+    Explore,
+    Library,
+    Liked,
+    Downloads,
+    Playlists,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -52,6 +64,9 @@ pub struct Settings {
     pub equalizer: Equalizer,
     pub similar_songs_at_end: bool,
     pub skip_disliked: bool,
+    pub never_play: Bans,
+    pub prefer_album_version: bool,
+    pub skip_parts_without_music: bool,
     pub record_plays: bool,
     pub is_private: bool,
     pub song_cache_mb: u32,
@@ -64,6 +79,8 @@ pub struct Settings {
     pub theme_file: Option<String>,
     pub tint_percent: u8,
     pub compact_lists: BTreeSet<ListKind>,
+    pub hidden_shelves: BTreeSet<String>,
+    pub hidden_places: BTreeSet<Place>,
     pub chart_country: String,
     pub mini_on_top: bool,
     pub is_set_up: bool,
@@ -80,6 +97,9 @@ impl Default for Settings {
             equalizer: Equalizer::default(),
             similar_songs_at_end: true,
             skip_disliked: true,
+            never_play: Bans::default(),
+            prefer_album_version: true,
+            skip_parts_without_music: false,
             record_plays: true,
             is_private: false,
             song_cache_mb: 1024,
@@ -92,6 +112,8 @@ impl Default for Settings {
             theme_file: None,
             tint_percent: 100,
             compact_lists: BTreeSet::new(),
+            hidden_shelves: BTreeSet::new(),
+            hidden_places: BTreeSet::new(),
             chart_country: WHOLE_WORLD.to_owned(),
             mini_on_top: true,
             is_set_up: false,
@@ -104,6 +126,7 @@ impl Settings {
         let mut settings = self.clone();
         settings.fetch_fixes &= self.is_set_up;
         settings.lrclib_lyrics &= self.is_set_up;
+        settings.skip_parts_without_music &= self.is_set_up;
         settings
     }
 
@@ -226,10 +249,12 @@ mod tests {
     fn nothing_optional_is_sent_before_the_first_start_is_done() {
         let mut settings = Settings {
             lrclib_lyrics: true,
+            skip_parts_without_music: true,
             ..Settings::default()
         };
         let in_force = settings.in_force();
         assert!(!in_force.fetch_fixes && !in_force.lrclib_lyrics);
+        assert!(!in_force.skip_parts_without_music);
         settings.is_set_up = true;
         assert_eq!(settings.in_force(), settings);
     }

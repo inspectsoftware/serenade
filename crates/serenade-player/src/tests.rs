@@ -1,6 +1,7 @@
 mod backup;
 mod listener;
 mod sound;
+mod versions;
 
 use std::{
     fs, iter,
@@ -29,7 +30,7 @@ use serenade_testkit::{
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use self::{backup::FakeHelper, listener::FakeListener};
+use self::{backup::FakeHelper, listener::FakeListener, versions::FakeParts};
 use crate::{Command, Message, Parts, Player, Position, View, backup::Patience, core::Pace};
 
 const LONGEST: Duration = Duration::from_secs(20);
@@ -45,6 +46,7 @@ struct Rig<P: StreamProvider> {
     feed: Option<Arc<Feed>>,
     helper: FakeHelper,
     listener: Arc<FakeListener>,
+    parts: FakeParts,
     pace: Pace,
     server: SoundServer,
 }
@@ -60,6 +62,7 @@ fn quick() -> Pace {
         between_saves: short,
         between_feed_checks: Duration::from_hours(1),
         falling_asleep: short,
+        before_asking_for_parts_again: short,
         with_backup: Patience {
             without_progress: LONGEST,
             while_paused: Duration::from_millis(150),
@@ -137,6 +140,7 @@ impl<P: StreamProvider> Rig<P> {
             feed: None,
             helper: FakeHelper::default(),
             listener: Arc::default(),
+            parts: FakeParts::default(),
             pace: quick(),
             server,
         };
@@ -161,6 +165,7 @@ impl<P: StreamProvider> Rig<P> {
             settings: self.settings.clone(),
             feed: self.feed.clone(),
             network: Arc::new(Network::default),
+            parts_without_music: self.parts.ask(),
             listener: self.listener.clone(),
             start_helper: self.helper.starter(),
             consent_title: "YouTube asks".to_owned(),

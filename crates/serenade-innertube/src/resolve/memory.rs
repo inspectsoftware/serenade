@@ -5,6 +5,7 @@ use std::{
 
 use serenade_core::{
     VideoId,
+    catalogue::Song,
     provider::{NetworkId, ResolveError},
     stream::WayId,
 };
@@ -13,6 +14,7 @@ const FAILURES: usize = 3;
 const WITHIN: Duration = Duration::from_mins(10);
 const FIRST_BREAK: Duration = Duration::from_mins(15);
 const LONGEST_BREAK: Duration = Duration::from_hours(6);
+const MOST_VERSIONS: usize = 1_000;
 
 #[derive(Default)]
 pub struct Memory {
@@ -21,6 +23,7 @@ pub struct Memory {
     damaged: HashMap<VideoId, Instant>,
     listener_changed_at: Option<Instant>,
     hls_until: Option<Instant>,
+    album_versions: HashMap<VideoId, Option<Song>>,
 }
 
 #[derive(Default)]
@@ -42,6 +45,17 @@ impl Memory {
             hls_until,
             ..Self::default()
         };
+    }
+
+    pub fn album_version(&self, video: &VideoId) -> Option<Option<Song>> {
+        self.album_versions.get(video).cloned()
+    }
+
+    pub fn keep_album_version(&mut self, video: VideoId, version: Option<Song>) {
+        if self.album_versions.len() >= MOST_VERSIONS {
+            self.album_versions.clear();
+        }
+        self.album_versions.insert(video, version);
     }
 
     pub fn network(&self) -> Option<&NetworkId> {

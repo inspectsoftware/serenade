@@ -237,6 +237,9 @@ impl SongFile {
     }
 
     pub fn use_now(&self) {
+        if self.0.store.is_private() {
+            return;
+        }
         let now = unix_now();
         self.0.last_used.store(now, Ordering::Relaxed);
         let id = self.id().to_string();

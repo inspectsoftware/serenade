@@ -7,6 +7,7 @@ use gpui_kit::{
 use serenade_core::{
     PlaylistId, VideoId,
     account::{Opinion, Tie, Wish},
+    bans::Ban,
     catalogue::{Collection, CollectionKind, Header, Named, PageLink, Song, SongKind},
     link,
 };
@@ -135,6 +136,7 @@ pub fn for_song(
     menu = with_opinion(menu.separator(), song, cx);
     menu = with_playlists(menu, &song.id, window, cx);
     menu = with_library(menu, song, cx);
+    menu = with_bans(menu, song, window, cx);
     if song.playable || downloads::of(cx).has(&Pin::of_song(song)) {
         let save = Order::SaveSong(song.clone().into());
         menu = with_download(menu, Pin::of_song(song), save, &song.title, cx);
@@ -240,6 +242,67 @@ fn with_library(menu: PopupMenu, song: &Song, cx: &App) -> PopupMenu {
         let wish = wish.clone();
         household::with(cx, |household, cx| household.wish(wish, None, cx));
     }))
+}
+
+fn with_bans(
+    menu: PopupMenu,
+    song: &Song,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let artists = song.artists.iter().cloned().map(Ban::Artist);
+    let labelled = artists.map(|ban| (ban.name().to_owned().into(), ban));
+    let this_song = (texts::this_song(), Ban::of_song(song));
+    let choices: Vec<_> = [this_song].into_iter().chain(labelled).collect();
+    let fill = move |menu: PopupMenu, _: &mut Window, cx: &mut Context<PopupMenu>| {
+        choices.iter().fold(menu, |menu, (label, ban)| {
+            let (is_banned, ban) = (is_banned(ban, cx), ban.clone());
+            menu.item(choice(label.clone(), is_banned, move |_, cx| {
+                set_ban(ban.clone(), !is_banned, cx);
+            }))
+        })
+    };
+    let icon = Some(Icon::Ban.for_kit());
+    menu.submenu_with_icon(icon, texts::never_play(), window, cx, fill)
+}
+
+fn with_ban_of_artist(menu: PopupMenu, artist: Named, cx: &App) -> PopupMenu {
+    let ban = Ban::Artist(artist);
+    let is_banned = is_banned(&ban, cx);
+    let (icon, label) = if is_banned {
+        (Icon::Undo, texts::play_artist_again())
+    } else {
+        (Icon::Ban, texts::never_play_artist())
+    };
+    menu.item(entry(icon, label, move |_, cx| {
+        set_ban(ban.clone(), !is_banned, cx);
+    }))
+}
+
+fn is_banned(ban: &Ban, cx: &App) -> bool {
+    let settings = Desk::of(cx).preferences.read(cx).settings();
+    settings.never_play.has(ban)
+}
+
+pub fn set_ban(ban: Ban, is_banned: bool, cx: &mut App) {
+    let name = ban.name().to_owned();
+    Desk::change_settings(cx, |settings| {
+        if is_banned {
+            settings.never_play.add(ban.clone());
+        } else {
+            settings.never_play.lift(&ban);
+        }
+    });
+    let text = if is_banned {
+        texts::never_plays_now(name)
+    } else {
+        texts::plays_again(name)
+    };
+    Notice::news(text)
+        .button(texts::undo(), move |_, cx| {
+            set_ban(ban.clone(), !is_banned, cx);
+        })
+        .show(cx);
 }
 
 fn with_download(menu: PopupMenu, pin: Pin, save: Order, title: &str, cx: &App) -> PopupMenu {
@@ -375,9 +438,15 @@ pub fn for_collection(menu: PopupMenu, collection: &Collection, cx: &App) -> Pop
         router::open(Route::from(open.clone()), cx);
     }));
     let menu = match &collection.plays {
-        Some(list) if collection.kind == CollectionKind::Artist => with_artist(menu, list, origin),
-        Some(list) => with_list(menu, list, origin),
+        Some(list) if collection.kind == CollectionKind::Artist => {
+            with_artist(menu, list, origin.clone())
+        }
+        Some(list) => with_list(menu, list, origin.clone()),
         None => menu,
+    };
+    let menu = match collection.kind {
+        CollectionKind::Artist => with_ban_of_artist(menu, origin, cx),
+        _ => menu,
     };
     let menu = with_list_download(menu, collection, cx);
     let menu = with_tie(menu, collection, cx);
@@ -390,10 +459,14 @@ pub fn for_header(menu: PopupMenu, header: &Header, page: &PageLink, cx: &App) -
         page: Some(page.id.clone()),
     };
     let menu = match &header.plays {
-        Some(list) if header.radio.is_none() => with_list(menu, list, origin),
+        Some(list) if header.radio.is_none() => with_list(menu, list, origin.clone()),
         _ => menu,
     };
     let about = header.as_collection(page);
+    let menu = match about.kind {
+        CollectionKind::Artist => with_ban_of_artist(menu, origin, cx),
+        _ => menu,
+    };
     let menu = with_list_download(menu, &about, cx);
     let menu = with_tie(menu, &about, cx);
     with_link(menu, link::to_page(&page.id))

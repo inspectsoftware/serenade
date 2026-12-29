@@ -49,11 +49,11 @@ impl Store {
     }
 
     pub fn save_queue(&self, queue: SavedQueue) {
-        self.tell("queue", move |database| save_queue(database, &queue));
+        self.tell_new("queue", move |database| save_queue(database, &queue));
     }
 
     pub fn save_position(&self, current: Option<EntryId>, position: Duration) {
-        self.tell("position", move |database| {
+        self.tell_new("position", move |database| {
             let change = "UPDATE player_state SET current_id = ?, position_ms = ?";
             let place = (current.map(|id| id.0), millis(position));
             database.execute(change, place).map(drop)
@@ -135,14 +135,16 @@ fn save_queue(database: &mut Connection, queue: &SavedQueue) -> rusqlite::Result
         "UPDATE player_state SET current_id = ?, repeat = ?",
         (queue.current.map(|id| id.0), to_json(&queue.repeat)),
     )?;
-    change.execute(
-        "DELETE FROM songs WHERE video_id NOT IN
-         (SELECT video_id FROM queue UNION SELECT video_id FROM files
-          UNION SELECT video_id FROM local_likes UNION SELECT video_id FROM local_history
-          UNION SELECT video_id FROM saved_songs UNION SELECT video_id FROM unsavable)",
-        [],
-    )?;
+    forget_unused_songs(&change)?;
     change.commit()
+}
+
+pub(crate) fn forget_unused_songs(database: &Connection) -> rusqlite::Result<()> {
+    let change = "DELETE FROM songs WHERE video_id NOT IN
+        (SELECT video_id FROM queue UNION SELECT video_id FROM files
+         UNION SELECT video_id FROM local_likes UNION SELECT video_id FROM local_history
+         UNION SELECT video_id FROM saved_songs UNION SELECT video_id FROM unsavable)";
+    database.execute(change, []).map(drop)
 }
 
 pub(crate) fn save_song(database: &Connection, song: &Song) -> rusqlite::Result<()> {

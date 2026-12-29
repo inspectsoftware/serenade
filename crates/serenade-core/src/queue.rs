@@ -318,8 +318,16 @@ impl Queue {
             .count()
     }
 
-    pub fn has_song(&self, song: &VideoId) -> bool {
-        self.entries.values().any(|entry| entry.song.id == *song)
+    pub fn has_song(&self, song: &Song) -> bool {
+        let mut entries = self.entries.values();
+        entries.any(|entry| entry.song.is_same_as(song))
+    }
+
+    /// Puts another version of a song in its place.
+    pub fn exchange(&mut self, id: EntryId, song: Arc<Song>) {
+        if let Some(entry) = self.entries.get_mut(&id) {
+            entry.song = song;
+        }
     }
 
     fn take_in(&mut self, batch: Batch) -> Vec<EntryId> {

@@ -15,6 +15,7 @@ use serenade_core::{
     VideoId,
     account::Tier,
     catalogue::{Song, SongKind, UpNext},
+    names,
     provider::{
         Advice, Failed, Next, Purpose, Quality, Reason, ResolveError, Resolved, SimilarTo,
         StreamProvider, Tried, Want,
@@ -27,7 +28,10 @@ use serenade_store::{SongFile, SongStore, Store};
 use tokio::time::timeout;
 
 use self::memory::Memory;
-use crate::{Session, SolverKeeper, Tube, TubeError, parse::PlayerAnswer, solver::Challenges};
+use crate::{
+    Session, SolverKeeper, Tube, TubeError, parse::PlayerAnswer, request::catalogue::SearchFilter,
+    solver::Challenges,
+};
 
 const PER_WAY: Duration = Duration::from_secs(4);
 const TOGETHER: Duration = Duration::from_secs(8);
@@ -338,6 +342,20 @@ impl Resolver {
         })
     }
 
+    async fn find_album_version(&self, video: &Song) -> Result<Option<Song>, TubeError> {
+        if let Some(song) = &video.counterpart {
+            let list = self.tube.up_next(Some(song.clone()), song.radio()).await?;
+            let mut songs = list.songs.into_iter();
+            return Ok(songs.find(|it| it.id == *song && it.can_stand_for(video)));
+        }
+        let Some(artist) = video.artists.first().map(|artist| &artist.name) else {
+            return Ok(None);
+        };
+        let text = format!("{} {artist}", names::title(&video.title, artist));
+        let found = self.tube.look_up(&text, SearchFilter::Songs).await?;
+        Ok(found.album_version_of(video).cloned())
+    }
+
     fn wants_premium(&self, want: &Want) -> bool {
         let session = self.tube.session();
         want.quality == Quality::High && session.is_some_and(|it| it.tier() == Tier::Premium)
@@ -406,6 +424,19 @@ impl StreamProvider for Resolver {
                 ask_feed,
             }),
         }
+    }
+
+    async fn album_version(&self, video: &Song) -> Result<Option<Song>, ResolveError> {
+        if let Some(known) = self.memory().album_version(&video.id) {
+            return Ok(known);
+        }
+        let version = self.find_album_version(video).await?.map(|song| Song {
+            counterpart: Some(video.id.clone()),
+            ..song
+        });
+        let mut memory = self.memory();
+        memory.keep_album_version(video.id.clone(), version.clone());
+        Ok(version)
     }
 
     async fn similar(&self, to: &SimilarTo) -> Result<UpNext, ResolveError> {

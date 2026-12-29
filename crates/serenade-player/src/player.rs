@@ -4,6 +4,7 @@ use serenade_audio::{Device, DeviceState, Engine, Event, PlayState};
 use serenade_core::{
     VideoId, Volume,
     catalogue::{Named, Song, UpNext},
+    cuts::{Cuts, Part},
     effects::Tune,
     provider::{ResolveError, SimilarTo, StreamProvider, Tried},
     queue::{EntryId, Queue, Repeat},
@@ -24,7 +25,7 @@ use url::Url;
 
 use crate::{
     core::{Core, Pace},
-    finder::{AskNetwork, Found},
+    finder::{AskNetwork, AskParts, Found},
     helper::StartHelper,
     listener::Listener,
     sleep::{Sleep, SleepRule},
@@ -91,6 +92,7 @@ pub struct View {
 pub struct Now {
     pub state: PlayState,
     pub duration: Option<Duration>,
+    pub cuts: Cuts,
     pub way: Option<WayId>,
     pub tried: Tried,
     pub ad: Option<Duration>,
@@ -149,6 +151,7 @@ pub struct Parts<P> {
     pub settings: Settings,
     pub feed: Option<Arc<Feed>>,
     pub network: AskNetwork,
+    pub parts_without_music: AskParts,
     pub listener: Arc<dyn Listener>,
     pub start_helper: StartHelper,
     pub consent_title: String,
@@ -166,6 +169,11 @@ pub(crate) enum Input {
     Found {
         load: LoadId,
         found: Found,
+    },
+    StaysAVideo(LoadId),
+    Parts {
+        load: LoadId,
+        parts: Arc<[Part]>,
     },
     MoveOn(LoadId),
     Similar {
@@ -208,6 +216,7 @@ impl Player {
                 None => PlayState::Idle,
             },
             duration: None,
+            cuts: Cuts::default(),
             way: None,
             tried: Tried::new(),
             ad: None,

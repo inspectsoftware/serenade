@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use gpui_kit::{
     App, Bounds, Context, EventEmitter, FocusHandle, Focusable, IntoElement, KeyDownEvent,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Orientation, Pixels, Point, Render,
@@ -9,6 +11,8 @@ use super::{button::FADED, focus_ring, u};
 use crate::theme::Look;
 
 const WHEEL_LINE: f32 = 20.0;
+const GAP_LINE: f32 = 1.0;
+const GAP_LINE_TOP: f32 = 1.5;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TrackEvent {
@@ -29,6 +33,7 @@ pub struct Track {
     held: Option<f32>,
     is_off: bool,
     is_muted: bool,
+    gaps: Vec<Range<f32>>,
     bounds: Bounds<Pixels>,
     focus: FocusHandle,
 }
@@ -60,6 +65,7 @@ impl Track {
             held: None,
             is_off: false,
             is_muted: false,
+            gaps: Vec::new(),
             bounds: Bounds::default(),
             focus: cx.focus_handle().tab_index(0).tab_stop(true),
         }
@@ -95,6 +101,14 @@ impl Track {
     pub fn mute(&mut self, is_muted: bool, cx: &mut Context<Self>) {
         if self.is_muted != is_muted {
             self.is_muted = is_muted;
+            cx.notify();
+        }
+    }
+
+    /// Shows parts that are passed over, in order and apart from each other.
+    pub fn leave_out(&mut self, gaps: Vec<Range<f32>>, cx: &mut Context<Self>) {
+        if self.gaps != gaps {
+            self.gaps = gaps;
             cx.notify();
         }
     }
@@ -175,7 +189,7 @@ impl Track {
 impl Render for Track {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = Look::of(cx);
-        let text = look.text;
+        let ground = look.text.opacity(0.22);
         let colour = if self.is_muted {
             look.muted
         } else {
@@ -185,6 +199,15 @@ impl Render for Track {
         let rest = self.rest.unwrap_or(0.0);
         let (from, to) = (rest.min(value), rest.max(value));
         let is_upright = self.lies == Orientation::Vertical;
+        let bar = |part: &Range<f32>, colour| {
+            let (start, length) = (relative(part.start), relative(part.end - part.start));
+            let bar = div().absolute().rounded_full().bg(colour);
+            if is_upright {
+                bar.w_full().bottom(start).h(length)
+            } else {
+                bar.h_full().left(start).w(length)
+            }
+        };
         let always_has_thumb = self.rest.is_some();
         let track = cx.entity();
         let (is_held, is_off) = (self.held.is_some(), self.is_off);
@@ -247,8 +270,6 @@ impl Render for Track {
             .child(
                 div()
                     .relative()
-                    .rounded_full()
-                    .bg(text.opacity(0.22))
                     .map(|rail| {
                         if is_upright {
                             rail.h_full().w(u(4.0))
@@ -256,13 +277,11 @@ impl Render for Track {
                             rail.w_full().h(u(4.0))
                         }
                     })
-                    .child(div().absolute().rounded_full().bg(colour).map(|fill| {
-                        let (start, length) = (relative(from), relative(to - from));
-                        if is_upright {
-                            fill.w_full().bottom(start).h(length)
-                        } else {
-                            fill.h_full().left(start).w(length)
-                        }
+                    .children(between(&self.gaps, 0.0..1.0).map(|part| bar(&part, ground)))
+                    .children(between(&self.gaps, from..to).map(|part| bar(&part, colour)))
+                    .children(self.gaps.iter().enumerate().map(|(number, gap)| {
+                        let line = bar(gap, ground).h(u(GAP_LINE)).top(u(GAP_LINE_TOP));
+                        line.id(("gap", number)).test_support()
                     })),
             )
             .child(
@@ -288,5 +307,29 @@ impl Render for Track {
                     }),
             )
             .child(hold.absolute().size_full())
+    }
+}
+
+fn between(gaps: &[Range<f32>], within: Range<f32>) -> impl Iterator<Item = Range<f32>> {
+    let starts = [0.0].into_iter().chain(gaps.iter().map(|gap| gap.end));
+    let ends = gaps.iter().map(|gap| gap.start).chain([1.0]);
+    let parts = starts.zip(ends);
+    parts
+        .map(move |(start, end)| start.max(within.start)..end.min(within.end))
+        .filter(|part| part.start < part.end)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_track_is_drawn_around_its_gaps() {
+        let gaps = [0.0..0.1, 0.5..0.6];
+        let parts = |within| between(&gaps, within).collect::<Vec<_>>();
+        assert_eq!(parts(0.0..1.0), [0.1..0.5, 0.6..1.0]);
+        assert_eq!(parts(0.0..0.3), [0.1..0.3]);
+        assert_eq!(parts(0.0..0.05), []);
+        assert_eq!(between(&[], 0.0..0.4).collect::<Vec<_>>(), [0.0..0.4]);
     }
 }

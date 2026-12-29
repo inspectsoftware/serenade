@@ -18,7 +18,9 @@ use serenade_core::{
 
 use crate::{
     Pin, SongFile, Store, StoreError,
-    player::{SONG_COLUMNS, json, millis, save_song, song, to_json, unreadable},
+    player::{
+        SONG_COLUMNS, forget_unused_songs, json, millis, save_song, song, to_json, unreadable,
+    },
     seal::{Seal, random},
     song_file::{About, pack, read_header, unpack},
 };
@@ -78,10 +80,14 @@ impl SongStore {
         self.files().get(&id).cloned()
     }
 
+    /// Keeps a song that is played, if it is small enough and nobody listens in private.
     pub fn keep(&self, song: &Song, stream: &Stream) -> io::Result<Option<FileId>> {
         let StreamSource::File { length, .. } = stream.source else {
             return Ok(None);
         };
+        if self.0.store.is_private() {
+            return Ok(None);
+        }
         if let Some(file) = self.known(song, stream.itag, length) {
             file.use_now();
             return Ok(Some(file.id()));
@@ -122,8 +128,13 @@ impl SongStore {
         saved.cloned().collect()
     }
 
-    /// Lets a song go that was saved. It stays as one that was played, while there is room.
+    /// Lets a song go that was saved. It stays as one that was played, while there is room and
+    /// nobody listens in private.
     pub fn release(&self, file: SongFile) -> io::Result<()> {
+        if self.0.store.is_private() {
+            self.forget(file.id());
+            return Ok(());
+        }
         file.save_for(Vec::new())?;
         drop(file);
         self.make_room();
@@ -161,7 +172,8 @@ impl SongStore {
         }
         self.0.store.tell("deleted song", move |database| {
             let change = "DELETE FROM files WHERE id = ?";
-            database.execute(change, [id.to_string()]).map(drop)
+            database.execute(change, [id.to_string()])?;
+            forget_unused_songs(database)
         });
     }
 

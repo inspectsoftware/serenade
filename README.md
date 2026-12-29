@@ -12,7 +12,8 @@ Serenade is **not made by, connected to or endorsed by Google or YouTube**. YouT
 - Start fast and use little memory: a native window, and a browser part only when YouTube's own player is needed
 - Show synced lyrics, play without gaps, and work offline inside the app
 - Shape the sound: equalizer, crossfade, speed, pitch and skipped silence, plus a sleep timer
-- Send no telemetry, see [PRIVACY.md](PRIVACY.md)
+- Leave out what you don't want to hear: artists and songs you never want, disliked songs, and parts of music videos without music
+- Send no telemetry and have a private mode that leaves no trace on your PC, see [PRIVACY.md](PRIVACY.md)
 
 ## Build it
 
@@ -63,3 +64,5 @@ The maintainer makes the keys once with `cargo xtask keys --to <folder outside t
 ## Licence
 
 [GPL-3.0-only](LICENSE). Code from others is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+"Skip parts without music" uses SponsorBlock data licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) from https://sponsor.ajay.app/. Serenade asks for it while a video plays and neither stores nor passes it on. The licence of this data does not allow commercial use.

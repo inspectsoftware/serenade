@@ -3,6 +3,7 @@ use std::time::Duration;
 use serenade_audio::{Command, Engine, Event, Join};
 use serenade_core::{
     VideoId, Volume,
+    cuts::Cuts,
     stream::{LoadId, Playable, Stream},
 };
 use tokio::{sync::mpsc::UnboundedReceiver, task::spawn_blocking};
@@ -76,6 +77,10 @@ impl Decks {
 
     pub fn replace(&self, load: LoadId, stream: Stream) {
         self.engine.send(Command::Replace { load, stream });
+    }
+
+    pub fn leave_out(&self, load: LoadId, cuts: Cuts) {
+        self.engine.send(Command::Cut { load, cuts });
     }
 
     pub fn skip(&self) {

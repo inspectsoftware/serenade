@@ -105,6 +105,7 @@ fn silent_player() -> View {
         now: Now {
             state: PlayState::Idle,
             duration: None,
+            cuts: Default::default(),
             way: None,
             tried: Tried::new(),
             ad: None,

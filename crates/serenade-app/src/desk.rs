@@ -16,7 +16,7 @@ use crate::{
     playing::Playing,
     preferences::Preferences,
     registry::Reception,
-    router::Router,
+    router::{Part, Route, Router},
     singing::Singing,
     songbook::Songbook,
     theme::{Look, ThemeFile},
@@ -132,6 +132,7 @@ impl Desk {
                 if was_private != settings.is_private {
                     was_private = settings.is_private;
                     household.read(cx).registry.be_private(was_private);
+                    renew_own_lists(cx);
                 }
                 let wishes = Look::of(cx).wishes();
                 let has_new_look = wishes.choice != settings.theme
@@ -233,4 +234,14 @@ impl Desk {
         });
         window.refresh();
     }
+}
+
+fn renew_own_lists(cx: &mut App) {
+    cx.defer(|cx| {
+        let router = Desk::of(cx).router.clone();
+        router.update(cx, |router, cx| {
+            router.renew(&Route::Liked, cx);
+            router.renew(&Route::Library(Part::History), cx);
+        });
+    });
 }

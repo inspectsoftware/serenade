@@ -3,10 +3,12 @@ use std::{sync::Arc, time::Duration};
 use gpui_kit::{App, AppContext, Context, Entity, EventEmitter, SharedString, Task, WeakEntity};
 use serenade_audio::PlayState;
 use serenade_core::{
-    PlaylistId, VideoId, Volume, brand,
-    catalogue::{Continuation, Cover, Found, Item, Named, Song, SongKind},
+    PlaylistId, VideoId, Volume,
+    account::Opinion,
+    brand,
+    catalogue::{Continuation, Cover, Item, Named, Song, SongKind},
+    cuts::Cuts,
     effects::Tune,
-    names,
     provider::{SimilarTo, Tried},
     queue::{Queue, Repeat},
     stream::WayId,
@@ -18,7 +20,8 @@ use tokio::sync::{mpsc::UnboundedReceiver, watch};
 use crate::{
     catalogue::{Answer, Catalogue, Trouble},
     covers::Covers,
-    downloads,
+    desk::Desk,
+    downloads, household,
     notices::{Notice, why_official},
     texts,
     theme::{Hues, Look, hues_of},
@@ -214,9 +217,14 @@ impl Playing {
         rest: Rest,
         cx: &mut Context<Self>,
     ) {
-        let first = match how {
+        let start = match how {
             How::InOrder => 0,
             How::Shuffled => any_below(songs.len()),
+        };
+        let places = (start..songs.len()).chain(0..start);
+        let mut wanted = places.filter(|place| !is_unwanted(&songs[*place], cx));
+        let Some(first) = wanted.next() else {
+            return Notice::news(texts::only_unwanted_songs()).show(cx);
         };
         self.pass_on(Command::Shuffle(how == How::Shuffled));
         self.play(songs, origin, first, rest, cx);
@@ -330,8 +338,8 @@ impl Playing {
                         return;
                     }
                 };
-                match music_video_of(&song, &found) {
-                    Some(video) => playing.open_video(video, Duration::ZERO, title),
+                match found.video_of(&song) {
+                    Some(video) => playing.open_video(video.id.clone(), Duration::ZERO, title),
                     None => Notice::news(texts::has_no_video(title)).show(cx),
                 }
             });
@@ -464,6 +472,12 @@ impl Playing {
     }
 }
 
+fn is_unwanted(song: &Song, cx: &App) -> bool {
+    let settings = Desk::of(cx).preferences.read(cx).settings();
+    let is_disliked = household::of(cx).opinion(&song.id) == Opinion::Disliked;
+    settings.never_play.forbid(song) || (settings.skip_disliked && is_disliked)
+}
+
 fn without_internet(trouble: &Trouble, list: &PlaylistId, cx: &App) -> Option<Vec<Song>> {
     let songs = match trouble {
         Trouble::Offline => downloads::of(cx).songs_of(list),
@@ -483,6 +497,7 @@ fn nothing_yet() -> View {
         now: Now {
             state: PlayState::Idle,
             duration: None,
+            cuts: Cuts::default(),
             way: None,
             tried: Tried::new(),
             ad: None,
@@ -543,32 +558,6 @@ async fn all_songs(
         rest = next;
     }
     Ok(songs)
-}
-
-fn music_video_of(song: &Song, found: &Found) -> Option<VideoId> {
-    let artist = &song.artists.first()?.name;
-    let title = names::title(&song.title, artist);
-    let items = found.shelves.iter().flat_map(|shelf| &shelf.items);
-    let videos = found
-        .best
-        .iter()
-        .chain(items)
-        .filter_map(|item| match item {
-            Item::Song(video) if video.kind == SongKind::Video => Some(video),
-            _ => None,
-        });
-    let of_artist = videos.filter(|video| {
-        let mut artists = video.artists.iter();
-        artists.any(|by| names::are_same(&by.name, artist))
-    });
-    let fitting: Vec<_> = of_artist
-        .map(|video| (names::title(&video.title, artist), video))
-        .filter(|(name, _)| names::are_alike(name, &title))
-        .collect();
-    let exact = fitting
-        .iter()
-        .find(|(name, _)| names::are_same(name, &title));
-    exact.or(fitting.first()).map(|(_, video)| video.id.clone())
 }
 
 fn any_below(count: usize) -> usize {

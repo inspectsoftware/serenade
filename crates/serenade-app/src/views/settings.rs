@@ -11,17 +11,18 @@ use gpui_kit::{
 };
 use serenade_core::{
     account::{AccountId, Tier},
+    bans::Ban,
     brand,
     effects::Crossfade,
     provider::{Quality, QualityChoice},
-    settings::{ColourChoice, Settings, ThemeChoice},
+    settings::{ColourChoice, Place, Settings, ThemeChoice},
 };
 
 use serenade_innertube::SolverState;
 use serenade_player::Order;
 use serenade_store::Pin;
 
-use super::account::set_private;
+use super::{account::set_private, page::set_shelf_hidden};
 use crate::{
     arrangement::Side,
     desk::Desk,
@@ -36,6 +37,7 @@ use crate::{
 const CACHE_SIZES_MB: [u32; 6] = [0, 256, 1024, 4096, 10_240, 51_200];
 const MB_IN_GB: u32 = 1024;
 const TINT_STEPS: f32 = 100.0;
+const SPONSORBLOCK: &str = "https://sponsor.ajay.app/";
 
 pub struct SettingsView {
     focus: FocusHandle,
@@ -316,6 +318,26 @@ impl SettingsView {
                 ),
             ),
             row(
+                texts::prefer_album_version(),
+                texts::prefer_album_version_hint(),
+                switch(
+                    "prefer-album-version",
+                    texts::prefer_album_version(),
+                    settings.prefer_album_version,
+                    |settings, is_on| settings.prefer_album_version = is_on,
+                ),
+            ),
+            row(
+                texts::skip_parts_without_music(),
+                texts::skip_parts_without_music_hint(),
+                switch(
+                    "skip-parts-without-music",
+                    texts::skip_parts_without_music(),
+                    settings.skip_parts_without_music,
+                    |settings, is_on| settings.skip_parts_without_music = is_on,
+                ),
+            ),
+            row(
                 texts::skip_disliked(),
                 texts::skip_disliked_hint(),
                 switch(
@@ -336,6 +358,55 @@ impl SettingsView {
                 ),
             ),
         ]
+    }
+
+    fn never_play(settings: &Settings) -> Vec<Row> {
+        let bans = settings.never_play.iter().enumerate();
+        let rows = bans.map(|(number, ban)| {
+            let kind = match ban {
+                Ban::Song { .. } => texts::kind_song(),
+                Ban::Artist(_) => texts::kind_artist(),
+            };
+            let name = ban.name().to_owned();
+            let label = texts::remove_ban();
+            let ban = ban.clone();
+            let lift = Button::new(("lift-ban", number), label);
+            let lift = lift.press(move |_, _, cx| menus::set_ban(ban.clone(), false, cx));
+            row(name.into(), kind, lift)
+        });
+        let about = row(texts::never_play_list(), texts::never_play_hint(), div());
+        [about].into_iter().chain(rows).collect()
+    }
+
+    fn places(settings: &Settings) -> Vec<Row> {
+        let entries = [
+            (Place::Explore, "show-explore", texts::explore()),
+            (Place::Library, "show-library", texts::library()),
+            (Place::Liked, "show-liked", texts::liked_songs()),
+            (Place::Downloads, "show-downloads", texts::downloads()),
+            (Place::Playlists, "show-playlists", texts::playlists()),
+        ];
+        let entries = entries.into_iter().map(|(place, id, label)| {
+            let is_shown = !settings.hidden_places.contains(&place);
+            let show = switch(id, label.clone(), is_shown, move |settings, is_shown| {
+                if is_shown {
+                    settings.hidden_places.remove(&place);
+                } else {
+                    settings.hidden_places.insert(place);
+                }
+            });
+            row(label, texts::place_hint(), show)
+        });
+        let shelves = settings.hidden_shelves.iter().enumerate();
+        let shelves = shelves.map(|(number, title)| {
+            let label = title.clone().into();
+            let title = title.clone();
+            let show = Button::new(("show-shelf", number), texts::show_again())
+                .press(move |_, _, cx| set_shelf_hidden(title.clone(), false, cx));
+            row(label, texts::hidden_shelf_hint(), show)
+        });
+        let about = row(texts::home_shelves(), texts::home_shelves_hint(), div());
+        entries.chain([about]).chain(shelves).collect()
     }
 
     fn storage(settings: &Settings, cx: &mut Context<Self>) -> Vec<Row> {
@@ -459,11 +530,21 @@ impl SettingsView {
         let source = Button::new("source", texts::source_code())
             .icon(Icon::Open)
             .press(|_, _, cx| cx.open_url(brand::REPOSITORY));
-        vec![row(
-            format!("{} {}", brand::NAME, env!("CARGO_PKG_VERSION")).into(),
-            texts::about_hint(),
-            source,
-        )]
+        let sponsorblock = Button::new("sponsorblock", texts::open_website())
+            .icon(Icon::Open)
+            .press(|_, _, cx| cx.open_url(SPONSORBLOCK));
+        vec![
+            row(
+                format!("{} {}", brand::NAME, env!("CARGO_PKG_VERSION")).into(),
+                texts::about_hint(),
+                source,
+            ),
+            row(
+                texts::sponsorblock(),
+                texts::sponsorblock_hint(),
+                sponsorblock,
+            ),
+        ]
     }
 
     fn search_field(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
@@ -496,7 +577,9 @@ impl Render for SettingsView {
         let groups = [
             (texts::accounts(), Self::accounts(cx)),
             (texts::appearance(), self.appearance(&settings, cx)),
+            (texts::home_and_sidebar(), Self::places(&settings)),
             (texts::playback(), self.playback(&settings, cx)),
+            (texts::never_play(), Self::never_play(&settings)),
             (texts::storage(), Self::storage(&settings, cx)),
             (texts::privacy(), Self::privacy(&settings, cx)),
             (texts::about(), Self::about()),

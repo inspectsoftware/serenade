@@ -1,6 +1,10 @@
 use std::{
     path::Path,
-    sync::{Arc, mpsc},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread::{self, JoinHandle},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -10,7 +14,7 @@ use tokio::sync::oneshot;
 
 use crate::{StoreError, db, db::Recovery};
 
-type Job = Box<dyn FnOnce(&mut Connection) + Send>;
+type Job = Box<dyn FnOnce(&mut Records) + Send>;
 
 #[derive(Clone)]
 pub struct Store(Arc<Worker>);
@@ -18,20 +22,60 @@ pub struct Store(Arc<Worker>);
 struct Worker {
     jobs: Option<mpsc::Sender<Job>>,
     thread: Option<JoinHandle<()>>,
+    is_private: AtomicBool,
+}
+
+pub(crate) struct Records {
+    pub kept: Connection,
+    pub passing: Option<Connection>,
+}
+
+impl Records {
+    pub fn for_new_entries(&mut self) -> &mut Connection {
+        self.passing.as_mut().unwrap_or(&mut self.kept)
+    }
+
+    fn newest_first(&mut self) -> impl Iterator<Item = &mut Connection> {
+        self.passing.iter_mut().chain([&mut self.kept])
+    }
 }
 
 impl Store {
     pub fn open(path: &Path) -> Result<(Self, Option<Recovery>), StoreError> {
-        let (mut database, recovery) = db::open(path)?;
+        let (kept, recovery) = db::open(path)?;
+        let mut records = Records {
+            kept,
+            passing: None,
+        };
         let (jobs, waiting) = mpsc::channel::<Job>();
         let thread = thread::Builder::new()
             .name("serenade-store".to_owned())
-            .spawn(move || waiting.iter().for_each(|job| job(&mut database)))?;
+            .spawn(move || waiting.iter().for_each(|job| job(&mut records)))?;
         let worker = Worker {
             jobs: Some(jobs),
             thread: Some(thread),
+            is_private: AtomicBool::new(false),
         };
         Ok((Self(Arc::new(worker)), recovery))
+    }
+
+    /// In private mode, new entries that name a song stay in memory and end with it.
+    /// Downloads, accounts and the volume are kept as always.
+    pub fn be_private(&self, is_private: bool) {
+        if self.0.is_private.swap(is_private, Ordering::AcqRel) == is_private {
+            return;
+        }
+        self.add(Box::new(move |records| {
+            let passing = is_private.then(db::in_memory).transpose();
+            records.passing = passing.unwrap_or_else(|error| {
+                tracing::error!(%error, "private mode has no memory of its own");
+                None
+            });
+        }));
+    }
+
+    pub fn is_private(&self) -> bool {
+        self.0.is_private.load(Ordering::Acquire)
     }
 
     pub(crate) async fn ask<T: Send + 'static>(
@@ -39,8 +83,20 @@ impl Store {
         question: impl FnOnce(&mut Connection) -> rusqlite::Result<T> + Send + 'static,
     ) -> Result<T, StoreError> {
         let (answer, waiting) = oneshot::channel();
-        self.add(Box::new(move |database| {
-            let _ = answer.send(question(database));
+        self.add(Box::new(move |records| {
+            let _ = answer.send(question(&mut records.kept));
+        }));
+        Ok(waiting.await.map_err(|_| StoreError::Closed)??)
+    }
+
+    pub(crate) async fn ask_everywhere<T: Send + 'static>(
+        &self,
+        question: impl Fn(&mut Connection) -> rusqlite::Result<T> + Send + 'static,
+    ) -> Result<Vec<T>, StoreError> {
+        let (answer, waiting) = oneshot::channel();
+        self.add(Box::new(move |records| {
+            let answers: Result<Vec<T>, _> = records.newest_first().map(question).collect();
+            let _ = answer.send(answers);
         }));
         Ok(waiting.await.map_err(|_| StoreError::Closed)??)
     }
@@ -50,8 +106,8 @@ impl Store {
         question: impl FnOnce(&mut Connection) -> rusqlite::Result<T> + Send + 'static,
     ) -> Result<T, StoreError> {
         let (answer, waiting) = mpsc::sync_channel(1);
-        self.add(Box::new(move |database| {
-            let _ = answer.send(question(database));
+        self.add(Box::new(move |records| {
+            let _ = answer.send(question(&mut records.kept));
         }));
         Ok(waiting.recv().map_err(|_| StoreError::Closed)??)
     }
@@ -61,8 +117,34 @@ impl Store {
         what: &'static str,
         change: impl FnOnce(&mut Connection) -> rusqlite::Result<()> + Send + 'static,
     ) {
-        self.add(Box::new(move |database| {
-            if let Err(error) = change(database) {
+        self.change(what, |records| change(&mut records.kept));
+    }
+
+    pub(crate) fn tell_new(
+        &self,
+        what: &'static str,
+        change: impl FnOnce(&mut Connection) -> rusqlite::Result<()> + Send + 'static,
+    ) {
+        self.change(what, |records| change(records.for_new_entries()));
+    }
+
+    pub(crate) fn tell_everywhere(
+        &self,
+        what: &'static str,
+        change: impl Fn(&mut Connection) -> rusqlite::Result<()> + Send + 'static,
+    ) {
+        self.change(what, move |records| {
+            records.newest_first().try_for_each(change)
+        });
+    }
+
+    pub(crate) fn change(
+        &self,
+        what: &'static str,
+        change: impl FnOnce(&mut Records) -> rusqlite::Result<()> + Send + 'static,
+    ) {
+        self.add(Box::new(move |records| {
+            if let Err(error) = change(records) {
                 tracing::warn!(what, %error, "a change was not saved");
             }
         }));

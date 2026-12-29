@@ -47,6 +47,18 @@ pub fn open(path: &Path) -> Result<(Connection, Option<Recovery>), StoreError> {
     Ok((database, recovery))
 }
 
+/// A database with the same tables that never touches the disk. Its rows may belong to
+/// accounts that only the one on the disk knows.
+pub fn in_memory() -> Result<Connection, StoreError> {
+    let database = Connection::open_in_memory()?;
+    database.pragma_update(None, "foreign_keys", false)?;
+    database.pragma_update(None, "temp_store", "MEMORY")?;
+    for upgrade in UPGRADES {
+        database.execute_batch(upgrade)?;
+    }
+    Ok(database)
+}
+
 fn open_healthy(path: &Path) -> Result<Connection, StoreError> {
     let database = Connection::open(path)?;
     database.busy_timeout(PATIENCE)?;

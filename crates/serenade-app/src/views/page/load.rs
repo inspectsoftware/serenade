@@ -133,9 +133,7 @@ impl PageView {
             (route, None) => match route.link() {
                 Some(link) if *route == Route::Home => {
                     let answer = desk.catalogue.page(&link);
-                    let is_private = desk.preferences.read(cx).settings().is_private;
                     let (store, listener) = (desk.store.clone(), listener(cx));
-                    let store = store.filter(|_| !is_private);
                     from_page(Box::pin(async move {
                         let page = answer.await?;
                         if let Some(store) = store.filter(|_| !page.shelves.is_empty()) {

@@ -12,7 +12,7 @@ use serenade_player::{
     Message, OnlineShelves, Parts, Player, Saver, SaverParts, StartHelper, helper_beside_this_app,
     windows_network,
 };
-use serenade_services::{AccountNews, Accounts, Feed, Keys, LyricsFinder};
+use serenade_services::{AccountNews, Accounts, Feed, Keys, LyricsFinder, SponsorBlock};
 use serenade_store::{CoverStore, Folders, Secrets, SettingsFile, SongStore, Store};
 use tokio::{
     runtime::{Handle, Runtime},
@@ -112,11 +112,13 @@ fn prepare(folders: &Folders, settings: &Settings) -> Result<Ready, Failure> {
     let tube = Arc::new(Tube::new(net.clone(), Place::default(), None));
     tube.be_private(settings.is_private);
     let (store, recovery) = Store::open(&folders.database())?;
+    store.be_private(settings.is_private);
     let secrets = Secrets::new(folders.secrets());
     let solver = Arc::new(SolverKeeper::new(net.clone(), folders.solver()));
     let opening = Accounts::open(tube.clone(), store.clone(), secrets.clone(), solver.clone());
     let (accounts, news) = runtime.block_on(opening)?;
     let covers = CoverStore::new(folders.covers(), folders.saved_covers());
+    covers.be_private(settings.is_private);
     Ok(Ready {
         runtime,
         sources: Sources {
@@ -210,6 +212,7 @@ impl Sources {
                 tube: self.tube.clone(),
                 accounts: self.accounts.clone(),
                 store: self.store.clone(),
+                covers: self.covers.clone(),
                 start_helper: self.start_helper.clone(),
             }),
             accounts: self.accounts.view(),
@@ -387,6 +390,7 @@ async fn make_music(
         network: Arc::new(windows_network),
     };
     let feed = Feed::new(net.clone(), folders.rules(), Keys::built_in());
+    let sponsorblock = Arc::new(SponsorBlock::new(net.clone()));
     let devices = |notice| WindowsDevices::new(notice).expect("Windows lists its sound devices");
     let (engine, events) = Engine::start(net, songs.clone(), work, devices)?;
     let parts = Parts {
@@ -400,6 +404,10 @@ async fn make_music(
         network: Arc::new(windows_network),
         listener: Arc::new(accounts),
         start_helper,
+        parts_without_music: Arc::new(move |video| {
+            let sponsorblock = sponsorblock.clone();
+            Box::pin(async move { sponsorblock.parts_without_music(&video).await.ok() })
+        }),
         consent_title: texts::consent_title(brand::NAME).to_string(),
     };
     let (player, messages) = Player::start(parts).await?;

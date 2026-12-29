@@ -5,6 +5,8 @@ use gpui_kit::{
     TestSupportExt, Window, div, prelude::*, uniform_list,
 };
 
+use serenade_core::settings::Place;
+
 use crate::{
     desk::Desk,
     downloads,
@@ -29,6 +31,8 @@ impl Sidebar {
         cx.observe(&household, |_, _, cx| cx.notify()).detach();
         let downloads = Desk::of(cx).downloads.clone();
         cx.observe(&downloads, |_, _, cx| cx.notify()).detach();
+        let preferences = Desk::of(cx).preferences.clone();
+        cx.observe(&preferences, |_, _, cx| cx.notify()).detach();
         Self
     }
 
@@ -73,7 +77,9 @@ impl Render for Sidebar {
         let library = Route::Library(Part::Playlists);
         let count = household::of(cx).playlists().len();
         let muted = Look::of(cx).muted;
-        let playlists = (is_wide && count > 0).then(|| {
+        let hidden = &Desk::of(cx).preferences.read(cx).settings().hidden_places;
+        let shows = |place: Place| !hidden.contains(&place);
+        let playlists = (is_wide && count > 0 && shows(Place::Playlists)).then(|| {
             div()
                 .flex_1()
                 .min_h_0()
@@ -110,38 +116,25 @@ impl Render for Sidebar {
             .pt(u(6.0))
             .pb(u(10.0))
             .child(entry("home", Icon::Home, texts::home(), Route::Home, cx))
-            .child(entry(
-                "explore",
-                Icon::Explore,
-                texts::explore(),
-                Route::Explore,
-                cx,
-            ))
-            .child(entry(
-                "library",
-                Icon::Library,
-                texts::library(),
-                library,
-                cx,
-            ))
-            .child(entry(
-                "liked-songs",
-                Icon::Like,
-                texts::liked_songs(),
-                Route::Liked,
-                cx,
-            ))
-            .child(
+            .children(shows(Place::Explore).then(|| {
+                let label = texts::explore();
+                entry("explore", Icon::Explore, label, Route::Explore, cx)
+            }))
+            .children(
+                shows(Place::Library)
+                    .then(|| entry("library", Icon::Library, texts::library(), library, cx)),
+            )
+            .children(shows(Place::Liked).then(|| {
+                let label = texts::liked_songs();
+                entry("liked-songs", Icon::Like, label, Route::Liked, cx)
+            }))
+            .children(shows(Place::Downloads).then(|| {
+                let label = texts::downloads();
+                let downloads = entry("downloads", Icon::Download, label, Route::Downloads, cx);
                 div()
                     .relative()
                     .flex_none()
-                    .child(entry(
-                        "downloads",
-                        Icon::Download,
-                        texts::downloads(),
-                        Route::Downloads,
-                        cx,
-                    ))
+                    .child(downloads)
                     .when(is_wide && left > 0, |entry| {
                         entry.child(
                             div()
@@ -155,8 +148,8 @@ impl Render for Sidebar {
                                 .text_color(muted)
                                 .child(left.to_string()),
                         )
-                    }),
-            )
+                    })
+            }))
             .children(playlists)
             .when(!has_playlists, |sidebar| sidebar.child(div().flex_1()))
             .child(entry(

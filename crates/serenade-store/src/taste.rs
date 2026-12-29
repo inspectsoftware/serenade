@@ -24,25 +24,30 @@ impl Store {
         &self,
         account: AccountId,
     ) -> Result<Vec<(VideoId, Opinion)>, StoreError> {
-        self.ask(move |database| {
+        let known = self.ask_everywhere(move |database| {
             let question = "SELECT video_id, opinion FROM opinions WHERE account_id = ?";
             let mut statement = database.prepare(question)?;
             let rows = statement.query_map([account.0], |row| {
                 let id: String = row.get(0)?;
                 Ok((VideoId::parse(&id), json(row, 1)?))
             })?;
-            rows.filter_map(|row| match row {
-                Ok((id, opinion)) => id.map(|id| Ok((id, opinion))),
-                Err(error) => Some(Err(error)),
-            })
-            .collect()
-        })
-        .await
+            let known: rusqlite::Result<Vec<_>> = rows.collect();
+            Ok(known?
+                .into_iter()
+                .filter_map(|(id, opinion)| Some((id?, opinion))))
+        });
+        Ok(known.await?.into_iter().flatten().collect())
     }
 
     pub fn remember_opinions(&self, account: AccountId, opinions: Vec<(VideoId, Opinion)>) {
-        self.tell("opinions", move |database| {
-            let change = database.transaction()?;
+        self.change("opinions", move |records| {
+            let outdated = "DELETE FROM opinions
+                WHERE account_id = ? AND video_id = ? AND opinion <> ?";
+            for (song, opinion) in &opinions {
+                let row = (account.0, song.as_str(), to_json(opinion));
+                records.kept.execute(outdated, row)?;
+            }
+            let change = records.for_new_entries().transaction()?;
             for (song, opinion) in opinions {
                 if opinion == Opinion::Neutral {
                     change.execute(
@@ -62,31 +67,33 @@ impl Store {
     }
 
     pub async fn local_likes(&self) -> Result<Vec<Song>, StoreError> {
-        self.ask(|database| {
+        let likes = self.ask_everywhere(|database| {
             let question = format!(
                 "SELECT {SONG_COLUMNS} FROM local_likes JOIN songs USING (video_id)
                  ORDER BY liked_at DESC, video_id"
             );
             let mut statement = database.prepare(&question)?;
-            statement.query_map([], song)?.collect()
-        })
-        .await
+            let likes: rusqlite::Result<Vec<_>> = statement.query_map([], song)?.collect();
+            likes
+        });
+        Ok(likes.await?.into_iter().flatten().collect())
     }
 
     pub fn like_locally(&self, song: &Song, is_liked: bool) {
         let song = song.clone();
-        self.tell("like", move |database| {
-            let change = database.transaction()?;
-            if is_liked {
-                save_song(&change, &song)?;
-                change.execute(
-                    "INSERT OR IGNORE INTO local_likes (video_id, liked_at) VALUES (?, ?)",
-                    (song.id.as_str(), unix_now()),
-                )?;
-            } else {
+        if !is_liked {
+            return self.tell_everywhere("like", move |database| {
                 let remove = "DELETE FROM local_likes WHERE video_id = ?";
-                change.execute(remove, [song.id.as_str()])?;
-            }
+                database.execute(remove, [song.id.as_str()]).map(drop)
+            });
+        }
+        self.tell_new("like", move |database| {
+            let change = database.transaction()?;
+            save_song(&change, &song)?;
+            change.execute(
+                "INSERT OR IGNORE INTO local_likes (video_id, liked_at) VALUES (?, ?)",
+                (song.id.as_str(), unix_now()),
+            )?;
             change.commit()
         });
     }
@@ -113,7 +120,7 @@ impl Store {
 
     pub fn remember_play(&self, song: &Song) {
         let song = song.clone();
-        self.tell("play", move |database| {
+        self.tell_new("play", move |database| {
             let change = database.transaction()?;
             save_song(&change, &song)?;
             change.execute(

@@ -58,11 +58,16 @@ impl SeekBar {
         let at = playing.position.read(cx).at.as_secs_f32();
         let length = length_now(cx).as_secs_f32();
         let has_ad = playing.now().ad.is_some();
-        let part = if length > 0.0 { at / length } else { 0.0 };
+        let part = |at: f32| if length > 0.0 { at / length } else { 0.0 };
+        let left_out = playing.now().cuts.iter();
+        let left_out = left_out
+            .map(|cut| part(cut.start.as_secs_f32())..part(cut.end.as_secs_f32()))
+            .collect();
         self.track.update(cx, |track, cx| {
+            track.leave_out(left_out, cx);
             track.use_steps(length / SEEK_STEP);
             track.switch_off(has_ad, cx);
-            track.show(part, cx);
+            track.show(part(at), cx);
         });
         cx.notify();
     }

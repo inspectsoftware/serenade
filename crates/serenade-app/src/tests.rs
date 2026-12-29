@@ -2,6 +2,7 @@ mod accounts;
 mod clerk;
 mod downloads;
 mod sound;
+mod tweaks;
 
 use std::{
     collections::HashMap,
@@ -22,6 +23,7 @@ use serenade_core::{
         Continuation, Cover, Found, Item, Named, Page, PageLink, Song, SongKind, Suggestions,
         UpNext,
     },
+    cuts::Cuts,
     effects::Tune,
     lyrics::{Lyrics, LyricsSource, LyricsText, Shift, TimedLine},
     provider::{Reason, ResolveError, Tried},
@@ -437,7 +439,10 @@ impl Stand {
     }
 
     fn queue(&self, songs: &[&str], cx: &mut TestAppContext) {
-        let songs = songs.iter().map(|id| song(id)).collect();
+        self.queue_songs(songs.iter().map(|id| song(id)).collect(), cx);
+    }
+
+    fn queue_songs(&self, songs: Vec<Song>, cx: &mut TestAppContext) {
         self.view.send_modify(|view| {
             let mut queue = Queue::default();
             let batch = Batch {
@@ -477,6 +482,7 @@ fn playing_nothing() -> View {
         now: Now {
             state: PlayState::Idle,
             duration: None,
+            cuts: Cuts::default(),
             way: None,
             tried: Tried::new(),
             ad: None,

@@ -21,23 +21,25 @@ impl Store {
     pub fn add_wish(&self, account: AccountId, wish: &Wish) {
         let (kind, target) = wish.subject();
         let (kind, target, wish) = (kind, target.to_owned(), to_json(wish));
-        self.tell("waiting change", move |database| {
+        self.change("waiting change", move |records| {
+            let earlier = "DELETE FROM outbox WHERE account_id = ? AND kind = ? AND target = ?";
+            records.kept.execute(earlier, (account.0, kind, &target))?;
             let change = "INSERT OR REPLACE INTO outbox (account_id, kind, target, wish)
                           VALUES (?, ?, ?, ?)";
-            database
+            let outbox = records.for_new_entries();
+            outbox
                 .execute(change, (account.0, kind, target, wish))
                 .map(drop)
         });
     }
 
     pub async fn wishes_of(&self, account: AccountId) -> Result<Vec<Wish>, StoreError> {
-        self.ask(move |database| {
-            database
-                .prepare("SELECT wish FROM outbox WHERE account_id = ?")?
-                .query_map([account.0], |row| json(row, 0))?
-                .collect()
-        })
-        .await
+        let wishes = self.ask_everywhere(move |database| {
+            let mut statement = database.prepare("SELECT wish FROM outbox WHERE account_id = ?")?;
+            let rows = statement.query_map([account.0], |row| json(row, 0))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        });
+        Ok(wishes.await?.into_iter().flatten().collect())
     }
 
     /// The next change that may be tried now, for one of these accounts.
@@ -46,7 +48,7 @@ impl Store {
         accounts: Vec<AccountId>,
     ) -> Result<Option<WaitingWish>, StoreError> {
         let accounts: Vec<u64> = accounts.into_iter().map(|account| account.0).collect();
-        self.ask(move |database| {
+        let next = self.ask_everywhere(move |database| {
             let question = "SELECT account_id, wish, attempts FROM outbox
                             WHERE next_try_at <= ?
                               AND account_id IN (SELECT value FROM json_each(?))
@@ -60,19 +62,19 @@ impl Store {
                     })
                 })
                 .optional()
-        })
-        .await
+        });
+        Ok(next.await?.into_iter().flatten().next())
     }
 
     /// Takes a change out unless something else is wanted by now.
     pub fn drop_wish(&self, account: AccountId, wish: &Wish) {
         let (kind, target) = wish.subject();
         let (kind, target, wish) = (kind, target.to_owned(), to_json(wish));
-        self.tell("waiting change", move |database| {
+        self.tell_everywhere("waiting change", move |database| {
             let change = "DELETE FROM outbox
                           WHERE account_id = ? AND kind = ? AND target = ? AND wish = ?";
             database
-                .execute(change, (account.0, kind, target, wish))
+                .execute(change, (account.0, kind, &target, &wish))
                 .map(drop)
         });
     }
@@ -81,17 +83,17 @@ impl Store {
         let (kind, target) = wish.subject();
         let (kind, target) = (kind, target.to_owned());
         let next = unix_now() + wait.as_secs();
-        self.tell("waiting change", move |database| {
+        self.tell_everywhere("waiting change", move |database| {
             let change = "UPDATE outbox SET attempts = attempts + 1, next_try_at = ?
                           WHERE account_id = ? AND kind = ? AND target = ?";
             database
-                .execute(change, (next, account.0, kind, target))
+                .execute(change, (next, account.0, kind, &target))
                 .map(drop)
         });
     }
 
     pub fn try_wishes_now(&self) {
-        self.tell("waiting changes", |database| {
+        self.tell_everywhere("waiting changes", |database| {
             database
                 .execute("UPDATE outbox SET next_try_at = 0", [])
                 .map(drop)

@@ -18,7 +18,7 @@ use crate::{
 };
 
 const AHEAD: usize = RATE as usize * 5;
-const FADE: usize = RATE as usize / 100;
+pub const FADE: usize = RATE as usize / 100;
 const LONGEST_NAP: Duration = Duration::from_secs(1);
 
 pub struct Source {
@@ -38,6 +38,13 @@ struct Progress {
     end: OnceLock<End>,
 }
 
+/// Where a track is left before its sound is over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limit {
+    pub frame: u64,
+    pub is_the_end: bool,
+}
+
 pub struct Track {
     source: Arc<Source>,
     sound: Consumer<f32>,
@@ -47,6 +54,7 @@ pub struct Track {
     start: u64,
     passed: u64,
     fade_in_left: usize,
+    limit: Option<Limit>,
 }
 
 impl Track {
@@ -76,11 +84,50 @@ impl Track {
             start,
             passed: 0,
             fade_in_left: if entry == Entry::Soft { FADE } else { 0 },
+            limit: None,
         }
     }
 
     pub fn available(&self) -> usize {
+        self.decoded().min(self.before_limit())
+    }
+
+    pub fn limit(&self) -> Option<Limit> {
+        self.limit
+    }
+
+    pub fn set_limit(&mut self, limit: Option<Limit>) {
+        self.limit = limit.map(|limit| Limit {
+            frame: limit.frame.max(self.next_frame()),
+            ..limit
+        });
+    }
+
+    pub fn is_at_limit(&self) -> bool {
+        self.before_limit() == 0
+    }
+
+    pub fn reaches_limit(&self) -> bool {
+        self.limit
+            .is_some_and(|limit| limit.frame <= self.end_frame())
+    }
+
+    /// The sound that follows the limit, filled up with silence.
+    pub fn sound_after_limit(mut self, frames: usize) -> Vec<f32> {
+        let mut sound = vec![0.0; frames * CHANNELS];
+        let there = self.decoded().min(frames) * CHANNELS;
+        let _ = self.sound.pop_entire_slice(&mut sound[..there]);
+        sound
+    }
+
+    fn decoded(&self) -> usize {
         self.sound.slots() / CHANNELS
+    }
+
+    fn before_limit(&self) -> usize {
+        self.limit.map_or(usize::MAX, |limit| {
+            limit.frame.saturating_sub(self.next_frame()) as usize
+        })
     }
 
     pub fn end(&self) -> Option<End> {
@@ -96,7 +143,7 @@ impl Track {
     }
 
     pub fn look_ahead(&mut self, from: usize, mut goes_on: impl FnMut([f32; CHANNELS]) -> bool) {
-        let samples = self.sound.slots() / CHANNELS * CHANNELS;
+        let samples = self.available() * CHANNELS;
         let Ok(chunk) = self.sound.read_chunk(samples) else {
             return;
         };
@@ -120,8 +167,9 @@ impl Track {
     }
 
     pub fn read(&mut self, out: &mut [f32]) {
-        let frames_left = match self.end() {
-            Some(End::OfSource | End::Damaged) => self.available(),
+        let frames_left = match (self.end(), self.limit) {
+            (_, Some(limit)) if limit.is_the_end => self.before_limit(),
+            (Some(End::OfSource | End::Damaged), _) => self.decoded(),
             _ => usize::MAX,
         };
         if self.sound.pop_entire_slice(out).is_err() {

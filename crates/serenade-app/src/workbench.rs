@@ -199,6 +199,10 @@ impl StreamProvider for Understudy {
         self.0.similar(to).await
     }
 
+    async fn album_version(&self, video: &Song) -> Result<Option<Song>, ResolveError> {
+        self.0.album_version(video).await
+    }
+
     fn report(&self, song: &VideoId, way: &WayId, why: Why) -> Advice {
         self.0.report(song, way, why)
     }

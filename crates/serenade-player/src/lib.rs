@@ -13,7 +13,7 @@ mod slot;
 #[cfg(test)]
 mod tests;
 
-pub use finder::windows_network;
+pub use finder::{AskParts, windows_network};
 pub use helper::{Link, StartHelper, helper_beside_this_app};
 pub use listener::{Listener, Pass};
 pub use player::{Command, Message, Now, Parts, Player, Position, View};

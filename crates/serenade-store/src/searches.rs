@@ -4,6 +4,9 @@ const KEPT: usize = 50;
 
 impl Store {
     pub fn remember_search(&self, text: &str) {
+        if self.is_private() {
+            return;
+        }
         let text = text.to_owned();
         self.tell("search", move |database| {
             database.execute("INSERT OR REPLACE INTO searches (text) VALUES (?)", [text])?;

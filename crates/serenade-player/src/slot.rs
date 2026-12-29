@@ -6,6 +6,7 @@ use std::{
 use serenade_core::{
     account::AccountId,
     catalogue::Song,
+    cuts::{Cuts, Part},
     provider::Tried,
     queue::EntryId,
     stream::{LoadId, Playable, WayId, Why},
@@ -50,6 +51,8 @@ pub struct Slot {
     pub is_over: bool,
     pub failed_successors: usize,
     pub play: Play,
+    pub parts: Option<Arc<[Part]>>,
+    pub asking_parts: Option<Task>,
     replaced_at: Vec<Instant>,
 }
 
@@ -70,12 +73,22 @@ impl Slot {
             is_over: false,
             failed_successors: 0,
             play: Play::default(),
+            parts: None,
+            asking_parts: None,
             replaced_at: Vec::new(),
         }
     }
 
     pub fn is_in_engine(&self) -> bool {
         matches!(self.stage, Stage::Loaded | Stage::Replacing(_))
+    }
+
+    /// What is left out of this song, once it is known how long it is.
+    pub fn cuts(&self, length: Option<Duration>) -> Cuts {
+        let stream = self.playable.as_ref().and_then(Playable::stream);
+        let length = stream.map(|stream| stream.duration).or(length);
+        let parts = self.parts.as_deref().unwrap_or_default();
+        length.map_or_else(Cuts::default, |length| Cuts::fitting(parts, length))
     }
 
     pub fn wait_at(&mut self, start: Duration) {

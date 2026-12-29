@@ -1,12 +1,13 @@
 use serde_json::{Value, json};
 use serenade_core::{
     Cookie, Token,
+    catalogue::Named,
     provider::NetworkId,
     rules::Rules,
     stream::{Codec, StreamSource},
 };
 use serenade_net::Net;
-use serenade_testkit::{SoundServer, Trouble, song};
+use serenade_testkit::{SoundServer, Trouble, fixture, song};
 
 use super::*;
 use crate::{CookieJar, Login, Place, error::LEAST_SLOWDOWN};
@@ -674,4 +675,45 @@ fn a_cut_account_stream_makes_the_tier_doubtful_and_keeps_the_guest_ways() {
     let doubted = runtime.block_on(async { timeout(Duration::from_secs(1), doubted).await });
     assert!(doubted.is_ok());
     assert_eq!(rig.way(), "visionos.file");
+}
+
+#[test]
+fn the_album_version_of_a_video_is_looked_up_once() {
+    let rig = Rig::new();
+    let answer = |name: &str| fixture(name).to_string().into_bytes();
+    rig.server.file("search", answer("search_songs"));
+    rig.server.file("next", answer("up_next"));
+    let video = |title: &str, seconds| Song {
+        title: title.to_owned(),
+        artists: vec![Named {
+            name: "Daft Punk".to_owned(),
+            page: None,
+        }],
+        duration: Some(Duration::from_secs(seconds)),
+        kind: SongKind::Video,
+        ..song("1hA9vyUeKRs")
+    };
+    let version = |video: &Song| {
+        let look = rig.resolver.album_version(video);
+        rig.server.runtime().block_on(look).unwrap()
+    };
+    let named = video("Daft Punk - Instant Crush (Official Video)", 340);
+    let found = version(&named).unwrap();
+    assert_eq!(found.id.as_str(), "khnokW3Mw24");
+    assert_eq!(found.counterpart, Some(named.id.clone()));
+    assert_eq!(version(&named), Some(found));
+    assert_eq!(rig.asked("search"), 1);
+
+    let longer = Song {
+        id: VideoId::parse("RS83aTbjZeQ").unwrap(),
+        ..video("Instant Crush", 400)
+    };
+    assert_eq!(version(&longer), None);
+    let known_to_be_a_video = Song {
+        id: VideoId::parse("em0MknB6wFo").unwrap(),
+        counterpart: VideoId::parse(SONG),
+        ..video("Harder, Better, Faster, Stronger", 224)
+    };
+    assert_eq!(version(&known_to_be_a_video), None);
+    assert_eq!((rig.asked("search"), rig.asked("next")), (2, 1));
 }

@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::{collections::BTreeSet, ops::Range};
 
 use super::{
     content::{Column, Content, Layout, Section},
@@ -46,6 +46,7 @@ pub enum Line {
     TableHead(usize),
     Row { section: usize, place: usize },
     NoSongs,
+    AllHidden,
     More,
     Space,
 }
@@ -119,7 +120,7 @@ impl Columns {
 }
 
 impl Plan {
-    pub fn new(content: &Content, room: Room) -> Self {
+    pub fn new(content: &Content, room: Room, hidden: &BTreeSet<String>) -> Self {
         let mut plan = Self::default();
         plan.add(Line::Space, ABOVE_PAGE);
         if let Some(header) = &content.header {
@@ -142,13 +143,23 @@ impl Plan {
         if content.corrected.is_some() {
             plan.add(Line::Corrected, TITLE);
         }
-        for (number, section) in content.sections.iter().enumerate() {
+        let is_hidden = |section: &Section| {
+            let title = section.title.as_ref();
+            title.is_some_and(|title| hidden.contains(title))
+        };
+        let sections = content.sections.iter().enumerate();
+        let shown = sections.filter(|(_, section)| !is_hidden(section));
+        let mut shows_any = false;
+        for (number, section) in shown {
             plan.add_section(number, section, room);
+            shows_any = true;
         }
         if room.has_more {
             plan.add(Line::More, ROW * 2.0);
         } else if content.sections.is_empty() {
             plan.add(Line::NoSongs, ROW);
+        } else if !shows_any {
+            plan.add(Line::AllHidden, ROW * 2.0);
         }
         plan
     }
@@ -347,7 +358,7 @@ mod tests {
     #[test]
     fn arrow_keys_walk_through_every_part_of_a_page() {
         let artist = content("artist", "UCRr1xG_2WIDs18a6cIiCxeA");
-        let plan = Plan::new(&artist, ROOM);
+        let plan = Plan::new(&artist, ROOM, &BTreeSet::new());
         let at = |section, item| Some(At { section, item });
         let go = |from: Option<At>, to| plan.moved(from.unwrap(), to, &artist);
         assert_eq!(plan.first(&artist), at(0, 0));
@@ -371,7 +382,7 @@ mod tests {
     fn a_compact_list_is_half_as_high() {
         let playlist = content("playlist", "VLRDCLAK5uy");
         let height = |is_compact| {
-            let plan = Plan::new(&playlist, Room { is_compact, ..ROOM });
+            let plan = Plan::new(&playlist, Room { is_compact, ..ROOM }, &BTreeSet::new());
             let rows = plan.lines.iter().zip(&plan.heights);
             rows.filter(|(line, _)| matches!(line, Line::Row { .. }))
                 .map(|(_, height)| height)
@@ -381,13 +392,35 @@ mod tests {
     }
 
     #[test]
+    fn hidden_shelves_leave_no_gap_and_their_absence_is_told() {
+        let mut home = content("home", "FEmusic_home");
+        home.next = None;
+        let titles = home.sections.iter().filter_map(|it| it.title.clone());
+        let mut titles: BTreeSet<_> = titles.collect();
+        let shown = |hidden: &BTreeSet<String>| {
+            let plan = Plan::new(&home, ROOM, hidden);
+            let is_title = |line: &&Line| matches!(line, Line::Title(_));
+            let count = plan.lines.iter().filter(is_title).count();
+            (count, plan.lines.contains(&Line::AllHidden))
+        };
+        assert_eq!(shown(&titles), (0, true));
+        titles.pop_first();
+        assert_eq!(shown(&titles), (1, false));
+        let plan = Plan::new(&home, ROOM, &titles);
+        assert_eq!(
+            plan.lines.iter().filter(|it| **it == Line::Space).count(),
+            2
+        );
+    }
+
+    #[test]
     fn a_shelf_of_moods_shows_three_rows_and_its_own_page_all() {
         let mut explore = content("explore", "FEmusic_explore");
         let moods = &mut explore.sections[2];
         let one = moods.items[0].clone();
         moods.items = vec![one; 40];
         let rows = |content: &Content| {
-            let plan = Plan::new(content, ROOM);
+            let plan = Plan::new(content, ROOM, &BTreeSet::new());
             let is_mood = |line: &&Line| matches!(line, Line::Cells { section: 2, .. });
             plan.lines.iter().filter(is_mood).count()
         };

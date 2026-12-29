@@ -143,6 +143,7 @@ async fn start(
         network: Arc::new(windows_network),
         listener: Arc::new(accounts.clone()),
         start_helper: helper_beside_this_app(folders.data().to_owned()),
+        parts_without_music: Arc::new(|_| Box::pin(async { Some(Arc::default()) })),
         consent_title: "YouTube asks for your consent".to_owned(),
     };
     let (player, messages) = Player::start(parts).await?;

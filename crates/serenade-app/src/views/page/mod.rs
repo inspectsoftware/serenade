@@ -7,7 +7,12 @@ mod load;
 mod own;
 mod plan;
 
-use std::{collections::HashMap, rc::Rc, time::Duration};
+use std::{
+    collections::{BTreeSet, HashMap},
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
 
 use gpui_kit::{
     AnyElement, App, Context, FocusHandle, Focusable, KeyDownEvent, Pixels, Point, Render, Role,
@@ -18,8 +23,7 @@ use gpui_kit::{
     px, size,
 };
 use serenade_core::{
-    VideoId,
-    catalogue::{Item, Named, PageLink},
+    catalogue::{Item, Named, PageLink, Song},
     settings::ListKind,
 };
 
@@ -29,7 +33,7 @@ use self::{
 };
 pub use self::{
     header::names,
-    items::{all_names, picture, words},
+    items::{all_names, picture, set_shelf_hidden, words},
 };
 use crate::{
     catalogue::Trouble,
@@ -64,6 +68,7 @@ pub struct PageView {
     plan: Rc<Plan>,
     sizes: Rc<Vec<Size<Pixels>>>,
     planned_for: Option<(Room, f32)>,
+    hidden_shelves: BTreeSet<String>,
     scroll: VirtualListScrollHandle,
     strips: HashMap<usize, ScrollHandle>,
     cursor: Option<At>,
@@ -71,7 +76,7 @@ pub struct PageView {
     target: Option<At>,
     cursor_focus: FocusHandle,
     focus: FocusHandle,
-    playing: Option<(VideoId, bool)>,
+    playing: Option<(Arc<Song>, bool)>,
     is_offline: bool,
 }
 
@@ -88,7 +93,7 @@ impl PageView {
             let playing = playing.read(cx);
             let now = playing
                 .song()
-                .map(|song| (song.id.clone(), playing.is_playing()));
+                .map(|song| (song.clone(), playing.is_playing()));
             if page.playing != now {
                 page.playing = now;
                 cx.notify();
@@ -105,7 +110,7 @@ impl PageView {
         let playing = playing.read(cx);
         let playing = playing
             .song()
-            .map(|song| (song.id.clone(), playing.is_playing()));
+            .map(|song| (song.clone(), playing.is_playing()));
         let mut page = Self {
             kind: list_kind(&route),
             route,
@@ -120,6 +125,7 @@ impl PageView {
             plan: Rc::default(),
             sizes: Rc::default(),
             planned_for: None,
+            hidden_shelves: BTreeSet::new(),
             scroll: VirtualListScrollHandle::new(),
             strips: HashMap::new(),
             cursor: None,
@@ -136,6 +142,14 @@ impl PageView {
     #[cfg(any(test, feature = "workbench"))]
     pub fn is_ready(&self) -> bool {
         !matches!(self.state, State::Loading { .. })
+    }
+
+    #[cfg(test)]
+    pub fn playing_rows(&self) -> Vec<usize> {
+        let items = self.content().into_iter().flat_map(|it| &it.sections);
+        let items = items.flat_map(|section| &section.items).enumerate();
+        let playing = items.filter(|(_, item)| self.is_now(item));
+        playing.map(|(place, _)| place).collect()
     }
 
     pub fn title(&self) -> Option<SharedString> {
@@ -253,7 +267,7 @@ impl PageView {
             }
             Some(Item::Collection(collection)) => {
                 menus::show(place, window, cx, |menu, _, cx| {
-                    menus::for_collection(menu, &collection, cx)
+                    self.with_hiding(menus::for_collection(menu, &collection, cx), at)
                 });
             }
             _ => {}
@@ -428,10 +442,16 @@ impl PageView {
             has_more: has_next,
         };
         let scale = window.rem_size() / px(16.0);
-        if self.planned_for == Some((room, scale)) {
+        let settings = Desk::of(cx).preferences.read(cx).settings();
+        let is_home = self.route == Route::Home;
+        let has_same_shelves = !is_home || self.hidden_shelves == settings.hidden_shelves;
+        if self.planned_for == Some((room, scale)) && has_same_shelves {
             return;
         }
-        let plan = Plan::new(content, room);
+        if is_home {
+            self.hidden_shelves.clone_from(&settings.hidden_shelves);
+        }
+        let plan = Plan::new(content, room, &self.hidden_shelves);
         let heights = plan.heights.iter();
         self.sizes = Rc::new(
             heights
@@ -495,6 +515,7 @@ impl PageView {
                 .text_color(Look::of(cx).muted)
                 .child(texts::playlist_is_empty())
                 .into_any_element(),
+            Line::AllHidden => Self::all_hidden(cx),
             Line::More => self.more_line(cx),
             Line::Space => div().into_any_element(),
         }

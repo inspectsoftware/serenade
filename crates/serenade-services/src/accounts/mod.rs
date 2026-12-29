@@ -256,6 +256,18 @@ impl Accounts {
         self.0.has_wishes.notify_one();
     }
 
+    /// Reads the opinions again after private mode, whose end takes some of them with it.
+    pub async fn forget_private_opinions(&self) {
+        let account = self.desk().active;
+        match self.load_standing(account).await {
+            Ok(standing) if self.desk().active == account => {
+                self.change_standing(|known| *known = standing);
+            }
+            Ok(_) => {}
+            Err(error) => tracing::warn!(%error, "the opinions of an account are not known"),
+        }
+    }
+
     /// Takes what a page tells that was just fetched for this account.
     pub fn learn(&self, account: Option<AccountId>, page: &Page) {
         self.learn_with(account, |standing| standing.learn(page));

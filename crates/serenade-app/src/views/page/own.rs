@@ -88,7 +88,7 @@ impl PageView {
                 }
                 None => menu,
             };
-            menus::for_song(menu, song, window, cx)
+            self.with_hiding(menus::for_song(menu, song, window, cx), at)
         });
     }
 

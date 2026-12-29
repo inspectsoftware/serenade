@@ -10,7 +10,7 @@ use serenade_core::{
 use serenade_innertube::{Added, NewPlaylist, Pasted, PlaylistEdit, SolverState, Tube, TubeError};
 use serenade_player::{Link, StartHelper};
 use serenade_services::{AccountNews, Accounts, AccountsView, SignInError};
-use serenade_store::{Play, Store, StoreError};
+use serenade_store::{CoverStore, Play, Store, StoreError};
 use tokio::{
     runtime::Handle,
     sync::{mpsc::UnboundedReceiver, watch},
@@ -69,6 +69,7 @@ pub struct OnlineRegistry {
     pub tube: Arc<Tube>,
     pub accounts: Accounts,
     pub store: Store,
+    pub covers: Arc<CoverStore>,
     pub start_helper: StartHelper,
 }
 
@@ -189,6 +190,13 @@ impl Registry for OnlineRegistry {
 
     fn be_private(&self, is_private: bool) {
         self.tube.be_private(is_private);
+        self.store.be_private(is_private);
+        self.covers.be_private(is_private);
+        if !is_private {
+            let accounts = self.accounts.clone();
+            let forget = async move { accounts.forget_private_opinions().await };
+            self.runtime.spawn(forget);
+        }
     }
 }
 

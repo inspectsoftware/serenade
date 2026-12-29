@@ -24,6 +24,7 @@ struct State {
     always: HashMap<VideoId, ResolveError>,
     asked: Vec<String>,
     similar: VecDeque<Vec<Song>>,
+    album_versions: HashMap<VideoId, Song>,
     similar_asked: Vec<SimilarTo>,
     reports: Vec<Why>,
     takes: Duration,
@@ -65,6 +66,11 @@ impl FakeProvider {
 
     pub fn finds_similar(&self, songs: Vec<Song>) {
         self.lock().similar.push_back(songs);
+    }
+
+    pub fn has_on_an_album(&self, video: &Song, song: &Song) {
+        let versions = &mut self.lock().album_versions;
+        versions.insert(video.id.clone(), song.clone());
     }
 
     pub fn asked(&self) -> Vec<String> {
@@ -118,6 +124,10 @@ impl StreamProvider for FakeProvider {
                 ask_feed: false,
             }),
         }
+    }
+
+    async fn album_version(&self, video: &Song) -> Result<Option<Song>, ResolveError> {
+        Ok(self.lock().album_versions.get(&video.id).cloned())
     }
 
     async fn similar(&self, to: &SimilarTo) -> Result<UpNext, ResolveError> {

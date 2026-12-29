@@ -6,6 +6,7 @@ use std::{
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use serenade_core::{
     Volume,
+    cuts::Cuts,
     effects::Effects,
     stream::{LoadId, Stream, Why},
 };
@@ -19,7 +20,7 @@ use super::{
     finish::Finish,
     outlet::{Outlet, Reaction},
     song::{NumberedSource, Song, entry_at},
-    timeline::{Heard, Place, Position, Timeline, frame_at},
+    timeline::{Heard, Position, Timeline, frame_at, time_at},
 };
 use crate::{
     CHANNELS,
@@ -168,6 +169,7 @@ impl<D: Devices> Core<D> {
             Command::Prepare { load, stream, join } => self.prepare(load, &stream, join),
             Command::Unprepare => self.next = None,
             Command::Replace { load, stream } => self.replace(load, &stream),
+            Command::Cut { load, cuts } => self.cut(load, &cuts),
             Command::Play => self.play(),
             Command::Pause => self.set_playing(false),
             Command::Seek(to) => self.seek(to),
@@ -187,7 +189,7 @@ impl<D: Devices> Core<D> {
         self.previous = None;
         self.next = None;
         self.current = Some(song);
-        self.jump(load, start);
+        self.jump(load);
         self.set_playing(play);
     }
 
@@ -216,6 +218,13 @@ impl<D: Devices> Core<D> {
         match source {
             Some(source) => song.change_source(source),
             None => song.go_on_with(stream),
+        }
+    }
+
+    fn cut(&mut self, load: LoadId, cuts: &Cuts) {
+        let starts_again = self.song(load).is_some_and(|song| song.leave_out(cuts));
+        if starts_again && self.timeline.now() == Some(load) {
+            self.jump(load);
         }
     }
 
@@ -248,7 +257,7 @@ impl<D: Devices> Core<D> {
         let to = to.min(song.duration);
         song.play_from(to);
         let load = song.load;
-        self.jump(load, to);
+        self.jump(load);
     }
 
     fn skip(&mut self) {
@@ -259,7 +268,7 @@ impl<D: Devices> Core<D> {
         self.end_fade();
         self.previous = None;
         self.current = Some(song);
-        self.jump(load, Duration::ZERO);
+        self.jump(load);
     }
 
     fn stop(&mut self) {
@@ -314,12 +323,16 @@ impl<D: Devices> Core<D> {
         }
     }
 
-    fn jump(&mut self, load: LoadId, start: Duration) {
-        self.feed.jump(entry_at(start));
+    fn jump(&mut self, load: LoadId) {
+        let Some(song) = self.song(load) else {
+            return;
+        };
+        let place = song.place();
+        self.feed.jump(entry_at(place.frame as u64));
         self.finish.clear();
         self.has_mixed_the_end = false;
         let begins_at = self.feed.written();
-        self.timeline.jump(load, begins_at, Place::at(start));
+        self.timeline.jump(load, begins_at, place);
         self.tell_position();
     }
 
@@ -420,7 +433,7 @@ impl<D: Devices> Core<D> {
     fn look_after_sources(&mut self) {
         let mut damaged = Vec::new();
         for song in self.current.iter_mut().chain(&mut self.next) {
-            song.prepare_following();
+            song.prepare_what_follows();
             if song.has_unreported_damage() {
                 song.told_damage = true;
                 damaged.push(song.load);
@@ -561,7 +574,7 @@ impl<D: Devices> Core<D> {
             return;
         }
         let is_loaded = song.source.source.pieces.is_complete();
-        if is_loaded || song.duration.saturating_sub(at) <= NEAR_END {
+        if is_loaded || time_at(song.end()).saturating_sub(at) <= NEAR_END {
             song.told_near_end = true;
             self.tell(Event::NearEnd(load));
         }

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use rusqlite::OptionalExtension;
+use rusqlite::{Connection, OptionalExtension};
 use serenade_core::{
     VideoId,
     lyrics::{Lyrics, Shift},
@@ -24,9 +24,9 @@ impl Store {
         let song = song.as_str().to_owned();
         let question = "SELECT lyrics, is_chosen, asked_lrclib, shift_ms, kept_at
             FROM lyrics WHERE video_id = ?";
-        self.ask(move |database| {
+        let known = self.ask_everywhere(move |database| {
             database
-                .query_row(question, [song], |row| {
+                .query_row(question, [&song], |row| {
                     let text: Option<String> = row.get(0)?;
                     let lyrics = text.as_deref().map(serde_json::from_str).transpose();
                     let kept_at: u64 = row.get(4)?;
@@ -41,8 +41,8 @@ impl Store {
                     })
                 })
                 .optional()
-        })
-        .await
+        });
+        Ok(known.await?.into_iter().flatten().next())
     }
 
     pub fn keep_lyrics(&self, song: &VideoId, lyrics: Option<&Lyrics>, asked_lrclib: bool) {
@@ -52,7 +52,7 @@ impl Store {
                 asked_lrclib = excluded.asked_lrclib, kept_at = excluded.kept_at";
         let song = song.as_str().to_owned();
         let text = lyrics.and_then(|lyrics| serde_json::to_string(lyrics).ok());
-        self.tell("lyrics", move |database| {
+        self.tell_new("lyrics", move |database| {
             database.execute(change, (song, text, asked_lrclib, unix_now()))?;
             let oldest = "DELETE FROM lyrics WHERE video_id IN (
                 SELECT video_id FROM lyrics WHERE is_chosen = 0 AND shift_ms = 0
@@ -68,27 +68,46 @@ impl Store {
         let Ok(text) = serde_json::to_string(lyrics) else {
             return;
         };
-        self.tell("lyrics", move |database| {
+        self.tell_new("lyrics", move |database| {
             database.execute(change, (song, text, unix_now())).map(drop)
         });
     }
 
     pub fn shift_lyrics(&self, song: &VideoId, shift: Shift) {
         let song = song.as_str().to_owned();
-        self.tell("lyrics", move |database| {
+        self.change("lyrics", move |records| {
+            if let Some(passing) = &records.passing {
+                copy_lyrics(&records.kept, passing, &song)?;
+            }
             let change = "UPDATE lyrics SET shift_ms = ? WHERE video_id = ?";
-            database.execute(change, (shift.ms(), song)).map(drop)
+            let lyrics = records.for_new_entries();
+            lyrics.execute(change, (shift.ms(), song)).map(drop)
         });
     }
 
     pub fn forget_lyrics(&self, song: &VideoId) {
         let song = song.as_str().to_owned();
-        self.tell("lyrics", move |database| {
+        self.tell_everywhere("lyrics", move |database| {
             database
-                .execute("DELETE FROM lyrics WHERE video_id = ?", [song])
+                .execute("DELETE FROM lyrics WHERE video_id = ?", [&song])
                 .map(drop)
         });
     }
+}
+
+fn copy_lyrics(from: &Connection, to: &Connection, song: &str) -> rusqlite::Result<()> {
+    type Lyrics = (String, Option<String>, bool, bool, i64, u64);
+    let question = "SELECT video_id, lyrics, is_chosen, asked_lrclib, shift_ms, kept_at
+        FROM lyrics WHERE video_id = ?";
+    let known: Option<Lyrics> = from
+        .query_row(question, [song], |row| row.try_into())
+        .optional()?;
+    let Some(known) = known else {
+        return Ok(());
+    };
+    let insert = "INSERT OR IGNORE INTO lyrics
+        (video_id, lyrics, is_chosen, asked_lrclib, shift_ms, kept_at) VALUES (?, ?, ?, ?, ?, ?)";
+    to.execute(insert, known).map(drop)
 }
 
 #[cfg(test)]

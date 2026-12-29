@@ -160,13 +160,6 @@ impl Place {
         rate: 1.0,
     };
 
-    pub fn at(start: Duration) -> Self {
-        Self {
-            frame: frame_at(start) as f64,
-            rate: 1.0,
-        }
-    }
-
     fn after(self, frames: u64) -> f64 {
         self.frame + frames as f64 * self.rate
     }
@@ -183,6 +176,13 @@ pub fn frame_at(time: Duration) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn place_at(start: Duration) -> Place {
+        Place {
+            frame: frame_at(start) as f64,
+            rate: 1.0,
+        }
+    }
 
     fn news(timeline: &mut Timeline, heard: u64) -> Vec<Heard> {
         timeline.move_to(heard);
@@ -224,7 +224,7 @@ mod tests {
         timeline.jump(LoadId(1), 0, Place::START);
         news(&mut timeline, 4_800);
         let second = Duration::from_secs(1);
-        timeline.jump(LoadId(1), 9_600, Place::at(second));
+        timeline.jump(LoadId(1), 9_600, place_at(second));
         news(&mut timeline, 9_000);
         assert_eq!(place(&timeline), (LoadId(1), second));
         news(&mut timeline, 9_600 + 48_000);
@@ -245,7 +245,7 @@ mod tests {
         let second = Duration::from_secs(1);
         let mut timeline = Timeline::default();
         timeline.jump(LoadId(1), 0, Place::START);
-        timeline.song_is_at(480, Place::at(Duration::from_millis(10)));
+        timeline.song_is_at(480, place_at(Duration::from_millis(10)));
         assert!(!timeline.has_news_ahead());
         let double = |frame| Place { frame, rate: 2.0 };
         timeline.song_is_at(48_000, double(48_000.0));

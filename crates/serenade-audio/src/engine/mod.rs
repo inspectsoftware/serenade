@@ -16,6 +16,7 @@ use std::{
 use crossbeam_channel::{Sender, unbounded};
 use serenade_core::{
     Volume,
+    cuts::Cuts,
     effects::Effects,
     stream::{LoadId, Stream, Why},
 };
@@ -52,6 +53,10 @@ pub enum Command {
     Replace {
         load: LoadId,
         stream: Stream,
+    },
+    Cut {
+        load: LoadId,
+        cuts: Cuts,
     },
     Play,
     Pause,
