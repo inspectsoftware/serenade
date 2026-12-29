@@ -67,24 +67,32 @@ impl Rig {
     }
 
     pub fn next(&mut self) -> Event {
-        let deadline = Instant::now() + LONGEST;
-        loop {
-            if let Ok(event) = self.events.try_recv() {
-                return event;
-            }
-            assert!(Instant::now() < deadline, "no event in time");
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        let event = self.next_before(Instant::now() + LONGEST);
+        event.expect("no event in time")
     }
 
     pub fn until(&mut self, wanted: &Event) -> Vec<Event> {
         let mut seen = Vec::new();
         let deadline = Instant::now() + LONGEST;
         while seen.last() != Some(wanted) {
-            assert!(Instant::now() < deadline, "{wanted:?} missing in {seen:?}");
-            seen.push(self.next());
+            match self.next_before(deadline) {
+                Some(event) => seen.push(event),
+                None => panic!("{wanted:?} missing in {seen:?}"),
+            }
         }
         seen
+    }
+
+    fn next_before(&mut self, deadline: Instant) -> Option<Event> {
+        loop {
+            if let Ok(event) = self.events.try_recv() {
+                return Some(event);
+            }
+            if Instant::now() >= deadline {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 
     pub fn until_idle(&mut self) -> Vec<Event> {
