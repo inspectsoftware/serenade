@@ -198,6 +198,30 @@ impl Settings {
         }
     }
 
+    /// The settings without anything that names music, devices or files of the listener.
+    pub fn without_names(&self) -> Self {
+        let hide = |name: &Option<String>| name.as_ref().map(|_| "***".to_owned());
+        Self {
+            output_device: hide(&self.output_device),
+            theme_file: hide(&self.theme_file),
+            never_play: Bans::default(),
+            hidden_shelves: BTreeSet::new(),
+            ..self.clone()
+        }
+    }
+
+    /// The settings with the usual look.
+    pub fn with_usual_look(&self) -> Self {
+        let usual = Self::default();
+        Self {
+            theme: usual.theme,
+            colours: usual.colours,
+            theme_file: usual.theme_file,
+            tint_percent: usual.tint_percent,
+            ..self.clone()
+        }
+    }
+
     pub fn may_record_plays(&self) -> bool {
         self.record_plays && !self.is_private
     }
@@ -296,6 +320,22 @@ mod tests {
         let again = SettingsText::parse(&text.to_text()).unwrap();
         assert_eq!(again.settings(), settings);
         assert_eq!(again.written["later"], json!([1, 2]));
+    }
+
+    #[test]
+    fn a_crash_report_can_hold_settings_without_names() {
+        let planted = "planted";
+        let settings = read(json!({
+            "output_device": planted,
+            "theme_file": planted,
+            "hidden_shelves": [planted],
+            "never_play": {"songs": [{"id": "gAjR4_CbPpQ", "title": planted, "artists": []}]},
+            "crossfade_seconds": 4,
+        }));
+        assert_eq!(settings.output_device.as_deref(), Some(planted));
+        let safe = settings.without_names();
+        assert!(!serde_json::to_string(&safe).unwrap().contains(planted));
+        assert_eq!(safe.crossfade_seconds, settings.crossfade_seconds);
     }
 
     #[test]

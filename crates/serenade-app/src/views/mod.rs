@@ -1,5 +1,7 @@
 pub mod account;
-pub mod close_question;
+mod close_question;
+pub mod crash_report;
+pub mod dialog;
 pub mod footer;
 pub mod heart;
 pub mod lyrics;
@@ -19,3 +21,4 @@ pub mod sound;
 pub mod title_bar;
 pub mod transport;
 pub mod welcome;
+mod window_buttons;

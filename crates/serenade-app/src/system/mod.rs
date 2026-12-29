@@ -13,7 +13,7 @@ pub use start_entry::{StartEntry, StartState};
 
 use std::{cell::RefCell, rc::Rc};
 
-use gpui_kit::{App, AppContext, AsyncApp, Context, Entity, Task};
+use gpui_kit::{AnyWindowHandle, App, AppContext, AsyncApp, Context, Entity, Task};
 use serenade_win::WindowId;
 use tokio::sync::{
     mpsc::{UnboundedReceiver, UnboundedSender},
@@ -34,12 +34,14 @@ pub struct System {
     taskbar_shown: watch::Sender<TaskbarShown>,
     tray_shown: watch::Sender<TrayShown>,
     tray: Rc<RefCell<Option<Tray>>>,
+    tell: UnboundedSender<Request>,
+    main: Option<AnyWindowHandle>,
+    taskbar: Option<Task<()>>,
     tasks: Vec<Task<()>>,
 }
 
 impl System {
     pub fn start(
-        window: WindowId,
         requests: (UnboundedSender<Request>, UnboundedReceiver<Request>),
         cx: &mut App,
     ) -> Entity<Self> {
@@ -47,7 +49,7 @@ impl System {
         cx.new(|cx| {
             let desk = Desk::of(cx);
             let (playing, preferences) = (desk.playing.clone(), desk.preferences.clone());
-            let cover = desk.playing_cover.clone();
+            let (cover, arrangement) = (desk.playing_cover.clone(), desk.arrangement.clone());
             let position = playing.read(cx).position.clone();
             cx.observe(&playing, |system: &mut Self, _, cx| system.look(cx))
                 .detach();
@@ -55,6 +57,10 @@ impl System {
                 .detach();
             cx.observe(&cover, |system: &mut Self, _, cx| system.look(cx))
                 .detach();
+            cx.observe(&arrangement, |system: &mut Self, arrangement, cx| {
+                system.follow(arrangement.read(cx).main, cx);
+            })
+            .detach();
             cx.observe(
                 &preferences,
                 |system: &mut Self, _: Entity<Preferences>, cx| system.look(cx),
@@ -66,21 +72,17 @@ impl System {
                 taskbar_shown: watch::Sender::default(),
                 tray_shown: watch::Sender::default(),
                 tray: Rc::default(),
+                tell: tell.clone(),
+                main: None,
+                taskbar: None,
                 tasks: Vec::new(),
             };
             system.look(cx);
-            let (media, taskbar) = (
-                system.media_shown.subscribe(),
-                system.taskbar_shown.subscribe(),
-            );
+            let media = system.media_shown.subscribe();
             system.tasks = vec![
                 cx.spawn({
                     let tell = tell.clone();
-                    async move |_, _| media::keep(window, media, tell).await
-                }),
-                cx.spawn({
-                    let tell = tell.clone();
-                    async move |_, _| taskbar::keep(window, taskbar, tell).await
+                    async move |_, _| media::keep(media, tell).await
                 }),
                 cx.spawn({
                     let (tray, shown) = (system.tray.clone(), system.tray_shown.subscribe());
@@ -103,6 +105,23 @@ impl System {
         })
     }
 
+    /// The buttons on the taskbar belong to one window, and end with it.
+    fn follow(&mut self, main: Option<AnyWindowHandle>, cx: &mut Context<Self>) {
+        if self.main == main {
+            return;
+        }
+        self.main = main;
+        self.taskbar = main.map(|main| {
+            let (shown, tell) = (self.taskbar_shown.subscribe(), self.tell.clone());
+            cx.spawn(async move |_, cx| {
+                let window = main.update(cx, |_, window, _| WindowId::of(window));
+                if let Ok(Some(window)) = window {
+                    taskbar::keep(window, shown, tell).await;
+                }
+            })
+        });
+    }
+
     fn look(&mut self, cx: &mut Context<Self>) {
         let media = self.media.now(cx);
         tell(&self.media_shown, media);
@@ -111,6 +130,7 @@ impl System {
     }
 
     pub fn close(&mut self) {
+        self.taskbar = None;
         self.tasks.clear();
         drop(self.tray.take());
     }

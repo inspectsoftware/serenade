@@ -16,9 +16,11 @@ use crate::{
     registry::SignInEnd,
     texts,
     theme::Look,
-    ui::{Button, Icon, link_text, u},
+    ui::{Button, EdgeExt, Icon, SpokenExt, heading, prose, scrolling, text_button, u},
 };
 
+/// With a fixed number of rows the Tab key leaves the field instead of writing a tab.
+const PASTE_ROWS: usize = 5;
 const PASTE_FIELD: f32 = 110.0;
 
 pub struct SignInView {
@@ -48,7 +50,11 @@ impl SignInView {
 
     fn pasted(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<TextareaState> {
         let field = self.pasted.get_or_insert_with(|| {
-            cx.new(|cx| TextareaState::new(window, cx).placeholder(texts::paste_here()))
+            cx.new(|cx| {
+                TextareaState::new(window, cx)
+                    .auto_grow(PASTE_ROWS, PASTE_ROWS)
+                    .placeholder(texts::paste_here())
+            })
         });
         field.clone()
     }
@@ -83,7 +89,7 @@ impl SignInView {
                     Button::new("stop-sign-in", texts::cancel())
                         .press(|_, _, cx| household::with(cx, |it, cx| it.stop_sign_in(cx))),
                 )
-                .child(said(Role::Status, text).test_support())
+                .child(said(Role::Status, text).test_support().told_at_once(false))
                 .into_any_element();
         }
         let start = Button::new("sign-in-google", texts::sign_in_google())
@@ -99,6 +105,7 @@ impl SignInView {
                 said(Role::Alert, text)
                     .text_color(Look::of(cx).accent)
                     .test_support()
+                    .told_at_once(true)
             }))
             .child(
                 div()
@@ -137,7 +144,7 @@ impl SignInView {
                         .text_color(muted)
                         .child(format!("{}.", number + 1)),
                 )
-                .child(div().flex_1().min_w_0().child(step))
+                .child(div().flex_1().min_w_0().child(prose(step)))
         });
         div()
             .flex()
@@ -150,6 +157,7 @@ impl SignInView {
                     .p(u(4.0))
                     .rounded(u(corners))
                     .bg(raised.opacity(0.7))
+                    .edged(look)
                     .child(
                         Textarea::new(&field)
                             .h(u(PASTE_FIELD))
@@ -177,19 +185,22 @@ impl Render for SignInView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let other_way = self.shows_other_way.then(|| self.other_way(window, cx));
         let muted = Look::of(cx).muted;
-        let small = |text: SharedString| div().text_size(u(13.0)).text_color(muted).child(text);
+        let small = |text: SharedString| {
+            let small = div().text_size(u(13.0)).text_color(muted);
+            small.child(prose(text))
+        };
         let toggle = cx.listener(|view, _, _, cx| {
             view.shows_other_way = !view.shows_other_way;
             cx.notify();
         });
-        div()
+        let area = div()
             .id("sign-in-page")
             .role(Role::Main)
             .aria_label(texts::sign_in())
-            .test_support()
             .track_focus(&self.focus)
-            .size_full()
-            .overflow_y_scroll()
+            .size_full();
+        scrolling(area, "sign-in-scroll", window, cx)
+            .test_support()
             .px(u(24.0))
             .pt(u(22.0))
             .pb(u(24.0))
@@ -204,9 +215,9 @@ impl Render for SignInView {
                             .text_size(u(30.0))
                             .line_height(u(36.0))
                             .font_weight(FontWeight::BOLD)
-                            .child(texts::sign_in()),
+                            .child(heading(texts::sign_in())),
                     )
-                    .child(texts::sign_in_what())
+                    .child(prose(texts::sign_in_what()))
                     .child(self.state(cx))
                     .child(small(texts::sign_in_safety(brand::NAME)))
                     .child(small(texts::sign_in_risk()))
@@ -214,7 +225,13 @@ impl Render for SignInView {
                         div()
                             .flex()
                             .font_weight(FontWeight::MEDIUM)
-                            .child(link_text("other-way", texts::other_way(), toggle, cx)),
+                            .child(text_button(
+                                texts::other_way(),
+                                "other-way",
+                                texts::other_way(),
+                                toggle,
+                                cx,
+                            )),
                     )
                     .children(other_way),
             )

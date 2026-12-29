@@ -1,14 +1,12 @@
-use std::{sync::Arc, thread};
+use std::{cell::RefCell, error::Error, io, rc::Rc, sync::Arc, thread};
 
-use gpui_kit::{
-    App, AppContext, Bounds, Context, Entity, Pixels, Task, WindowOptions, component::TitleBar, px,
-    size,
-};
+use gpui_kit::{App, AppContext, Context, GraphicalEnvironment, Task, WindowingRequest};
 use serenade_audio::{Downloads, Engine, WindowsDevices};
 use serenade_core::{
     brand,
     broadcast::Broadcast,
     log,
+    queue::SavedQueue,
     settings::{DiscordChoice, Settings},
 };
 use serenade_innertube::{Place, Resolver, SolverKeeper, Tube};
@@ -22,7 +20,6 @@ use serenade_services::{
     ScrobblePace, Scrobbler, SponsorBlock,
 };
 use serenade_store::{CoverStore, Folders, Secrets, SettingsFile, SongStore, Store};
-use serenade_win::WindowId;
 use tokio::{
     runtime::{Handle, Runtime},
     sync::{
@@ -35,9 +32,9 @@ use crate::{
     arrangement::{Arrangement, Presence},
     catalogue::Online,
     connections::{Lines, OnlineExchange},
+    crash::{self, Reports},
     desk::{Backstage, Desk, Shown},
     downloads::SaverLine,
-    frame::SMALLEST_WINDOW,
     keys, main_window,
     notices::Notice,
     playing::Remote,
@@ -48,21 +45,22 @@ use crate::{
     texts,
     theme::{FONT_FILE, Look, WindowsLook, Wishes},
     ui::Assets,
-    views::shell::Shell,
+    views::crash_report,
     window_memory::WindowMemory,
 };
 
-type Failure = Box<dyn std::error::Error + Send + Sync>;
+type Failure = Box<dyn Error + Send + Sync>;
 
 struct Ready {
     runtime: Runtime,
-    sources: Sources,
+    stage: Stage,
     news: UnboundedReceiver<AccountNews>,
     was_damaged: bool,
 }
 
 struct Outside {
     call: Call,
+    is_quiet: bool,
     requests: (UnboundedSender<Request>, UnboundedReceiver<Request>),
 }
 
@@ -93,14 +91,30 @@ pub fn run() -> Result<(), Failure> {
     if !first_or_told(&folders, &call, tell.clone())? {
         return Ok(());
     }
+    let reports = Reports::in_folder(folders.crashes());
+    crash::watch(reports.clone(), folders.settings());
     let _log = log::start(&folders.logs())?;
-    let settings = SettingsFile::open(folders.settings())?;
+    let mut settings = SettingsFile::open(folders.settings())?;
+    let is_safe = reports.crashes_in_a_row()
+        && serenade_win::ask(brand::NAME, &texts::safe_start_question(brand::NAME));
+    if is_safe {
+        settings.save(&settings.settings().with_usual_look())?;
+    }
     let memory = WindowMemory::read(&folders.window());
     let ready = thread::spawn({
         let (folders, settings) = (folders.clone(), settings.settings());
-        move || prepare(&folders, &settings)
+        move || prepare(folders, &settings, is_safe)
     });
-    gpui_kit::application().with_assets(Assets).run(move |cx| {
+    let failure = Rc::new(RefCell::new(None));
+    let failed = failure.clone();
+    let is_quiet = call == Call::StayInTray && settings.settings().is_set_up;
+    let windowing = if is_quiet {
+        WindowingRequest::Headless
+    } else {
+        WindowingRequest::Windowed(GraphicalEnvironment::detect())
+    };
+    let app = gpui_kit::application().with_windowing(windowing);
+    app.with_assets(Assets).run(move |cx| {
         gpui_kit::init(cx);
         if let Err(error) = cx.text_system().add_fonts(vec![FONT_FILE.into()]) {
             tracing::warn!(%error, "the app's font cannot be used");
@@ -111,15 +125,35 @@ pub fn run() -> Result<(), Failure> {
             .unwrap_or_else(|_| Err("the start crashed".into()));
         let outside = Outside {
             call,
+            is_quiet,
             requests: (tell, told),
         };
-        let opened = ready.and_then(|ready| open(folders, settings, memory, ready, outside, cx));
-        if let Err(error) = opened {
-            tracing::error!(%error, "the app cannot start");
-            cx.quit();
+        let opened = ready.and_then(|ready| open(settings, memory, ready, outside, cx));
+        match opened {
+            Ok(window) => cx
+                .spawn(async move |cx| {
+                    if let Err(error) = window.await {
+                        cx.update(|cx| give_up(error, &failed, cx));
+                    }
+                })
+                .detach(),
+            Err(error) => give_up(error, &failed, cx),
         }
     });
-    Ok(())
+    failure.take().map_or(Ok(()), Err)
+}
+
+fn give_up(error: Failure, failure: &RefCell<Option<Failure>>, cx: &mut App) {
+    failure.replace(Some(error));
+    cx.quit();
+}
+
+/// Says in a plain window of Windows why the app did not start.
+pub fn tell_failure(error: &dyn Error) {
+    let folder = find_folders().map(|folders| folders.logs().display().to_string());
+    let why = error.to_string();
+    let text = texts::start_failed(brand::NAME, folder.unwrap_or_default(), why);
+    serenade_win::tell(brand::NAME, &text);
 }
 
 #[cfg(not(feature = "workbench"))]
@@ -132,7 +166,7 @@ fn find_folders() -> Option<Folders> {
     crate::workbench::folders().or_else(Folders::find)
 }
 
-fn prepare(folders: &Folders, settings: &Settings) -> Result<Ready, Failure> {
+fn prepare(folders: Folders, settings: &Settings, is_safe: bool) -> Result<Ready, Failure> {
     let runtime = Runtime::new()?;
     let net = {
         let _inside = runtime.enter();
@@ -141,6 +175,9 @@ fn prepare(folders: &Folders, settings: &Settings) -> Result<Ready, Failure> {
     let tube = Arc::new(Tube::new(net.clone(), Place::default(), None));
     tube.be_private(settings.is_private);
     let (store, recovery) = Store::open(&folders.database())?;
+    if is_safe {
+        store.save_queue(SavedQueue::default());
+    }
     store.be_private(settings.is_private);
     let secrets = Secrets::new(folders.secrets());
     let solver = Arc::new(SolverKeeper::new(net.clone(), folders.solver()));
@@ -154,18 +191,23 @@ fn prepare(folders: &Folders, settings: &Settings) -> Result<Ready, Failure> {
         Scrobbler::open(net.clone(), store.clone(), secrets.clone(), keys, pace)
     };
     scrobbler.be_private(settings.is_private);
+    let sources = Sources {
+        net,
+        tube,
+        store,
+        secrets,
+        solver,
+        covers: Arc::new(covers),
+        accounts,
+        scrobbler,
+        start_helper: helper_beside_this_app(folders.data().to_owned()),
+    };
     Ok(Ready {
         runtime,
-        sources: Sources {
-            net,
-            tube,
-            store,
-            secrets,
-            solver,
-            covers: Arc::new(covers),
-            accounts,
-            scrobbler,
-            start_helper: helper_beside_this_app(folders.data().to_owned()),
+        stage: Stage {
+            folders,
+            sources,
+            has_official_player: !is_safe,
         },
         news,
         was_damaged: recovery.is_some(),
@@ -173,20 +215,22 @@ fn prepare(folders: &Folders, settings: &Settings) -> Result<Ready, Failure> {
 }
 
 fn open(
-    folders: Folders,
     settings: SettingsFile,
     memory: WindowMemory,
     ready: Ready,
     outside: Outside,
     cx: &mut App,
-) -> Result<(), Failure> {
+) -> Result<Task<Result<(), Failure>>, Failure> {
     let chosen = settings.settings();
     let Ready {
         runtime,
-        sources,
+        stage,
         news,
         was_damaged,
     } = ready;
+    let Stage {
+        folders, sources, ..
+    } = &stage;
     let work = runtime.handle();
     let (tube, store) = (sources.tube.clone(), sources.store.clone());
     let (accounts, covers) = (sources.accounts.clone(), sources.covers.clone());
@@ -222,6 +266,7 @@ fn open(
             folders: Shown {
                 themes: Some(folders.themes()),
                 logs: Some(folders.logs()),
+                crashes: Some(Reports::in_folder(folders.crashes())),
                 window: Some(folders.window()),
             },
             songbook: Box::new(songbook),
@@ -238,20 +283,32 @@ fn open(
     if chosen.is_set_up {
         router::open(Route::Home, cx);
     }
-    let is_quiet = outside.call == Call::StayInTray && chosen.is_set_up;
     if let Call::Open(address) = outside.call {
         let _ = outside.requests.0.send(Request::Open(address));
     }
-    show_window(memory, is_quiet, outside.requests, cx);
+    main_window::watch(cx);
+    let window = if outside.is_quiet {
+        Desk::arrange(cx, |arrangement| arrangement.presence = Presence::Hidden);
+        Task::ready(Ok(()))
+    } else {
+        main_window::open(cx)
+    };
+    let system = System::start(outside.requests, cx);
+    cx.on_app_quit(move |cx| {
+        system.update(cx, |system, _| system.close());
+        async {}
+    })
+    .detach();
     hold_shortcuts(cx);
+    crash_report::offer_unread(cx);
     if had_broken_settings {
         Notice::problem(texts::settings_were_broken()).show(cx);
     }
     if was_damaged {
         Notice::problem(texts::database_was_damaged()).show(cx);
     }
-    start_music(folders, chosen.in_force(), sources, runtime, cx);
-    Ok(())
+    start_music(stage, runtime, cx);
+    Ok(window)
 }
 
 impl Sources {
@@ -278,7 +335,7 @@ impl Sources {
         let (broadcast, heard) = watch::channel(Broadcast::default());
         let (choice, chosen) = watch::channel(DiscordChoice::default());
         let (door, wanted) = watch::channel(None);
-        let discord = discord().map(|line| line.open(work, heard.clone(), chosen));
+        let discord = discord().open(work, heard.clone(), chosen);
         let LocalConnection { state, commands } = LocalConnection::open(work, heard, wanted);
         Lines {
             exchange: Box::new(OnlineExchange {
@@ -298,13 +355,13 @@ impl Sources {
 }
 
 #[cfg(not(feature = "workbench"))]
-fn discord() -> Option<DiscordLine> {
-    brand::DISCORD_APPLICATION.map(DiscordLine::to)
+fn discord() -> DiscordLine {
+    DiscordLine::to(brand::DISCORD_APPLICATION)
 }
 
 #[cfg(feature = "workbench")]
-fn discord() -> Option<DiscordLine> {
-    crate::workbench::discord().or(brand::DISCORD_APPLICATION.map(DiscordLine::to))
+fn discord() -> DiscordLine {
+    crate::workbench::discord().unwrap_or_else(|| DiscordLine::to(brand::DISCORD_APPLICATION))
 }
 
 fn hold_shortcuts(cx: &mut App) {
@@ -320,155 +377,150 @@ fn hold_shortcuts(cx: &mut App) {
     }
 }
 
-fn show_window(
-    memory: WindowMemory,
-    is_quiet: bool,
-    requests: (UnboundedSender<Request>, UnboundedReceiver<Request>),
-    cx: &mut App,
-) {
-    let screens: Vec<Bounds<Pixels>> = cx
-        .displays()
-        .iter()
-        .map(|screen| screen.visible_bounds())
-        .collect();
-    let main = cx.primary_display().map_or_else(
-        || Bounds::new(Default::default(), size(px(1920.0), px(1040.0))),
-        |screen| screen.visible_bounds(),
-    );
-    let options = WindowOptions {
-        window_bounds: Some(memory.bounds(&screens, main)),
-        window_min_size: Some(size(px(SMALLEST_WINDOW[0]), px(SMALLEST_WINDOW[1]))),
-        focus: !cfg!(feature = "workbench"),
-        show: !is_quiet,
-        #[cfg(feature = "workbench")]
-        inactive_frame_interval: None,
-        app_id: Some(serenade_core::brand::APP_USER_MODEL_ID.to_owned()),
-        ..TitleBar::window_options()
-    };
-    if is_quiet {
-        Desk::arrange(cx, |arrangement| arrangement.presence = Presence::NotYet);
-    }
-    let opening = gpui_kit::open_window(options, cx, move |window, cx| {
-        window.set_window_title(serenade_core::brand::NAME);
-        window.on_window_should_close(cx, |window, cx| main_window::may_close(window, cx));
-        if let Some(window) = WindowId::of(window) {
-            let system = System::start(window, requests, cx);
-            cx.on_app_quit(move |cx| {
-                system.update(cx, |system, _| system.close());
-                main_window::remember_at_the_end(cx);
-                async {}
-            })
-            .detach();
-        }
-        #[cfg(feature = "workbench")]
-        crate::workbench::tell_when_ready(window);
-        cx.new(|cx| Shell::new(window, cx))
-    });
-    cx.spawn(async move |cx| {
-        if let Err(error) = opening.await {
-            tracing::error!(%error, "the window cannot open");
-            cx.update(|cx| cx.quit());
-        }
-    })
-    .detach();
-    cx.on_window_closed(|cx, _| {
-        if cx.windows().is_empty() {
-            cx.quit();
-        }
-    })
-    .detach();
-}
-
-fn start_music(
-    folders: Folders,
-    settings: Settings,
-    sources: Sources,
-    runtime: Runtime,
-    cx: &mut App,
-) {
-    let (tell, told) = oneshot::channel();
-    let accounts = sources.accounts.clone();
-    let work = runtime.handle().clone();
-    runtime.spawn(async move {
-        let _ = tell.send(make_music(folders, settings, sources, work).await);
-    });
-    let music: Entity<Running> = cx.new(|_| Running {
+fn start_music(stage: Stage, runtime: Runtime, cx: &mut App) {
+    let music = cx.new(|_| Running {
+        stage,
         runtime: Some(runtime),
         player: None,
         saver: None,
-        accounts,
+        has_crashed: false,
+        following: None,
     });
     cx.on_app_quit({
         let music = music.clone();
         move |cx| music.update(cx, |music, cx| music.close(cx))
     })
     .detach();
-    cx.spawn(async move |cx| {
-        let started = told.await.unwrap_or_else(|_| Err("it crashed".into()));
-        cx.update(|cx| match started {
-            Ok(Music {
-                player,
-                saver,
-                messages,
-                songs,
-            }) => {
-                let remote = Remote::to(&player, messages);
-                let line = SaverLine::to(&saver);
-                music.update(cx, |music, _| {
-                    music.player = Some(player);
-                    music.saver = Some(saver);
-                });
-                Desk::use_songs(songs, cx);
-                let desk = Desk::of(cx);
-                let (playing, downloads) = (desk.playing.clone(), desk.downloads.clone());
-                playing.update(cx, |playing, cx| playing.connect(remote, cx));
-                downloads.update(cx, |downloads, cx| downloads.connect(line, cx));
-            }
-            Err(error) => {
-                tracing::error!(%error, "the player cannot start");
-                Notice::problem(texts::player_cannot_start()).show(cx);
-            }
-        });
-    })
-    .detach();
+    music.update(cx, |music, cx| music.begin(cx));
+}
+
+#[derive(Clone)]
+struct Stage {
+    folders: Folders,
+    sources: Sources,
+    has_official_player: bool,
 }
 
 struct Running {
+    stage: Stage,
     runtime: Option<Runtime>,
     player: Option<Player>,
     saver: Option<Saver>,
-    accounts: Accounts,
+    has_crashed: bool,
+    following: Option<Task<()>>,
 }
 
 impl Running {
+    fn begin(&mut self, cx: &mut Context<Self>) {
+        let Some(runtime) = &self.runtime else {
+            return;
+        };
+        let settings = Desk::of(cx).preferences.read(cx).settings().in_force();
+        let (stage, work) = (self.stage.clone(), runtime.handle().clone());
+        let (player, saver) = (self.player.take(), self.saver.take());
+        let (tell, told) = oneshot::channel();
+        runtime.spawn(async move {
+            close_music(player, saver).await;
+            let _ = tell.send(make_music(stage, settings, work).await);
+        });
+        self.following = Some(cx.spawn(async move |running, cx| {
+            let started = told.await.unwrap_or_else(|_| Err("it crashed".into()));
+            let connected = running.update(cx, |running, cx| match started {
+                Ok(music) => Some(running.connect(music, cx)),
+                Err(error) => {
+                    tracing::error!(%error, "the player cannot start");
+                    Notice::problem(texts::player_cannot_start()).show(cx);
+                    None
+                }
+            });
+            if let Ok(Some(ending)) = connected {
+                ending.await;
+                let _ = running.update(cx, Self::recover);
+            }
+        }));
+    }
+
+    fn connect(
+        &mut self,
+        music: Music,
+        cx: &mut Context<Self>,
+    ) -> impl Future<Output = ()> + use<> {
+        let Music {
+            player,
+            saver,
+            messages,
+            songs,
+        } = music;
+        let remote = Remote::to(&player, messages);
+        let line = SaverLine::to(&saver);
+        let (playing, saving) = (player.view(), saver.view());
+        self.player = Some(player);
+        self.saver = Some(saver);
+        Desk::use_songs(songs, cx);
+        let desk = Desk::of(cx);
+        let (shown, downloads) = (desk.playing.clone(), desk.downloads.clone());
+        shown.update(cx, |playing, cx| playing.connect(remote, cx));
+        downloads.update(cx, |downloads, cx| downloads.connect(line, cx));
+        if self.has_crashed {
+            crash_report::with_newest(Notice::problem(texts::player_crashed()), cx).show(cx);
+        }
+        async move {
+            tokio::select! {
+                () = ended(playing) => {}
+                () = ended(saving) => {}
+            }
+        }
+    }
+
+    fn recover(&mut self, cx: &mut Context<Self>) {
+        let playing = Desk::of(cx).playing.clone();
+        playing.update(cx, |playing, cx| playing.disconnect(cx));
+        if self.has_crashed {
+            let notice = Notice::problem(texts::player_crashed_again(brand::NAME));
+            crash_report::with_newest(notice, cx).staying().show(cx);
+            return;
+        }
+        self.has_crashed = true;
+        self.begin(cx);
+    }
+
     fn close(&mut self, cx: &mut Context<Self>) -> Task<()> {
+        self.following = None;
         let preferences = Desk::of(cx).preferences.clone();
         preferences.update(cx, |preferences, _| preferences.save_now());
-        let (runtime, player) = (self.runtime.take(), self.player.take());
-        let saver = self.saver.take();
-        let accounts = self.accounts.clone();
+        let (player, saver) = (self.player.take(), self.saver.take());
+        let runtime = self.runtime.take();
+        let accounts = self.stage.sources.accounts.clone();
         cx.background_spawn(async move {
             let Some(runtime) = runtime else {
                 return;
             };
-            if let Some(saver) = saver {
-                runtime.block_on(saver.close());
-            }
-            if let Some(player) = player {
-                runtime.block_on(player.close());
-            }
+            runtime.block_on(close_music(player, saver));
             accounts.close();
             runtime.shutdown_background();
         })
     }
 }
 
-async fn make_music(
-    folders: Folders,
-    settings: Settings,
-    sources: Sources,
-    work: Handle,
-) -> Result<Music, Failure> {
+async fn close_music(player: Option<Player>, saver: Option<Saver>) {
+    if let Some(saver) = saver {
+        saver.close().await;
+    }
+    if let Some(player) = player {
+        player.close().await;
+    }
+}
+
+async fn ended<T>(mut view: watch::Receiver<T>) {
+    while view.changed().await.is_ok() {}
+}
+
+async fn make_music(stage: Stage, settings: Settings, work: Handle) -> Result<Music, Failure> {
+    let Stage {
+        folders,
+        sources,
+        has_official_player,
+    } = stage;
     let Sources {
         net,
         tube,
@@ -486,6 +538,9 @@ async fn make_music(
     #[cfg(feature = "workbench")]
     let provider = crate::workbench::Understudy(provider);
     let provider = Arc::new(provider);
+    let reporter = scrobbler;
+    #[cfg(feature = "workbench")]
+    let reporter = crate::workbench::Fuse(reporter);
     let shelves = OnlineShelves {
         tube,
         accounts: accounts.clone(),
@@ -514,8 +569,12 @@ async fn make_music(
         feed: Some(Arc::new(feed)),
         network: Arc::new(windows_network),
         listener: Arc::new(accounts),
-        reporter: Arc::new(scrobbler),
-        start_helper,
+        reporter: Arc::new(reporter),
+        start_helper: if has_official_player {
+            start_helper
+        } else {
+            Arc::new(|| Err(io::ErrorKind::Unsupported.into()))
+        },
         parts_without_music: Arc::new(move |video| {
             let sponsorblock = sponsorblock.clone();
             Box::pin(async move { sponsorblock.parts_without_music(&video).await.ok() })

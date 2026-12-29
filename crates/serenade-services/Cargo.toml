@@ -14,6 +14,7 @@ serenade-net.workspace = true
 serenade-store.workspace = true
 axum.workspace = true
 bytes.workspace = true
+futures-util = { workspace = true, features = ["std"] }
 md-5.workspace = true
 minisign-verify.workspace = true
 serde.workspace = true
@@ -27,7 +28,6 @@ url.workspace = true
 
 [dev-dependencies]
 serenade-net = { workspace = true, features = ["testing"] }
-futures-util.workspace = true
 minisign.workspace = true
 proptest.workspace = true
 tempfile.workspace = true

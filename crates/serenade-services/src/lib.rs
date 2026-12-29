@@ -8,6 +8,7 @@ mod local;
 pub mod lyrics;
 mod scrobble;
 mod sponsorblock;
+mod steady;
 
 use serenade_core::brand;
 pub use serenade_innertube::Loan;

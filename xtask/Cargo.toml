@@ -16,6 +16,7 @@ serenade-player.workspace = true
 serenade-services.workspace = true
 serenade-store.workspace = true
 serenade-testkit.workspace = true
+serenade-win.workspace = true
 clap.workspace = true
 image.workspace = true
 minisign.workspace = true

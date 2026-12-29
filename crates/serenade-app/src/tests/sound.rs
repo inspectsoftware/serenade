@@ -150,7 +150,7 @@ async fn presets_are_chosen_kept_and_removed(cx: &mut TestAppContext) {
     stand.press(&["enter"], cx);
     assert_eq!(equalizer(cx).own_preset().map(|own| own.curve), Some(own));
     let button = stand.act(cx, |window, _| window.find("preset"));
-    assert_eq!(button.label(), Some("Kitchen"));
+    assert_eq!(button.label(), Some("Equalizer preset: Kitchen"));
     stand.act(cx, |window, cx| window.click("forget-preset", cx));
     let now = equalizer(cx);
     assert!(now.own.is_empty() && now.curve == own, "the sound stays");

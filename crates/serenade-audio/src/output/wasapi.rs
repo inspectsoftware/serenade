@@ -90,12 +90,15 @@ impl Devices for WindowsDevices {
     fn open(&self, device: &DeviceId, speaker: Speaker) -> Box<dyn Output> {
         let closing = Arc::new(AtomicBool::new(false));
         let (device, notice, is_closing) = (device.clone(), self.notice.clone(), closing.clone());
-        let thread = thread::spawn(move || {
-            let mut speaker = speaker;
-            let ended = play(&device, &mut speaker, &notice, &is_closing);
-            let why = ended.err().map_or(Closed::Asked, reason);
-            notice(DeviceNews::Returned { speaker, why });
-        });
+        let thread = thread::Builder::new()
+            .name("serenade-speaker".to_owned())
+            .spawn(move || {
+                let mut speaker = speaker;
+                let ended = play(&device, &mut speaker, &notice, &is_closing);
+                let why = ended.err().map_or(Closed::Asked, reason);
+                notice(DeviceNews::Returned { speaker, why });
+            })
+            .expect("Windows starts a thread");
         Box::new(WindowsOutput {
             closing,
             thread: thread.thread().clone(),

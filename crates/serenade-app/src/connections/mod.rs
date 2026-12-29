@@ -20,7 +20,7 @@ pub struct Connections {
     lines: Lines,
     on_air: OnAir,
     accounts: ListenAccounts,
-    discord: Option<DiscordState>,
+    discord: DiscordState,
     local: LocalState,
     token: Option<String>,
     joining: Option<Task<()>>,
@@ -44,7 +44,7 @@ impl Connections {
     pub fn new(mut lines: Lines, cx: &mut Context<Self>) -> Self {
         let accounts = lines.accounts.borrow_and_update().clone();
         let local = *lines.local.borrow_and_update();
-        let discord = lines.discord.as_mut().map(|it| *it.borrow_and_update());
+        let discord = *lines.discord.borrow_and_update();
         let mut hearing = vec![
             hear(&lines.accounts, cx, |connections, accounts, cx| {
                 let was_waiting = connections.accounts.waits_for_browser;
@@ -58,12 +58,10 @@ impl Connections {
             hear(&lines.local, cx, |connections, local, _| {
                 connections.local = local;
             }),
+            hear(&lines.discord, cx, |connections, discord, _| {
+                connections.discord = discord;
+            }),
         ];
-        hearing.extend(lines.discord.as_ref().map(|line| {
-            hear(line, cx, |connections, discord, _| {
-                connections.discord = Some(discord);
-            })
-        }));
         let mut commands = mem::replace(&mut lines.commands, unbounded_channel().1);
         hearing.push(cx.spawn(async move |_, cx| {
             while let Some(command) = commands.recv().await {
@@ -107,8 +105,7 @@ impl Connections {
         &self.accounts
     }
 
-    /// Nothing in a build that Discord does not know.
-    pub fn discord(&self) -> Option<DiscordState> {
+    pub fn discord(&self) -> DiscordState {
         self.discord
     }
 
@@ -202,8 +199,7 @@ impl Connections {
 
     fn look(&mut self, cx: &mut Context<Self>) {
         let settings = Desk::of(cx).preferences.read(cx).settings();
-        let has_discord = self.discord.is_some() && settings.discord.is_on;
-        if has_discord || settings.local_connection {
+        if settings.discord.is_on || settings.local_connection {
             let now = self.on_air.now(cx);
             tell(&self.lines.broadcast, now);
         }

@@ -78,7 +78,7 @@ pub fn order(order: Order, cx: &mut App) {
 pub fn download(what: Order, title: String, cx: &mut App) {
     order(what, cx);
     Notice::news(texts::will_be_downloaded(title))
-        .button(texts::show_downloads(), |_, cx| {
+        .leading(texts::show_downloads(), |_, cx| {
             router::open(Route::Downloads, cx);
         })
         .show(cx);

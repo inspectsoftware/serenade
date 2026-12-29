@@ -25,9 +25,10 @@ use serenade_player::Order;
 use serenade_store::Pin;
 
 use self::connections::Fields;
-use super::{account::set_private, page::set_shelf_hidden};
+use super::{account::set_private, dialog, page::set_shelf_hidden};
 use crate::{
-    arrangement::Side,
+    arrangement::{Dialog, Side},
+    crash::Reports,
     desk::Desk,
     downloads, household, menus,
     notices::Notice,
@@ -35,7 +36,10 @@ use crate::{
     system::{ShortcutTrouble, StartEntry, StartState, act_label},
     texts,
     theme::{Look, ThemeFile},
-    ui::{Button, Icon, IconButton, Track, TrackEvent, icon, u},
+    ui::{
+        Button, EdgeExt, Edges, Icon, IconButton, Track, TrackEvent, heading, icon, prose,
+        scrolling, u,
+    },
 };
 
 const CACHE_SIZES_MB: [u32; 6] = [0, 256, 1024, 4096, 10_240, 51_200];
@@ -186,7 +190,8 @@ impl SettingsView {
                             (texts::remove_account_and_downloads(name.clone()), own),
                         ]
                     };
-                    menus::show(event.position(), window, cx, move |menu, _, _| {
+                    let told = texts::more_about(name.clone());
+                    menus::show(told, event.position(), window, cx, move |menu, _, _| {
                         labels.into_iter().fold(menu, |menu, (label, downloads)| {
                             menu.item(menus::entry(Icon::Clear, label, move |_, cx| {
                                 remove_account(id, downloads.clone(), cx);
@@ -216,14 +221,21 @@ impl SettingsView {
             (ThemeChoice::Light, texts::theme_light()),
             (ThemeChoice::Dark, texts::theme_dark()),
         ];
-        let theme = menu_button("theme", settings.theme, &themes, |settings, theme| {
-            settings.theme = theme;
-        });
+        let theme = menu_button(
+            texts::theme(),
+            "theme",
+            settings.theme,
+            &themes,
+            |settings, theme| {
+                settings.theme = theme;
+            },
+        );
         let colours = [
             (ColourChoice::Serenade, texts::colours_serenade()),
             (ColourChoice::Cover, texts::colours_cover()),
         ];
         let colours = menu_button(
+            texts::colours(),
             "colours",
             settings.colours,
             &colours,
@@ -240,6 +252,7 @@ impl SettingsView {
             )
             .collect();
         let file = menu_button(
+            texts::theme_file(),
             "theme-file",
             settings.theme_file.clone(),
             &files,
@@ -275,6 +288,7 @@ impl SettingsView {
             (QualityChoice::Low, texts::quality_low()),
         ];
         let quality = menu_button(
+            texts::quality(),
             "quality",
             settings.quality,
             &qualities,
@@ -298,6 +312,7 @@ impl SettingsView {
             choices.push((Some(chosen.clone()), texts::device_missing()));
         }
         let device = menu_button(
+            texts::device(),
             "device",
             settings.output_device.clone(),
             &choices,
@@ -393,9 +408,15 @@ impl SettingsView {
             (Some(WhenClosed::Quit), texts::quit()),
         ];
         let when_closed = settings.when_closed.or(Some(WhenClosed::Tray));
-        let when_closed = menu_button("when-closed", when_closed, &choices, |settings, chosen| {
-            settings.when_closed = chosen;
-        });
+        let when_closed = menu_button(
+            texts::when_closed(),
+            "when-closed",
+            when_closed,
+            &choices,
+            |settings, chosen| {
+                settings.when_closed = chosen;
+            },
+        );
         let start = self.start.map(|start| {
             let hint = match start {
                 StartState::HeldBack => texts::start_is_held_back(brand::NAME),
@@ -541,9 +562,15 @@ impl SettingsView {
             sizes.push((chosen, limit_label(chosen)));
             sizes.sort_by_key(|(size, _)| *size);
         }
-        let size = menu_button("cache-size", chosen, &sizes, |settings, size| {
-            settings.song_cache_mb = size;
-        });
+        let size = menu_button(
+            texts::cache_size(),
+            "cache-size",
+            chosen,
+            &sizes,
+            |settings, size| {
+                settings.song_cache_mb = size;
+            },
+        );
         let used = Desk::of(cx).songs.as_ref().map(|songs| {
             let used = downloads::size_label(songs.cached_bytes()).to_string();
             texts::cache_used(used)
@@ -554,6 +581,7 @@ impl SettingsView {
             (Quality::Low, texts::quality_low()),
         ];
         let download_quality = menu_button(
+            texts::download_quality(),
             "download-quality",
             settings.save_quality,
             &qualities,
@@ -645,6 +673,7 @@ impl SettingsView {
                 ),
             ),
             row(texts::log_files(), texts::log_files_hint(), logs),
+            crash_reports(cx),
         ]
     }
 
@@ -718,8 +747,8 @@ impl Render for SettingsView {
             (texts::about(), Self::about(cx)),
         ];
         let look = Look::of(cx);
-        let (muted, raised, line) = (look.muted, look.raised, look.text.opacity(0.1));
-        let corners = look.corners(10.0);
+        let (muted, raised, line) = (look.muted, look.raised, look.line());
+        let (corners, edges) = (look.corners(10.0), Edges::from(look));
         let mut found_any = false;
         let mut page = div().flex().flex_col().gap(u(26.0)).max_w(u(760.0));
         for (title, rows) in groups {
@@ -736,6 +765,9 @@ impl Render for SettingsView {
             let last = rows.len() - 1;
             let rows = rows.into_iter().enumerate().map(|(number, row)| {
                 div()
+                    .id(("row", number))
+                    .role(Role::Group)
+                    .aria_label(row.label.clone())
                     .px(u(16.0))
                     .py(u(12.0))
                     .flex()
@@ -747,7 +779,12 @@ impl Render for SettingsView {
                             .flex_1()
                             .min_w_0()
                             .child(div().font_weight(FontWeight::MEDIUM).child(row.label))
-                            .child(div().text_size(u(13.0)).text_color(muted).child(row.hint)),
+                            .child(
+                                div()
+                                    .text_size(u(13.0))
+                                    .text_color(muted)
+                                    .child(prose(row.hint)),
+                            ),
                     )
                     .child(
                         div()
@@ -758,29 +795,31 @@ impl Render for SettingsView {
             });
             page = page.child(
                 div()
+                    .id(gpui_kit::ElementId::Name(title.clone()))
                     .child(
                         div()
                             .mb(u(10.0))
                             .text_size(u(17.0))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(title),
+                            .child(heading(title)),
                     )
                     .child(
                         div()
                             .rounded(u(corners))
                             .bg(raised.opacity(0.5))
+                            .edged(edges)
                             .children(rows),
                     ),
             );
         }
-        div()
+        let area = div()
             .id("settings-page")
             .role(Role::Main)
             .aria_label(texts::settings())
-            .test_support()
             .track_focus(&self.focus)
-            .size_full()
-            .overflow_y_scroll()
+            .size_full();
+        scrolling(area, "settings-scroll", window, cx)
+            .test_support()
             .px(u(24.0))
             .pt(u(22.0))
             .pb(u(24.0))
@@ -796,7 +835,7 @@ impl Render for SettingsView {
                         div()
                             .text_size(u(30.0))
                             .font_weight(FontWeight::BOLD)
-                            .child(texts::settings()),
+                            .child(heading(texts::settings())),
                     )
                     .child(
                         div()
@@ -807,6 +846,7 @@ impl Render for SettingsView {
                             .items_center()
                             .rounded(u(corners - 2.0))
                             .bg(raised.opacity(0.7))
+                            .edged(edges)
                             .child(
                                 Input::new(&search)
                                     .appearance(false)
@@ -818,7 +858,11 @@ impl Render for SettingsView {
             )
             .child(page)
             .when(!found_any, |page| {
-                page.child(div().text_color(muted).child(texts::no_such_setting()))
+                page.child(
+                    div()
+                        .text_color(muted)
+                        .child(prose(texts::no_such_setting())),
+                )
             })
     }
 }
@@ -855,7 +899,8 @@ fn downloads_row(cx: &App) -> Row {
     }
     let remove = Button::new("remove-downloads", texts::remove_all());
     let remove = remove.press(|event: &ClickEvent, window, cx| {
-        menus::show(event.position(), window, cx, |menu, _, _| {
+        let told = texts::more_about(texts::downloads().to_string());
+        menus::show(told, event.position(), window, cx, |menu, _, _| {
             let label = texts::remove_all_downloads();
             menu.item(menus::entry(Icon::Clear, label, |_, cx| {
                 let lists = downloads::of(cx).view().lists.clone();
@@ -865,6 +910,22 @@ fn downloads_row(cx: &App) -> Row {
         });
     });
     row(texts::downloads(), downloads.size(), remove)
+}
+
+fn crash_reports(cx: &App) -> Row {
+    let reports = Desk::of(cx).folders.crashes.clone();
+    let newest = reports.as_ref().and_then(Reports::newest);
+    let show = newest.map(|report| {
+        Button::new("show-report", texts::show_report())
+            .press(move |_, _, cx| dialog::show(Dialog::CrashReport(report.clone()), cx))
+    });
+    let open = Button::new("crashes", texts::open_folder()).press(move |_, _, cx| {
+        if let Some(reports) = &reports {
+            cx.reveal_path(reports.folder());
+        }
+    });
+    let buttons = div().flex().gap(u(8.0)).children(show).child(open);
+    row(texts::crash_reports(), texts::crash_reports_hint(), buttons)
 }
 
 fn remove_account(account: AccountId, downloads: Vec<Pin>, cx: &mut App) {
@@ -886,6 +947,7 @@ fn quality_hint(cx: &App) -> SharedString {
 }
 
 fn menu_button<T: Clone + PartialEq + 'static>(
+    told: SharedString,
     id: &'static str,
     chosen: T,
     choices: &[(T, SharedString)],
@@ -900,7 +962,8 @@ fn menu_button<T: Clone + PartialEq + 'static>(
         .icon(Icon::Down)
         .press(move |event: &ClickEvent, window, cx| {
             let (choices, chosen) = (choices.clone(), chosen.clone());
-            menus::show(event.position(), window, cx, move |menu, _, _| {
+            let told = told.clone();
+            menus::show(told, event.position(), window, cx, move |menu, _, _| {
                 choices.into_iter().fold(menu, |menu, (value, label)| {
                     let is_chosen = value == chosen;
                     menu.item(menus::choice(label, is_chosen, move |_, cx| {

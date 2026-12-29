@@ -18,6 +18,7 @@ use tokio::{
 };
 
 use self::guard::Key;
+use crate::steady::steadily;
 
 const MOST_WATCHERS: usize = 16;
 const PORTS_TRIED: u16 = 50;
@@ -103,7 +104,17 @@ impl LocalConnection {
     ) -> Self {
         let (tell, state) = watch::channel(LocalState::default());
         let (commands, asked) = unbounded_channel();
-        work.spawn(keep(door, broadcast, commands, tell));
+        work.spawn(async move {
+            steadily("local connection", || {
+                keep(
+                    door.clone(),
+                    broadcast.clone(),
+                    commands.clone(),
+                    tell.clone(),
+                )
+            })
+            .await;
+        });
         Self {
             state,
             commands: asked,

@@ -45,7 +45,7 @@ use crate::{
     router::{self, Part, Route},
     texts,
     theme::Look,
-    ui::{glide, u},
+    ui::{glide, prose, u},
 };
 
 const LOAD_AHEAD: usize = 12;
@@ -71,6 +71,7 @@ pub struct PageView {
     hidden_shelves: BTreeSet<String>,
     scroll: VirtualListScrollHandle,
     strips: HashMap<usize, ScrollHandle>,
+    chips: ScrollHandle,
     cursor: Option<At>,
     /// The gap above this row is where a dragged row would land.
     target: Option<At>,
@@ -128,6 +129,7 @@ impl PageView {
             hidden_shelves: BTreeSet::new(),
             scroll: VirtualListScrollHandle::new(),
             strips: HashMap::new(),
+            chips: ScrollHandle::new(),
             cursor: None,
             target: None,
             cursor_focus: cx.focus_handle().tab_index(0).tab_stop(true),
@@ -155,6 +157,18 @@ impl PageView {
     pub fn title(&self) -> Option<SharedString> {
         let content = self.content()?;
         Some(content.header.as_ref()?.title.clone().into())
+    }
+
+    /// What a screen reader calls the page, even while it is not there yet.
+    fn name(&self, cx: &Context<Self>) -> SharedString {
+        let route = match &self.route {
+            Route::Home => texts::home(),
+            Route::Explore => texts::explore(),
+            Route::Search { text, .. } => texts::results_for(text.clone()),
+            Route::Library(_) | Route::Liked | Route::Downloads => self.own_title(cx),
+            _ => texts::page(),
+        };
+        self.title().unwrap_or(route)
     }
 
     pub fn owns(&self, focused: &FocusHandle) -> bool {
@@ -266,8 +280,15 @@ impl PageView {
                 self.open_song_menu(at, &song, place, window, cx);
             }
             Some(Item::Collection(collection)) => {
-                menus::show(place, window, cx, |menu, _, cx| {
+                let told = texts::more_about(collection.title.clone());
+                menus::show(told, place, window, cx, |menu, _, cx| {
                     self.with_hiding(menus::for_collection(menu, &collection, cx), at)
+                });
+            }
+            Some(Item::Category(category)) if self.title_to_hide(at.section).is_some() => {
+                let told = texts::more_about(category.title);
+                menus::show(told, place, window, cx, |menu, _, _| {
+                    self.with_hiding(menu, at)
                 });
             }
             _ => {}
@@ -513,7 +534,7 @@ impl PageView {
             }
             Line::NoSongs => div()
                 .text_color(Look::of(cx).muted)
-                .child(texts::playlist_is_empty())
+                .child(prose(texts::playlist_is_empty()))
                 .into_any_element(),
             Line::AllHidden => Self::all_hidden(cx),
             Line::More => self.more_line(cx),
@@ -579,7 +600,7 @@ impl Render for PageView {
             .id("page")
             .key_context(PAGE)
             .role(Role::Main)
-            .aria_label(self.title().unwrap_or_default())
+            .aria_label(self.name(cx))
             .test_support()
             .size_full()
             .when(!is_on_item, |page| page.track_focus(&self.focus))

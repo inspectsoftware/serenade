@@ -68,6 +68,10 @@ impl Folders {
         self.data.join("logs")
     }
 
+    pub fn crashes(&self) -> PathBuf {
+        self.data.join("crashes")
+    }
+
     pub fn window(&self) -> PathBuf {
         self.data.join("window.json")
     }

@@ -13,7 +13,7 @@ use crate::{
     router::{self, Route},
     texts,
     theme::Look,
-    ui::{Icon, cover, focus_ring, icon, link_text, tip, u},
+    ui::{EdgeExt, Icon, cover, focus_ring, icon, link_text, tip, u},
 };
 
 const PICTURE: f32 = 28.0;
@@ -35,6 +35,7 @@ pub fn account_button(window: &mut Window, cx: &mut App) -> AnyElement {
             .justify_center()
             .rounded_full()
             .bg(raised)
+            .edged(look)
             .child(icon(Icon::Account, 16.0).text_color(muted))
             .into_any_element(),
     };
@@ -58,7 +59,9 @@ pub fn account_button(window: &mut Window, cx: &mut App) -> AnyElement {
         .on_click(|event: &ClickEvent, window, cx| {
             let under_bar = u(TITLE_BAR).to_pixels(window.rem_size());
             let at = point(event.position().x, under_bar);
-            menus::show(at, window, cx, |menu, _, cx| fill(menu, cx));
+            menus::show(texts::account_menu(), at, window, cx, |menu, _, cx| {
+                fill(menu, cx)
+            });
         })
         .child(picture)
         .into_any_element()
@@ -156,6 +159,7 @@ pub fn private_chip(cx: &App) -> Option<AnyElement> {
         .gap(u(6.0))
         .rounded_full()
         .bg(raised)
+        .edged(look)
         .text_size(u(12.5))
         .cursor_pointer()
         .hover(move |chip| chip.bg(raised.opacity(0.85)))

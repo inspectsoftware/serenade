@@ -19,7 +19,7 @@ use crate::{
     playing::describe,
     texts,
     theme::Look,
-    ui::{Button, chip, u},
+    ui::{Button, EdgeExt, SpokenExt, chip, heading, u},
 };
 
 const WIDTH: f32 = 420.0;
@@ -227,7 +227,7 @@ impl Render for PlaylistForm {
             Purpose::Edit { .. } => (texts::edit_playlist(), texts::save_changes()),
         };
         let look = Look::of(cx);
-        let (panel, raised, line) = (look.panel, look.raised, look.text.opacity(0.12));
+        let (panel, raised, line) = (look.panel, look.raised, look.line());
         let (accent, muted) = (look.accent, look.muted);
         let (corners, field_corners) = (look.corners(12.0), look.corners(8.0));
         let field = || {
@@ -235,6 +235,7 @@ impl Render for PlaylistForm {
                 .px(u(4.0))
                 .rounded(u(field_corners))
                 .bg(raised.opacity(0.7))
+                .edged(look)
         };
         let save = if self.is_busy { texts::loading() } else { save };
         div()
@@ -257,7 +258,7 @@ impl Render for PlaylistForm {
                 div()
                     .text_size(u(17.0))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(title),
+                    .child(heading(title)),
             )
             .child(
                 field().h(u(36.0)).flex().items_center().child(
@@ -286,6 +287,9 @@ impl Render for PlaylistForm {
                     )
                     .child(
                         div()
+                            .id("audience")
+                            .role(Role::Group)
+                            .aria_label(texts::playlist_visibility())
                             .flex()
                             .flex_wrap()
                             .gap(u(8.0))
@@ -299,6 +303,7 @@ impl Render for PlaylistForm {
                     .aria_label(trouble.clone())
                     .text_color(accent)
                     .child(trouble)
+                    .told_at_once(true)
             }))
             .child(
                 div()

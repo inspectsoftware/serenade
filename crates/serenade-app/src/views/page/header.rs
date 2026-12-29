@@ -15,7 +15,7 @@ use super::{
     COLLAPSED_ABOUT, Content, PageView,
     content::{Layout, Section},
     load::offers_downloads,
-    plan::{ABOUT_LINE, PLAIN_HEADER, header_cover},
+    plan::{ABOUT_LINE, HeaderShape, PLAIN_HEADER},
 };
 use crate::{
     catalogue::Trouble,
@@ -27,7 +27,10 @@ use crate::{
     router::{self, Part, Route},
     texts,
     theme::Look,
-    ui::{Button, Icon, IconButton, chip, cover, icon, link_text, u},
+    ui::{
+        Button, Icon, IconButton, chip, cover, heading, icon, link_text, prose, scrolling_sideways,
+        text_button, u,
+    },
     views::playlist_form,
 };
 
@@ -60,15 +63,16 @@ impl PageView {
         else {
             return div().into_any_element();
         };
-        let width = self.width();
+        let shape = HeaderShape::fitting(self.width());
         let muted = Look::of(cx).muted;
         let is_artist = self.kind == Some(ListKind::Artist);
         let title = div()
-            .text_size(u(30.0))
-            .line_height(u(36.0))
+            .min_w_0()
+            .text_size(u(shape.title))
+            .line_height(u(shape.title * 1.2))
             .font_weight(FontWeight::BOLD)
             .line_clamp(2)
-            .child(header.title.clone());
+            .child(heading(header.title.clone()));
         let Some(picture) = &header.cover else {
             let is_list = matches!(self.kind, Some(ListKind::Album | ListKind::Playlist));
             let is_of_songs = matches!(
@@ -77,11 +81,11 @@ impl PageView {
             );
             let download = is_list.then(|| self.download_button(&header, cx)).flatten();
             let size = (self.route == Route::Downloads).then(|| {
-                let size = downloads::of(cx).size();
+                let size = prose(downloads::of(cx).size());
                 div().text_size(u(13.0)).text_color(muted).child(size)
             });
             let play = if is_list || is_of_songs {
-                self.play_buttons(&header, false, cx)
+                self.play_buttons(&header, shape, cx)
             } else {
                 Vec::new()
             };
@@ -110,17 +114,22 @@ impl PageView {
                 )
                 .into_any_element();
         };
-        let size = header_cover(width);
         let look_corners = Look::of(cx).corners(12.0);
-        let corners = if is_artist { size / 2.0 } else { look_corners };
-        let picture = cover(Some(picture), size, corners, window, cx);
+        let corners = if is_artist {
+            shape.cover / 2.0
+        } else {
+            look_corners
+        };
+        let picture = cover(Some(picture), shape.cover, corners, window, cx);
         let progress = self.progress_note(cx).map(|note| note.to_string());
         let notes: Vec<_> = header.notes.iter().cloned().chain(progress).collect();
         let notes = notes.join(" · ");
+        let compact = self.compact_button(cx).filter(|_| shape.has_every_button);
         div()
             .flex()
-            .gap(u(22.0))
-            .h(u(size))
+            .items_center()
+            .gap(u(shape.gap))
+            .h(u(shape.height))
             .child(picture)
             .child(
                 div()
@@ -140,7 +149,7 @@ impl PageView {
                                 .text_color(muted)
                                 .text_size(u(13.0))
                                 .truncate()
-                                .child(notes),
+                                .child(prose(notes)),
                         )
                     })
                     .child(
@@ -149,11 +158,11 @@ impl PageView {
                             .flex()
                             .items_center()
                             .gap(u(8.0))
-                            .children(self.play_buttons(&header, is_artist, cx))
-                            .children(self.tie_button(&header, cx))
+                            .children(self.play_buttons(&header, shape, cx))
+                            .children(self.tie_button(&header, shape, cx))
                             .children(self.download_button(&header, cx))
                             .child(self.more_button(cx))
-                            .children(self.compact_button(cx)),
+                            .children(compact),
                     ),
             )
             .into_any_element()
@@ -162,9 +171,10 @@ impl PageView {
     fn play_buttons(
         &self,
         header: &Header,
-        is_artist: bool,
+        shape: HeaderShape,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        let is_artist = self.kind == Some(ListKind::Artist);
         let mut buttons = Vec::new();
         let has_songs = match self.route {
             Route::Downloads => !downloads::of(cx).songs_here().is_empty(),
@@ -184,13 +194,16 @@ impl PageView {
                 page.play_header(How::InOrder, cx);
             }));
             let shuffle = Button::new("shuffle", texts::shuffle()).icon(Icon::Shuffle);
-            let shuffle = shuffle.press(cx.listener(|page, _, _, cx| {
-                page.play_header(How::Shuffled, cx);
-            }));
+            let shuffle = shuffle
+                .short(!shape.has_labels)
+                .press(cx.listener(|page, _, _, cx| {
+                    page.play_header(How::Shuffled, cx);
+                }));
             buttons.extend([play.into_any_element(), shuffle.into_any_element()]);
         }
-        if let Some(radio) = header.radio.clone() {
+        if let Some(radio) = header.radio.clone().filter(|_| shape.has_every_button) {
             let button = Button::new("radio", texts::radio()).icon(Icon::Radio);
+            let button = button.short(!shape.has_labels);
             let button = button.press(move |_, _, cx| menus::start_radio(radio.clone(), cx));
             buttons.push(button.into_any_element());
         }
@@ -198,7 +211,7 @@ impl PageView {
     }
 
     /// What the account can do with this page: save it, follow it or edit it.
-    fn tie_button(&self, header: &Header, cx: &App) -> Option<AnyElement> {
+    fn tie_button(&self, header: &Header, shape: HeaderShape, cx: &App) -> Option<AnyElement> {
         let tie = header.tie.as_ref()?;
         let Some((_, _, wish)) = menus::turned(tie, cx) else {
             owned(Some(tie))?;
@@ -223,7 +236,8 @@ impl PageView {
                 } else {
                     (Icon::Followed, texts::following())
                 };
-                let button = Button::new("follow", label).icon(icon).press(act);
+                let button = Button::new("follow", label).icon(icon);
+                let button = button.short(!shape.has_labels).press(act);
                 button.into_any_element()
             }
             wish => {
@@ -276,7 +290,8 @@ impl PageView {
             |page, event: &ClickEvent, window, cx| {
                 let header = page.content().and_then(|content| content.header.clone());
                 if let (Some(header), Some(link)) = (header, page.route.link()) {
-                    menus::show(event.position(), window, cx, |menu, _, cx| {
+                    let told = texts::more_about(header.title.to_string());
+                    menus::show(told, event.position(), window, cx, |menu, _, cx| {
                         menus::for_header(menu, &header, &link, cx)
                     });
                 }
@@ -302,6 +317,7 @@ impl PageView {
         let chosen = Desk::of(cx).preferences.read(cx).settings();
         let chosen = chosen.chart_country.clone();
         Button::new("country", country_label(&chosen))
+            .told_as(texts::country_is(country_label(&chosen).to_string()))
             .icon(Icon::Down)
             .press(cx.listener(move |_, event: &ClickEvent, window, cx| {
                 let page = cx.entity();
@@ -311,7 +327,8 @@ impl PageView {
                     .collect();
                 names.sort_by_key(|(name, code)| (code != WHOLE_WORLD, name.to_lowercase()));
                 let chosen = chosen.clone();
-                menus::show(event.position(), window, cx, move |menu, _, _| {
+                let told = texts::country();
+                menus::show(told, event.position(), window, cx, move |menu, _, _| {
                     let menu = menu.scrollable(true).max_h(px(420.0));
                     names.into_iter().fold(menu, |menu, (name, code)| {
                         let page = page.clone();
@@ -356,10 +373,11 @@ impl PageView {
                     .when(!self.shows_all_about, |about| {
                         about.line_clamp(COLLAPSED_ABOUT).text_ellipsis()
                     })
-                    .child(text),
+                    .child(prose(text)),
             )
             .when(has_button, |about| {
-                about.child(div().flex().child(link_text(
+                about.child(div().flex().child(text_button(
+                    label.clone(),
                     "more-about",
                     label,
                     cx.listener(|page, _, _, cx| {
@@ -424,16 +442,13 @@ impl PageView {
             .items_center()
             .gap(u(8.0))
             .child(
-                div()
-                    .id("chips")
+                scrolling_sideways(div().id("chips"), &self.chips)
                     .flex_1()
                     .min_w_0()
                     .h(u(40.0))
                     .flex()
                     .items_center()
                     .gap(u(8.0))
-                    .overflow_x_scroll()
-                    .restrict_scroll_to_axis()
                     .children(chips),
             )
             .children(self.compact_button(cx))
@@ -454,7 +469,7 @@ impl PageView {
             .items_center()
             .gap(u(6.0))
             .text_color(Look::of(cx).muted)
-            .child(texts::did_you_mean())
+            .child(prose(texts::did_you_mean()))
             .child(link_text(
                 "corrected",
                 text.clone().into(),
@@ -576,7 +591,7 @@ impl PageView {
                     .max_w(u(480.0))
                     .text_size(u(12.0))
                     .text_color(Look::of(cx).muted)
-                    .child(details)
+                    .child(prose(details))
             }))
             .into_any_element()
     }
@@ -603,9 +618,9 @@ pub(super) fn message(
             div()
                 .text_size(u(17.0))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
+                .child(heading(title)),
         )
-        .child(div().text_color(muted).max_w(u(420.0)).child(hint))
+        .child(div().text_color(muted).max_w(u(420.0)).child(prose(hint)))
 }
 
 pub fn names(id: &'static str, names: &[Named]) -> Names {
@@ -654,7 +669,7 @@ impl RenderOnce for Names {
                     },
                     cx,
                 ),
-                None => div().child(named.name).into_any_element(),
+                None => div().child(prose(named.name)).into_any_element(),
             };
             div()
                 .flex()

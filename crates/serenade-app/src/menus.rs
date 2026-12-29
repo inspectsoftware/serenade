@@ -67,12 +67,15 @@ impl OpenMenu {
 }
 
 pub fn show(
+    told: SharedString,
     at: Point<Pixels>,
     window: &mut Window,
     cx: &mut App,
     fill: impl FnOnce(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu,
 ) {
-    let menu = PopupMenu::build(window, cx, fill);
+    let menu = PopupMenu::build(window, cx, |menu, window, cx| {
+        fill(menu.accessibility_label(told), window, cx)
+    });
     let open = Desk::of(cx).menu.clone();
     open.update(cx, |open, cx| {
         if open.shown.is_none() {

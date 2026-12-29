@@ -33,6 +33,7 @@ Serenade keeps these in `%LOCALAPPDATA%\Serenade` and `%APPDATA%\Serenade`, and 
 - for each account: its name and picture, the session cookies, encrypted for your Windows account, the pages of its library, and changes that YouTube has not received yet
 - for Last.fm and ListenBrainz: your name there and the sign-in, encrypted for your Windows account, and up to 5,000 songs you heard while they could not be reached, for at most 14 days
 - a log of limited size, without song names, links or cookies
+- up to ten crash reports, see [below](#crash-reports)
 
 "Start with Windows" adds one entry to the list of startup apps in the registry, and turning it off removes it.
 
@@ -59,6 +60,12 @@ In private mode Serenade adds nothing to your YouTube history, and it writes not
 What you play, search and like in private mode is held in memory and is gone when you turn private mode off or close Serenade. The queue from before then comes back at the next start. If you are signed in, likes and changes to your library still go to your account.
 
 Three things stay because you ask for them: what you download, what you put on the "Never play" list, and shelves you hide.
+
+## Crash reports
+
+When something in Serenade crashes, it writes a text file to `%LOCALAPPDATA%\Serenade\crashes`. It holds the version of Serenade and Windows, where in the program the crash happened, your settings and the last 100 lines of the log. Names in the settings, songs, addresses, cookies, tokens, e-mail addresses and your Windows user name are left out. There is no copy of the memory.
+
+Nothing sends this file. After a crash Serenade offers to show it to you. If you press "Open an issue on GitHub" there, your browser opens GitHub with the text filled in, and only you can submit it.
 
 ## The browser window
 

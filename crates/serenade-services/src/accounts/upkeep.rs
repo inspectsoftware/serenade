@@ -12,6 +12,7 @@ use serenade_store::StoreError;
 use tokio::time::{Instant, MissedTickBehavior, interval_at, sleep};
 
 use super::{AccountNews, Accounts, AccountsView, Minded, Minder, Office, jar_name};
+use crate::steady::steadily;
 
 const RENEW_EVERY: Duration = Duration::from_mins(10);
 const GATHER_CHANGES: Duration = Duration::from_secs(2);
@@ -23,12 +24,18 @@ const TRY_PLAYER_AGAIN: Duration = Duration::from_mins(5);
 
 impl Accounts {
     pub(super) fn start_upkeep(&self) {
-        let tasks = [
-            tokio::spawn(watch_tiers(Arc::downgrade(&self.0))).abort_handle(),
-            tokio::spawn(keep_solver(Arc::downgrade(&self.0), self.view())).abort_handle(),
-            tokio::spawn(super::outbox::empty(Arc::downgrade(&self.0))).abort_handle(),
-        ];
-        drop(tasks);
+        let (office, view) = (Arc::downgrade(&self.0), self.view());
+        tokio::spawn({
+            let office = office.clone();
+            async move { steadily("tiers", || watch_tiers(office.clone())).await }
+        });
+        tokio::spawn({
+            let office = office.clone();
+            async move { steadily("solver", || keep_solver(office.clone(), view.clone())).await }
+        });
+        tokio::spawn(async move {
+            steadily("waiting changes", || super::outbox::empty(office.clone())).await;
+        });
     }
 
     pub(super) fn read_jar(&self, id: LoginId) -> CookieJar {

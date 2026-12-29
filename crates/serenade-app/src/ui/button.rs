@@ -2,10 +2,10 @@ use std::rc::Rc;
 
 use gpui_kit::{
     AnyElement, App, ClickEvent, Div, ElementId, Role, SharedString, Stateful, TestSupportExt,
-    Toggled, Window, div, prelude::*,
+    Toggled, Window, base::A11yDisabledExt, div, prelude::*,
 };
 
-use super::{Icon, focus_ring, icon, u};
+use super::{ControlExt, EdgeExt, Icon, focus_ring, icon, u};
 use crate::theme::Look;
 
 type Press = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -17,6 +17,7 @@ pub struct IconButton {
     id: ElementId,
     icon: Icon,
     label: SharedString,
+    told: Option<SharedString>,
     size: f32,
     room: f32,
     is_on: Option<bool>,
@@ -31,7 +32,9 @@ pub struct Button {
     id: ElementId,
     icon: Option<Icon>,
     label: SharedString,
+    told: Option<SharedString>,
     is_main: bool,
+    is_short: bool,
     is_off_because: Option<SharedString>,
     press: Option<Press>,
 }
@@ -42,6 +45,7 @@ impl IconButton {
             id: id.into(),
             icon,
             label: label.into(),
+            told: None,
             size: 18.0,
             room: 32.0,
             is_on: None,
@@ -59,6 +63,12 @@ impl IconButton {
 
     pub fn main(mut self) -> Self {
         self.is_main = true;
+        self
+    }
+
+    /// Names the button for somebody who does not see what it belongs to.
+    pub fn told_as(mut self, told: SharedString) -> Self {
+        self.told = Some(told);
         self
     }
 
@@ -89,7 +99,9 @@ impl Button {
             id: id.into(),
             icon: None,
             label: label.into(),
+            told: None,
             is_main: false,
+            is_short: false,
             is_off_because: None,
             press: None,
         }
@@ -100,8 +112,20 @@ impl Button {
         self
     }
 
+    /// Names the button for somebody who does not see what it belongs to.
+    pub fn told_as(mut self, told: SharedString) -> Self {
+        self.told = Some(told);
+        self
+    }
+
     pub fn main(mut self) -> Self {
         self.is_main = true;
+        self
+    }
+
+    /// Leaves only the icon where there is no room for the words.
+    pub fn short(mut self, is_short: bool) -> Self {
+        self.is_short = is_short;
         self
     }
 
@@ -128,6 +152,7 @@ impl RenderOnce for IconButton {
         };
         let text = look.text;
         let tip = self.is_off_because.clone().unwrap_or(self.label.clone());
+        let label = self.told.unwrap_or(self.label);
         let button = div()
             .id(self.id)
             .size(u(self.room))
@@ -159,7 +184,7 @@ impl RenderOnce for IconButton {
         };
         pressable(
             button,
-            self.label,
+            label,
             tip,
             self.is_off_because.is_some(),
             self.press,
@@ -178,10 +203,13 @@ impl RenderOnce for Button {
         } else {
             (raised, look.text)
         };
+        let is_short = self.is_short && self.icon.is_some();
+        let tip = self.is_off_because.clone();
+        let tip = tip.or_else(|| is_short.then(|| self.label.clone()));
         let button = div()
             .id(self.id)
             .h(u(36.0))
-            .px(u(16.0))
+            .px(u(if is_short { 10.0 } else { 16.0 }))
             .max_w_full()
             .flex_none()
             .flex()
@@ -189,6 +217,7 @@ impl RenderOnce for Button {
             .gap(u(8.0))
             .rounded_full()
             .bg(ground)
+            .when(!self.is_main, |button| button.edged(look))
             .text_color(colour)
             .text_size(u(14.0))
             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
@@ -196,7 +225,9 @@ impl RenderOnce for Button {
                 button.child(icon(name, 16.0).text_color(colour))
             })
             .when(self.is_off_because.is_none(), |button| button.tab_index(0))
-            .child(div().min_w_0().truncate().child(self.label.clone()));
+            .when(!is_short, |button| {
+                button.child(div().min_w_0().truncate().child(self.label.clone()))
+            });
         let hover = move |button: Stateful<Div>| {
             button
                 .hover(move |style| style.bg(ground.opacity(0.85)))
@@ -204,8 +235,8 @@ impl RenderOnce for Button {
         };
         pressable(
             button,
-            self.label,
-            self.is_off_because.clone().unwrap_or_default(),
+            self.told.unwrap_or(self.label),
+            tip.unwrap_or_default(),
             self.is_off_because.is_some(),
             self.press,
             hover,
@@ -234,6 +265,7 @@ fn pressable(
             .opacity(FADED)
             .aria_description(tip)
             .test_support()
+            .a11y_disabled(true)
             .into_any_element();
     }
     hover(button)
@@ -246,5 +278,6 @@ fn pressable(
             })
         })
         .test_support()
+        .followed()
         .into_any_element()
 }

@@ -72,7 +72,8 @@ impl PageView {
     ) {
         let removal = self.removal(at, cx);
         let page = cx.entity();
-        menus::show(place, window, cx, |menu, window, cx| {
+        let told = texts::more_about(song.title.clone());
+        menus::show(told, place, window, cx, |menu, window, cx| {
             let menu = match removal {
                 Some(removal) => {
                     let marks = song.marks.clone();

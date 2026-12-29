@@ -9,7 +9,7 @@ use crate::{
     router::{self, Route},
     texts,
     theme::Look,
-    ui::{Button, Icon, u},
+    ui::{Button, EdgeExt, Edges, Icon, heading, prose, scrolling, u},
 };
 
 pub struct Welcome;
@@ -31,6 +31,9 @@ impl Welcome {
     ) -> AnyElement {
         let muted = Look::of(cx).muted;
         div()
+            .id(id)
+            .role(Role::Group)
+            .aria_label(label.clone())
             .px(u(16.0))
             .py(u(12.0))
             .flex()
@@ -41,7 +44,12 @@ impl Welcome {
                     .flex_1()
                     .min_w_0()
                     .child(div().font_weight(FontWeight::MEDIUM).child(label.clone()))
-                    .child(div().text_size(u(13.0)).text_color(muted).child(hint)),
+                    .child(
+                        div()
+                            .text_size(u(13.0))
+                            .text_color(muted)
+                            .child(prose(hint)),
+                    ),
             )
             .child(
                 Switch::new(id)
@@ -56,7 +64,7 @@ impl Welcome {
 }
 
 impl Render for Welcome {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let settings = Desk::of(cx).preferences.read(cx).settings().clone();
         let choices = [
             Self::choice(
@@ -86,6 +94,7 @@ impl Render for Welcome {
         ];
         let look = Look::of(cx);
         let (raised, muted, corners) = (look.raised, look.muted, look.corners(10.0));
+        let edges = Edges::from(look);
         div()
             .id("welcome")
             .role(Role::Main)
@@ -99,12 +108,10 @@ impl Render for Welcome {
             .items_center()
             .justify_center()
             .child(
-                div()
-                    .id("welcome-texts")
+                scrolling(div().id("welcome-texts"), "welcome-scroll", window, cx)
                     .min_h_0()
                     .w_full()
                     .max_w(u(560.0))
-                    .overflow_y_scroll()
                     .flex()
                     .flex_col()
                     .gap(u(15.0))
@@ -112,20 +119,21 @@ impl Render for Welcome {
                         div()
                             .text_size(u(30.0))
                             .font_weight(FontWeight::BOLD)
-                            .child(texts::welcome(brand::NAME)),
+                            .child(heading(texts::welcome(brand::NAME))),
                     )
-                    .child(div().child(texts::welcome_what()))
+                    .child(div().child(prose(texts::welcome_what())))
                     .child(
                         div()
                             .rounded(u(corners))
                             .bg(raised.opacity(0.5))
+                            .edged(edges)
                             .children(choices),
                     )
                     .child(
                         div()
                             .text_size(u(13.0))
                             .text_color(muted)
-                            .child(texts::welcome_terms()),
+                            .child(prose(texts::welcome_terms())),
                     ),
             )
             .child(

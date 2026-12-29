@@ -5,6 +5,7 @@ mod arrangement;
 mod catalogue;
 mod connections;
 mod covers;
+mod crash;
 mod desk;
 mod downloads;
 mod frame;
@@ -38,7 +39,8 @@ fn main() -> ExitCode {
     match start::run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            tracing::error!(%error, "the app stopped");
+            tracing::error!(%error, "the app cannot start");
+            start::tell_failure(&*error);
             ExitCode::FAILURE
         }
     }

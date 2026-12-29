@@ -1,8 +1,9 @@
 use std::ops::Range;
 
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, FontWeight, Render, Role, SharedString, Stateful,
-    TestSupportExt, Window, div, prelude::*, uniform_list,
+    AnyElement, App, Context, Div, ElementId, FocusHandle, FontWeight, KeyDownEvent, Render, Role,
+    ScrollStrategy, SharedString, Stateful, TestSupportExt, UniformListScrollHandle, Window, div,
+    prelude::*, uniform_list,
 };
 
 use serenade_core::settings::Place;
@@ -15,13 +16,19 @@ use crate::{
     router::{self, Part, Route},
     texts,
     theme::Look,
-    ui::{Icon, focus_ring, icon, tip, u},
+    ui::{EdgeExt, Icon, SpokenExt, focus_ring, heading, icon, scrolling, tip, u},
 };
 
 const ENTRY: f32 = 37.0;
 const PLAYLIST: f32 = 33.0;
+const EDGE: f32 = 10.0;
 
-pub struct Sidebar;
+pub struct Sidebar {
+    scroll: UniformListScrollHandle,
+    /// Tab leads to this playlist only, and the arrow keys go on from there.
+    cursor: usize,
+    cursor_focus: FocusHandle,
+}
 
 impl Sidebar {
     pub fn new(cx: &mut Context<Self>) -> Self {
@@ -33,7 +40,45 @@ impl Sidebar {
         cx.observe(&downloads, |_, _, cx| cx.notify()).detach();
         let preferences = Desk::of(cx).preferences.clone();
         cx.observe(&preferences, |_, _, cx| cx.notify()).detach();
-        Self
+        Self {
+            scroll: UniformListScrollHandle::new(),
+            cursor: 0,
+            cursor_focus: cx.focus_handle().tab_stop(true),
+        }
+    }
+
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let is_here = self.cursor_focus.is_focused(window);
+        if !is_here || event.keystroke.modifiers.modified() {
+            return;
+        }
+        let last = household::of(cx).playlists().len().saturating_sub(1);
+        self.cursor = match event.keystroke.key.as_str() {
+            "down" => (self.cursor + 1).min(last),
+            "up" => self.cursor.saturating_sub(1),
+            "home" => 0,
+            "end" => last,
+            _ => return,
+        };
+        self.scroll
+            .scroll_to_item(self.cursor, ScrollStrategy::Nearest);
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// Only playlists in sight exist for the keyboard, so the cursor stays with them.
+    fn keep_cursor_in_sight(&mut self, count: usize, window: &Window) {
+        self.cursor = self.cursor.min(count.saturating_sub(1));
+        if self.cursor_focus.is_focused(window) {
+            return;
+        }
+        let area = self.scroll.0.borrow().base_handle.clone();
+        let row = u(PLAYLIST).to_pixels(window.rem_size());
+        let first = (-area.offset().y / row).ceil() as usize;
+        let in_sight = (area.bounds().size.height / row) as usize;
+        if in_sight > 0 && !(first..first + in_sight).contains(&self.cursor) {
+            self.cursor = first.min(count.saturating_sub(1));
+        }
     }
 
     fn playlists(
@@ -55,6 +100,10 @@ impl Sidebar {
                 line.h(u(PLAYLIST))
                     .child(div().truncate().child(label))
                     .test_support()
+                    .when(number == self.cursor, |line| {
+                        line.track_focus(&self.cursor_focus)
+                    })
+                    .told_here(is_on)
                     .into_any_element()
             })
             .collect()
@@ -77,10 +126,14 @@ impl Render for Sidebar {
         let library = Route::Library(Part::Playlists);
         let count = household::of(cx).playlists().len();
         let muted = Look::of(cx).muted;
-        let hidden = &Desk::of(cx).preferences.read(cx).settings().hidden_places;
+        let hidden = Desk::of(cx).preferences.read(cx).settings();
+        let hidden = hidden.hidden_places.clone();
         let shows = |place: Place| !hidden.contains(&place);
+        self.keep_cursor_in_sight(count, window);
         let playlists = (is_wide && count > 0 && shows(Place::Playlists)).then(|| {
             div()
+                .id("own-playlists")
+                .on_key_down(cx.listener(Self::key))
                 .flex_1()
                 .min_h_0()
                 .flex()
@@ -88,33 +141,28 @@ impl Render for Sidebar {
                 .child(
                     div()
                         .mt(u(16.0))
-                        .mx(u(12.0))
+                        .mx(u(EDGE + 12.0))
                         .mb(u(6.0))
                         .text_size(u(13.0))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(muted)
-                        .child(texts::playlists()),
+                        .child(heading(texts::playlists())),
                 )
                 .child(
                     uniform_list("playlists", count, cx.processor(Self::playlists))
+                        .track_scroll(&self.scroll)
+                        .px(u(EDGE))
                         .flex_1()
                         .min_h_0(),
                 )
         });
-        let has_playlists = playlists.is_some();
-        div()
-            .id("sidebar")
-            .role(Role::Navigation)
-            .aria_label(texts::sidebar())
-            .w(u(frame.sidebar()))
-            .h_full()
-            .flex_none()
+        let places = div().id("places").flex_initial().min_h_0();
+        let places = scrolling(places, "places-scroll", window, cx)
             .flex()
             .flex_col()
             .gap(u(2.0))
-            .px(u(10.0))
+            .px(u(EDGE))
             .pt(u(6.0))
-            .pb(u(10.0))
             .child(entry("home", Icon::Home, texts::home(), Route::Home, cx))
             .children(shows(Place::Explore).then(|| {
                 let label = texts::explore();
@@ -149,16 +197,34 @@ impl Render for Sidebar {
                                 .child(left.to_string()),
                         )
                     })
-            }))
+            }));
+        let has_playlists = playlists.is_some();
+        div()
+            .id("sidebar")
+            .role(Role::Navigation)
+            .aria_label(texts::sidebar())
+            .w(u(frame.sidebar()))
+            .h_full()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .child(places)
             .children(playlists)
             .when(!has_playlists, |sidebar| sidebar.child(div().flex_1()))
-            .child(entry(
-                "settings",
-                Icon::Settings,
-                texts::settings(),
-                Route::Settings,
-                cx,
-            ))
+            .child(
+                div()
+                    .flex_none()
+                    .px(u(EDGE))
+                    .pt(u(2.0))
+                    .pb(u(10.0))
+                    .child(entry(
+                        "settings",
+                        Icon::Settings,
+                        texts::settings(),
+                        Route::Settings,
+                        cx,
+                    )),
+            )
     }
 }
 
@@ -175,15 +241,17 @@ fn entry(
     let (accent, muted) = (look.accent, look.muted);
     let picture = icon(picture, 19.0).text_color(if is_on { accent } else { muted });
     let line = line(name, label.clone(), route, is_on, cx)
+        .tab_index(0)
         .h(u(ENTRY))
         .child(picture);
     if is_wide {
         let line = line.child(div().truncate().child(label));
-        return line.test_support().into_any_element();
+        return line.test_support().told_here(is_on).into_any_element();
     }
     line.px(u(10.0))
         .tooltip(tip(label))
         .test_support()
+        .told_here(is_on)
         .into_any_element()
 }
 
@@ -200,8 +268,6 @@ fn line(
         .id(id)
         .role(Role::Link)
         .aria_label(label)
-        .aria_selected(is_on)
-        .tab_index(0)
         .flex_none()
         .px(u(12.0))
         .flex()
@@ -212,6 +278,7 @@ fn line(
         .when(is_on, |entry| {
             entry
                 .bg(raised.opacity(0.75))
+                .marked(look)
                 .font_weight(FontWeight::SEMIBOLD)
         })
         .hover(move |entry| entry.bg(raised.opacity(0.6)))

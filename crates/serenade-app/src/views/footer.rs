@@ -34,7 +34,10 @@ use crate::{
     router::{self, Route},
     texts,
     theme::Look,
-    ui::{Icon, IconButton, Track, TrackEvent, cover, focus_ring, icon, link_text, tip, u},
+    ui::{
+        EdgeExt, Icon, IconButton, SpokenExt, Track, TrackEvent, cover, focus_ring, icon,
+        link_text, prose, text_button, tip, u,
+    },
 };
 
 const VOLUME_STEPS: f32 = 100.0;
@@ -111,7 +114,10 @@ impl Footer {
             } else {
                 texts::nothing_playing()
             };
-            return div().text_color(muted).child(text).into_any_element();
+            return div()
+                .text_color(muted)
+                .child(prose(text))
+                .into_any_element();
         };
         let album = song.album.as_ref().and_then(|album| album.page.clone());
         let title: SharedString = song.title.clone().into();
@@ -128,7 +134,7 @@ impl Footer {
                 },
                 cx,
             ),
-            None => div().truncate().child(title).into_any_element(),
+            None => div().truncate().child(prose(title)).into_any_element(),
         };
         let menu_song = song.clone();
         let (heart, _) = heart("like-playing", &song, cx);
@@ -143,7 +149,8 @@ impl Footer {
             .on_mouse_down(
                 MouseButton::Right,
                 move |event: &MouseDownEvent, window, cx| {
-                    menus::show(event.position, window, cx, |menu, window, cx| {
+                    let told = texts::more_about(menu_song.title.clone());
+                    menus::show(told, event.position, window, cx, |menu, window, cx| {
                         menus::for_song(menu, &menu_song, window, cx)
                     });
                 },
@@ -168,7 +175,7 @@ impl Footer {
                             ),
                     ),
             )
-            .child(heart.size(17.0, 30.0))
+            .when(frame.has_heart, |song| song.child(heart.size(17.0, 30.0)))
             .into_any_element()
     }
 
@@ -218,7 +225,7 @@ impl Footer {
             .into_any_element()
     }
 
-    fn buttons(&self, cx: &App) -> impl IntoElement + use<> {
+    fn buttons(&self, frame: Frame, cx: &App) -> impl IntoElement + use<> {
         let playing = Desk::of(cx).playing.read(cx);
         let is_shuffled = playing.queue().is_shuffled();
         let repeat = playing.queue().repeat();
@@ -231,7 +238,7 @@ impl Footer {
             .flex()
             .items_center()
             .justify_center()
-            .gap(u(12.0))
+            .gap(u(if frame.has_heart { 12.0 } else { 4.0 }))
             .child(
                 IconButton::new("shuffle", Icon::Shuffle, texts::shuffle())
                     .on(is_shuffled)
@@ -301,11 +308,13 @@ impl Footer {
             div()
                 .id("device-trouble")
                 .role(Role::Status)
+                .aria_label(text.clone())
                 .max_w(u(110.0))
                 .text_size(u(12.0))
                 .text_color(accent)
                 .line_clamp(2)
                 .child(text)
+                .told_at_once(true)
                 .into_any_element(),
         )
     }
@@ -402,7 +411,7 @@ impl Footer {
 
     fn volume_bubble(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let look = Look::of(cx);
-        let (panel, line, corners) = (look.panel, look.text.opacity(0.12), look.corners(10.0));
+        let (panel, line, corners) = (look.panel, look.line(), look.corners(10.0));
         let muted = Desk::of(cx).playing.read(cx).now().is_muted;
         let label = if muted {
             texts::sound_on()
@@ -456,10 +465,12 @@ impl Footer {
             return place.child(input).into_any_element();
         }
         let volume = Desk::of(cx).playing.read(cx).now().volume;
+        let shown = percent(volume.percent());
         place
-            .child(link_text(
+            .child(text_button(
+                texts::type_volume(shown.to_string()),
                 "type-volume",
-                percent(volume.percent()),
+                shown,
                 cx.listener(move |footer, _, window, cx| footer.type_volume(volume, window, cx)),
                 cx,
             ))
@@ -502,7 +513,8 @@ impl Render for Footer {
         let left = match (frame.side_panel_covers, frame.has_wide_sidebar) {
             (false, _) => 276.0,
             (true, true) => 210.0,
-            (true, false) => 180.0,
+            (true, false) if frame.has_heart => 180.0,
+            (true, false) => 146.0,
         };
         let right = if !frame.has_sound_button {
             112.0
@@ -525,12 +537,10 @@ impl Render for Footer {
             .pr(u(16.0))
             .flex()
             .items_center()
-            .gap(u(16.0))
+            .gap(u(if frame.has_heart { 16.0 } else { 6.0 }))
             .rounded(u(look.corners(14.0)))
             .bg(look.panel)
-            .when(look.is_high_contrast, |footer| {
-                footer.border_1().border_color(look.text)
-            })
+            .edged(look)
             .child(div().w(u(left)).flex_none().child(song))
             .child(
                 div()
@@ -539,7 +549,7 @@ impl Render for Footer {
                     .flex()
                     .flex_col()
                     .gap(u(3.0))
-                    .child(self.buttons(cx))
+                    .child(self.buttons(frame, cx))
                     .child(self.time(frame, cx)),
             )
             .child(div().w(u(right)).flex_none().child(end))
@@ -649,6 +659,7 @@ impl Chip {
             .gap(u(5.0))
             .rounded_full()
             .bg(raised)
+            .edged(look)
             .text_size(u(11.5))
             .text_color(muted)
             .cursor_pointer()

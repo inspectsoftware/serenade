@@ -22,7 +22,9 @@ use crate::{
     singing::Words,
     texts,
     theme::Look,
-    ui::{Button, Flowing, Icon, IconButton, focus_ring, glide, icon, link_text, u},
+    ui::{
+        Button, EdgeExt, Flowing, Icon, IconButton, focus_ring, glide, icon, prose, text_button, u,
+    },
 };
 
 const GLIDE: Duration = Duration::from_millis(300);
@@ -245,10 +247,12 @@ impl LyricsView {
         } else {
             line.text.clone().into()
         };
+        let is_chosen = is_focused && self.chosen == Some(number);
         div()
             .id(("lyric", number))
             .role(Role::ListItem)
             .aria_label(label)
+            .when(is_chosen, |line| line.aria_active_descendant())
             .test_support()
             .mx(u(self.sizes.edge - 8.0))
             .px(u(8.0))
@@ -256,9 +260,7 @@ impl LyricsView {
             .child(
                 div()
                     .rounded(u(corners))
-                    .when(is_focused && self.chosen == Some(number), |line| {
-                        line.bg(raised.opacity(0.6))
-                    })
+                    .when(is_chosen, |line| line.bg(raised.opacity(0.6)).marked(look))
                     .line_height(relative(1.22))
                     .text_color(if is_now && !has_words { text } else { muted })
                     .hover(move |line| line.text_color(text))
@@ -310,7 +312,7 @@ impl LyricsView {
                     .mb(u(14.0))
                     .text_size(u(13.0))
                     .text_color(muted)
-                    .child(texts::lyrics_have_no_times()),
+                    .child(prose(texts::lyrics_have_no_times())),
             )
             .child(
                 div()
@@ -338,7 +340,7 @@ impl LyricsView {
             .py(u(12.0))
             .text_size(u(12.0))
             .text_color(Look::of(cx).muted)
-            .child(from)
+            .child(prose(from))
             .into_any_element()
     }
 
@@ -369,7 +371,7 @@ impl LyricsView {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(text),
             )
-            .children(hint.map(|hint| div().text_color(muted).child(hint)))
+            .children(hint.map(|hint| div().text_color(muted).child(prose(hint))))
             .child(
                 div()
                     .mt(u(8.0))
@@ -484,6 +486,7 @@ impl LyricsView {
             .items_center()
             .rounded(u(corners))
             .bg(raised.opacity(0.7))
+            .edged(look)
             .child(
                 Input::new(&search.input)
                     .appearance(false)
@@ -624,7 +627,8 @@ impl LyricsView {
                         .justify_center()
                         .text_size(u(13.0))
                         .text_color(muted)
-                        .child(link_text(
+                        .child(text_button(
+                            texts::reset_lyrics_shift(shift_label(known.shift).to_string()),
                             "lyrics-shift",
                             shift_label(known.shift),
                             |_, _, cx| {

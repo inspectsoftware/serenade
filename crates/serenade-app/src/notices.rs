@@ -24,6 +24,8 @@ pub struct Notice {
     pub text: SharedString,
     pub is_problem: bool,
     pub button: Option<(SharedString, Act)>,
+    pub leads_to_window: bool,
+    stays: bool,
 }
 
 #[derive(Default)]
@@ -38,6 +40,8 @@ impl Notice {
             text: text.into(),
             is_problem: false,
             button: None,
+            leads_to_window: false,
+            stays: false,
         }
     }
 
@@ -57,8 +61,28 @@ impl Notice {
         self
     }
 
+    /// A button for something that only the main window can show.
+    pub fn leading(
+        self,
+        label: SharedString,
+        act: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        Self {
+            leads_to_window: true,
+            ..self.button(label, act)
+        }
+    }
+
+    /// Until somebody closes it or something else is to be told.
+    pub fn staying(self) -> Self {
+        Self {
+            stays: true,
+            ..self
+        }
+    }
+
     pub fn offering_sign_in(self) -> Self {
-        self.button(texts::sign_in(), |_, cx| router::open(Route::SignIn, cx))
+        self.leading(texts::sign_in(), |_, cx| router::open(Route::SignIn, cx))
     }
 
     pub fn show(self, cx: &mut App) {
@@ -78,17 +102,30 @@ impl Notices {
         } else {
             SHOWN_FOR
         };
+        let leaves = !notice.stays;
         self.shown = Some(notice);
-        self.leaving = Some(cx.spawn(async move |notices, cx| {
-            cx.background_executor().timer(time).await;
-            let _ = notices.update(cx, |notices, cx| notices.close(cx));
-        }));
+        self.leaving = leaves.then(|| {
+            cx.spawn(async move |notices, cx| {
+                cx.background_executor().timer(time).await;
+                let _ = notices.update(cx, |notices, cx| notices.close(cx));
+            })
+        });
         cx.notify();
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
         self.shown = None;
         cx.notify();
+    }
+
+    pub fn press(window: &mut Window, cx: &mut App) {
+        let notices = Desk::of(cx).notices.clone();
+        let shown = notices.read(cx).shown().cloned();
+        let Some((_, act)) = shown.and_then(|notice| notice.button) else {
+            return;
+        };
+        act(window, cx);
+        notices.update(cx, |notices, cx| notices.close(cx));
     }
 
     pub fn hear(&mut self, message: &Message, cx: &mut Context<Self>) {

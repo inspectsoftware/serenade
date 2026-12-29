@@ -17,7 +17,7 @@ use super::{
     header::names,
     own::DraggedRow,
     plan::{
-        At, Columns, GAP, HEADER_COVER, PICK_GAP, PICKS_IN_COLUMN, ROW, TILE, TILE_GAP,
+        At, Columns, GAP, HeaderShape, PICK_GAP, PICKS_IN_COLUMN, ROW, TILE, TILE_GAP,
         card_columns, cell, pick_columns, tile_columns,
     },
 };
@@ -29,7 +29,10 @@ use crate::{
     router::{self, Route},
     texts,
     theme::Look,
-    ui::{Button, Icon, IconButton, cover, focus_ring, icon, link_text, u, wide_cover},
+    ui::{
+        Button, ControlExt, EdgeExt, Edges, Icon, IconButton, cover, focus_ring, icon,
+        link_told_as, prose, scrolling_sideways, text_button, u, wide_cover,
+    },
     views::heart::heart,
 };
 
@@ -80,7 +83,7 @@ impl PageView {
                     .role(Role::Heading)
                     .aria_label(title.clone())
                     .test_support()
-                    .child(title),
+                    .child(title.clone()),
             )
             .when_some(more, |line, link| {
                 let look = Look::of(cx);
@@ -89,7 +92,8 @@ impl PageView {
                         .text_size(u(13.0))
                         .text_color(look.muted)
                         .mr(u(6.0))
-                        .child(link_text(
+                        .child(link_told_as(
+                            texts::show_all_of(title.to_string()),
                             ("all", number),
                             texts::show_all(),
                             move |_, _, cx| router::open(Route::from(link.clone()), cx),
@@ -102,11 +106,13 @@ impl PageView {
                 let retry = |_: &ClickEvent, _: &mut Window, cx: &mut App| {
                     downloads::order(Order::TryAgain, cx);
                 };
-                let retry = link_text("retry-missing", texts::try_again(), retry, cx);
+                let label = texts::try_again();
+                let retry = text_button(label.clone(), "retry-missing", label, retry, cx);
                 line.child(div().text_size(u(13.0)).text_color(muted).child(retry))
             })
             .when_some(hides, |line, title| {
                 let hide = IconButton::new(("hide", number), Icon::Hide, texts::hide_shelf())
+                    .told_as(texts::hide_shelf_named(title.clone()))
                     .size(16.0, 30.0)
                     .without_tab_stop()
                     .press(move |_, _, cx| hide_shelf(title.clone(), cx));
@@ -114,13 +120,16 @@ impl PageView {
                 line.child(hide.group_hover(SHELF, |button| button.visible()))
             })
             .when_some(arrows, |line, strip| {
-                line.child(self.arrow(number, false, &strip, cx))
-                    .child(self.arrow(number, true, &strip, cx))
+                let (name, strip) = (title.to_string(), &strip);
+                let back = self.arrow(number, false, strip, cx);
+                let forward = self.arrow(number, true, strip, cx);
+                line.child(back.told_as(texts::scroll_back_in(name.clone())))
+                    .child(forward.told_as(texts::scroll_forward_in(name)))
             })
             .into_any_element()
     }
 
-    fn title_to_hide(&self, number: usize) -> Option<String> {
+    pub(super) fn title_to_hide(&self, number: usize) -> Option<String> {
         let title = self.section(number)?.title.clone();
         title.filter(|_| self.route == Route::Home)
     }
@@ -131,7 +140,9 @@ impl PageView {
         };
         let label = texts::hide_shelf_named(title.clone());
         let hide = move |_: &mut Window, cx: &mut App| hide_shelf(title.clone(), cx);
-        menu.separator().item(menus::entry(Icon::Hide, label, hide))
+        let has_more = !menu.is_empty();
+        menu.when(has_more, PopupMenu::separator)
+            .item(menus::entry(Icon::Hide, label, hide))
     }
 
     fn arrow(
@@ -261,6 +272,9 @@ impl PageView {
             .id(id_of(name, at))
             .role(Role::ListItem)
             .aria_label(label)
+            .when_some(self.details(at, cx), |element, details| {
+                element.aria_description(details)
+            })
             .when(self.has_cursor(at), |element| {
                 element.track_focus(&self.cursor_focus)
             })
@@ -282,7 +296,23 @@ impl PageView {
                 self.arrangeable(row, at, cx)
             })
             .test_support()
+            .followed()
             .into_any_element()
+    }
+
+    /// What the row shows of its song next to the names.
+    fn details(&self, at: At, cx: &App) -> Option<SharedString> {
+        let item = self.item(at)?;
+        let song = as_song(item)?;
+        let details = [
+            self.is_now(item).then(texts::now_playing_title),
+            self.why_missing(song, cx),
+            song.explicit.then(texts::explicit),
+            song.album.as_ref().map(|album| album.name.clone().into()),
+            length_of(Some(song)),
+        ];
+        let details: Vec<_> = details.into_iter().flatten().collect();
+        (!details.is_empty()).then(|| details.join(", ").into())
     }
 
     fn arrangeable(&self, row: Stateful<Div>, at: At, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -416,7 +446,9 @@ impl PageView {
     }
 
     fn card_play(&self, at: At, item: &Item, cx: &mut Context<Self>) -> IconButton {
+        let title = words_of(item).title.to_string();
         let button = IconButton::new(id_of("play", at), Icon::Play, texts::play())
+            .told_as(texts::play_it(title))
             .size(18.0, 38.0)
             .main();
         match item {
@@ -457,6 +489,7 @@ impl PageView {
             .items_center()
             .rounded(u(look.corners(8.0)))
             .bg(raised.opacity(0.75))
+            .edged(look)
             .hover(move |tile| tile.bg(raised))
             .font_weight(FontWeight::MEDIUM)
             .child(div().truncate().child(words.title));
@@ -489,6 +522,7 @@ impl PageView {
             .gap(u(16.0))
             .rounded(u(own_corners))
             .bg(raised.opacity(0.6))
+            .edged(look)
             .hover(move |card| card.bg(raised.opacity(0.85)))
             .child(cover(cover_of(&item), 88.0, corners, window, cx))
             .child(
@@ -542,6 +576,7 @@ impl PageView {
         let is_album = self.kind == Some(ListKind::Album);
         let look = Look::of(cx);
         let (raised, muted, accent) = (look.raised, look.muted, look.accent);
+        let edges = Edges::from(look);
         let (corners, cover_corners) = (look.corners(8.0), look.corners(7.0));
         let start = if is_album {
             self.number(at, is_now, cx)
@@ -564,7 +599,7 @@ impl PageView {
             .items_center()
             .gap(u(12.0))
             .rounded(u(corners))
-            .when(is_now, |row| row.bg(raised.opacity(0.85)))
+            .when(is_now, |row| row.bg(raised.opacity(0.85)).marked(edges))
             .hover(move |row| row.bg(raised.opacity(0.6)))
             .when(!can_play, |row| row.opacity(0.5))
             .child(start)
@@ -627,7 +662,7 @@ impl PageView {
                     .w(u(MORE))
                     .invisible()
                     .group_hover(group, |button| button.visible())
-                    .child(self.more_of(at, cx)),
+                    .child(self.more_of(at, words.title, cx)),
             );
         self.pressable(element, "row", at, words.label, cx)
     }
@@ -659,7 +694,7 @@ impl PageView {
             .gap(u(12.0))
             .rounded(u(look.corners(5.0)))
             .text_size(u(13.0))
-            .when(is_now, |row| row.bg(raised.opacity(0.85)))
+            .when(is_now, |row| row.bg(raised.opacity(0.85)).marked(look))
             .hover(move |row| row.bg(raised.opacity(0.6)))
             .when(!can_play, |row| row.opacity(0.5))
             .child(self.number(at, is_now, cx))
@@ -701,7 +736,7 @@ impl PageView {
             .and_then(|section| Some(section.sorted.as_ref()?.sort));
         let sort = waiting.or(sorted);
         let look = Look::of(cx);
-        let line = look.text.opacity(0.12);
+        let line = look.line();
         let head =
             |column, label, cx: &mut Context<Self>| self.head(number, column, label, sort, cx);
         div()
@@ -755,11 +790,17 @@ impl PageView {
         let sort = cx.listener(move |page: &mut Self, _: &ClickEvent, _, cx| {
             page.sort_by(number, column, cx);
         });
+        let column = label.to_string();
+        let told = match direction {
+            None => texts::sort_by(column),
+            Some(false) => texts::sorted_up_by(column),
+            Some(true) => texts::sorted_down_by(column),
+        };
         div()
             .flex()
             .items_center()
             .gap(u(4.0))
-            .child(link_text((name, number), label, sort, cx))
+            .child(text_button(told, (name, number), label, sort, cx))
             .children(direction.map(|is_descending| {
                 icon(
                     if is_descending {
@@ -788,8 +829,9 @@ impl PageView {
         number.child((at.item + 1).to_string()).into_any_element()
     }
 
-    fn more_of(&self, at: At, cx: &mut Context<Self>) -> IconButton {
+    fn more_of(&self, at: At, title: SharedString, cx: &mut Context<Self>) -> IconButton {
         IconButton::new(id_of("more", at), Icon::More, texts::more())
+            .told_as(texts::more_about(title.to_string()))
             .size(18.0, 30.0)
             .without_tab_stop()
             .press(cx.listener(move |page, event: &ClickEvent, window, cx| {
@@ -812,7 +854,7 @@ impl PageView {
             .items_center()
             .gap(u(12.0))
             .text_color(Look::of(cx).muted)
-            .child(texts::all_shelves_hidden())
+            .child(prose(texts::all_shelves_hidden()))
             .child(settings.press(|_, _, cx| router::open(Route::Settings, cx)))
             .into_any_element()
     }
@@ -828,7 +870,7 @@ impl PageView {
             .text_color(muted);
         if let Some(trouble) = &self.trouble_with_more {
             return line
-                .child(describe(trouble))
+                .child(prose(describe(trouble)))
                 .child(
                     Button::new("retry-more", texts::try_again())
                         .press(cx.listener(|page, _, _, cx| page.load_more(cx))),
@@ -840,7 +882,7 @@ impl PageView {
         } else {
             texts::loading()
         };
-        line.child(text).into_any_element()
+        line.child(prose(text)).into_any_element()
     }
 
     pub(super) fn shapes(&self, is_slow: bool, width: f32, cx: &Context<Self>) -> AnyElement {
@@ -890,11 +932,14 @@ impl PageView {
                 .into_any_element();
         }
         if self.kind.is_some_and(|kind| kind != ListKind::Charts) {
+            let header = HeaderShape::fitting(width);
             let head = div()
+                .h(u(header.height))
                 .flex()
-                .gap(u(22.0))
+                .items_center()
+                .gap(u(header.gap))
                 .mb(u(24.0))
-                .child(shape(HEADER_COVER, HEADER_COVER, 12.0))
+                .child(shape(header.cover, header.cover, 12.0))
                 .child(
                     div()
                         .flex()
@@ -943,13 +988,8 @@ pub fn set_shelf_hidden(title: String, is_hidden: bool, cx: &mut App) {
 }
 
 fn strip_of(number: usize, handle: &ScrollHandle, gap: f32) -> Stateful<Div> {
-    div()
-        .id(("strip", number))
-        .flex()
-        .gap(u(gap))
-        .overflow_x_scroll()
-        .restrict_scroll_to_axis()
-        .track_scroll(handle)
+    let strip = div().id(("strip", number)).flex().gap(u(gap));
+    scrolling_sideways(strip, handle)
 }
 
 fn id_of(name: &'static str, at: At) -> ElementId {

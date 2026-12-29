@@ -215,7 +215,7 @@ impl PageView {
                     let why = describe(&trouble).to_string();
                     let notice = Notice::problem(texts::shows_older_page(why));
                     match offers_downloads(&trouble, cx) {
-                        true => notice.button(texts::show_downloads(), |_, cx| {
+                        true => notice.leading(texts::show_downloads(), |_, cx| {
                             router::open(Route::Downloads, cx);
                         }),
                         false => notice,

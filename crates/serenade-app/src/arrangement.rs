@@ -1,6 +1,8 @@
 use gpui_kit::AnyWindowHandle;
 use serde::{Deserialize, Serialize};
 
+use crate::crash::Report;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Side {
     Queue,
@@ -16,13 +18,18 @@ pub enum Mini {
     Open(AnyWindowHandle),
 }
 
-/// Whether the main window is on the screen or only next to the clock.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Dialog {
+    CloseQuestion,
+    CrashReport(Report),
+}
+
+/// Whether the app has its main window or is only next to the clock.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Presence {
     #[default]
     Shown,
     Hidden,
-    NotYet,
 }
 
 #[derive(Debug, Default)]
@@ -34,7 +41,7 @@ pub struct Arrangement {
     pub main: Option<AnyWindowHandle>,
     pub presence: Presence,
     pub has_tray: bool,
-    pub asks_about_closing: bool,
+    pub dialog: Option<Dialog>,
 }
 
 impl Arrangement {

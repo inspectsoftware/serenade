@@ -1,4 +1,5 @@
 use std::{
+    panic::{self, AssertUnwindSafe},
     sync::{
         Arc, OnceLock,
         atomic::{AtomicU64, Ordering},
@@ -217,11 +218,15 @@ struct Job {
 
 impl Job {
     fn run(mut self) {
-        let end = match Decoder::open(&self.pieces, self.codec, self.start, &self.stop) {
+        let decoding = panic::catch_unwind(AssertUnwindSafe(|| self.decode_all()));
+        let _ = self.progress.end.set(decoding.unwrap_or(End::Damaged));
+    }
+
+    fn decode_all(&mut self) -> End {
+        match Decoder::open(&self.pieces, self.codec, self.start, &self.stop) {
             Ok(decoder) => self.decode(decoder),
             Err(end) => end,
-        };
-        let _ = self.progress.end.set(end);
+        }
     }
 
     fn decode(&mut self, mut decoder: Decoder) -> End {

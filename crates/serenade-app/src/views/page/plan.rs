@@ -13,8 +13,6 @@ pub const COMPACT_ROW: f32 = 28.0;
 pub const TABLE_HEAD: f32 = 32.0;
 pub const TILE: f32 = 46.0;
 pub const TILE_GAP: f32 = 10.0;
-pub const HEADER_COVER: f32 = 180.0;
-pub const SMALL_HEADER_COVER: f32 = 120.0;
 pub const CARD_TEXT: f32 = 50.0;
 pub const ABOUT_LINE: f32 = 20.0;
 pub const BEST: f32 = 112.0;
@@ -29,7 +27,9 @@ pub const UNDER_SECTION: f32 = 24.0;
 const CHIPS: f32 = 52.0;
 const ABOVE_PAGE: f32 = 22.0;
 pub const PLAIN_HEADER: f32 = 40.0;
+const HEADER_LABELS_FIT: f32 = 700.0;
 const LARGE_HEADER_FITS: f32 = 560.0;
+const HEADER_BUTTONS_FIT: f32 = 500.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Line {
@@ -100,11 +100,37 @@ pub fn tile_columns(width: f32) -> usize {
     (((width + TILE_GAP) / (LEAST_TILE + TILE_GAP)) as usize).max(1)
 }
 
-pub fn header_cover(width: f32) -> f32 {
-    if width < LARGE_HEADER_FITS {
-        SMALL_HEADER_COVER
-    } else {
-        HEADER_COVER
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HeaderShape {
+    pub height: f32,
+    pub cover: f32,
+    pub gap: f32,
+    pub title: f32,
+    pub has_labels: bool,
+    pub has_every_button: bool,
+}
+
+impl HeaderShape {
+    pub fn fitting(width: f32) -> Self {
+        let has_every_button = width >= HEADER_BUTTONS_FIT;
+        if width >= LARGE_HEADER_FITS {
+            return Self {
+                height: 180.0,
+                cover: 180.0,
+                gap: 22.0,
+                title: 30.0,
+                has_labels: width >= HEADER_LABELS_FIT,
+                has_every_button,
+            };
+        }
+        Self {
+            height: 144.0,
+            cover: if has_every_button { 144.0 } else { 96.0 },
+            gap: if has_every_button { 22.0 } else { 16.0 },
+            title: 24.0,
+            has_labels: false,
+            has_every_button,
+        }
     }
 }
 
@@ -125,7 +151,7 @@ impl Plan {
         plan.add(Line::Space, ABOVE_PAGE);
         if let Some(header) = &content.header {
             let height = match header.cover {
-                Some(_) => header_cover(room.width),
+                Some(_) => HeaderShape::fitting(room.width).height,
                 None => PLAIN_HEADER,
             };
             plan.add(Line::Header, height + UNDER_SECTION);

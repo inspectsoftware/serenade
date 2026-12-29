@@ -23,7 +23,10 @@ use crate::{
     keys::CloseTop,
     menus, texts,
     theme::Look,
-    ui::{Button, FADED, Icon, IconButton, Track, TrackEvent, icon, link_text, u},
+    ui::{
+        Button, EdgeExt, FADED, Icon, IconButton, Track, TrackEvent, heading, icon, scrolling,
+        text_button, u,
+    },
 };
 
 const SPEED_STEP: u16 = 5;
@@ -180,11 +183,13 @@ impl SoundPanel {
             (None, Some(name)) => name.clone().into(),
             (None, None) => texts::preset_custom(),
         };
-        let choose = Button::new("preset", label)
+        let choose = Button::new("preset", label.clone())
+            .told_as(texts::equalizer_preset_is(label.to_string()))
             .icon(Icon::Down)
             .off_because(why_off.cloned())
             .press(|event: &ClickEvent, window, cx| {
-                menus::show(event.position(), window, cx, |menu, _, cx| {
+                let told = texts::equalizer_presets();
+                menus::show(told, event.position(), window, cx, |menu, _, cx| {
                     with_presets(menu, cx)
                 });
             });
@@ -236,6 +241,7 @@ impl SoundPanel {
                     .items_center()
                     .rounded(u(corners))
                     .bg(raised.opacity(0.7))
+                    .edged(look)
                     .child(
                         Input::new(name)
                             .appearance(false)
@@ -290,7 +296,7 @@ impl SoundPanel {
 
     fn columns(&self, curve: &Curve, is_off: bool, cx: &App) -> impl IntoElement + use<> {
         let look = Look::of(cx);
-        let (muted, line) = (look.muted, look.text.opacity(0.14));
+        let (muted, line) = (look.muted, look.line());
         let columns = self.bands.iter().zip(BANDS).zip(curve.bands);
         let columns = columns.map(|((track, frequency), value)| {
             div()
@@ -325,14 +331,14 @@ impl SoundPanel {
 }
 
 impl Render for SoundPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let playing = Desk::of(cx).playing.read(cx);
         let (tune, sleep) = (playing.now().tune, playing.now().sleep);
         let why_off = playing.why_official().map(|_| texts::sound_rests());
         let equalizer = Desk::of(cx).preferences.read(cx).settings();
         let equalizer = equalizer.equalizer.clone();
         let look = Look::of(cx);
-        let (muted, line) = (look.muted, look.text.opacity(0.1));
+        let (muted, line) = (look.muted, look.line());
         let reason = why_off.clone().map(|reason| {
             div()
                 .id("sound-rests")
@@ -347,7 +353,8 @@ impl Render for SoundPanel {
                 .child(div().flex_1().min_w_0().child(reason))
         });
         let back = (!tune.is_normal() && why_off.is_none()).then(|| {
-            div().text_size(u(13.0)).child(link_text(
+            div().text_size(u(13.0)).child(text_button(
+                texts::normal_tune(),
                 "normal-tune",
                 texts::normal_tune(),
                 |_, _, cx| Desk::play(cx, Command::SetTune(Tune::default())),
@@ -365,11 +372,9 @@ impl Render for SoundPanel {
             .flex_col()
             .child(bare_head(texts::sound(), back, Side::Sound))
             .child(
-                div()
-                    .id("sound-controls")
+                scrolling(div().id("sound-controls"), "sound-scroll", window, cx)
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
                     .pt(u(6.0))
                     .pb(u(12.0))
                     .pl(u(16.0))
@@ -389,7 +394,8 @@ impl Render for SoundPanel {
 
 pub fn sleep_menu(event: &ClickEvent, window: &mut Window, cx: &mut App) {
     let running = Desk::of(cx).playing.read(cx).now().sleep;
-    menus::show(event.position(), window, cx, |menu, _, _| {
+    let told = texts::sleep_timer();
+    menus::show(told, event.position(), window, cx, |menu, _, _| {
         let set = |rule: Option<SleepRule>| {
             move |_: &mut Window, cx: &mut App| Desk::play(cx, Command::SetSleepTimer(rule))
         };
@@ -446,7 +452,8 @@ fn sleep_row(sleep: Option<Sleep>) -> impl IntoElement {
     let label = sleep.map_or_else(texts::sleep_off, sleep_label);
     section_head(texts::sleep_timer()).h(u(36.0)).child(
         div().min_w_0().child(
-            Button::new("sleep", label)
+            Button::new("sleep", label.clone())
+                .told_as(texts::sleep_timer_is(label.to_string()))
                 .icon(Icon::Down)
                 .press(sleep_menu),
         ),
@@ -489,7 +496,7 @@ fn section_head(title: SharedString) -> gpui_kit::Div {
             div()
                 .flex_none()
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
+                .child(heading(title)),
         )
 }
 

@@ -13,8 +13,7 @@ use crate::catalogue::{Catalogue, Trouble};
 
 const LARGEST_SIDE: u32 = 4096;
 const LARGEST_PICTURE: u64 = 80 << 20;
-const MOST_BYTES: usize = 48 << 20;
-const BYTES_AFTER_CLEANING: usize = MOST_BYTES / 10 * 7;
+const USUAL_LIMIT: usize = 24 << 20;
 const AT_ONCE: usize = 12;
 const DRAWS_WAITED: u64 = 2;
 
@@ -24,6 +23,7 @@ pub struct Covers {
     waiting: Vec<(Key, Cover)>,
     loading: usize,
     bytes: usize,
+    limit: usize,
     draw: u64,
     full_draw: Option<u64>,
 }
@@ -62,6 +62,7 @@ impl Covers {
             waiting: Vec::new(),
             loading: 0,
             bytes: 0,
+            limit: USUAL_LIMIT,
             draw: 0,
             full_draw: None,
         }
@@ -129,6 +130,14 @@ impl Covers {
         cx.notify();
     }
 
+    /// For an app without windows. The pictures come back from the disk.
+    pub fn let_go_of_all(&mut self) {
+        self.full_draw = None;
+        self.bytes = 0;
+        self.known
+            .retain(|_, state| !matches!(state, State::Ready { .. }));
+    }
+
     fn load_next(&mut self, cx: &mut Context<Self>) {
         while self.loading < AT_ONCE
             && let Some((key, cover)) = self.waiting.pop()
@@ -183,10 +192,20 @@ impl Covers {
     }
 
     fn make_room(&mut self, cx: &mut App) {
-        if self.bytes > MOST_BYTES && self.full_draw.is_none() {
+        if self.bytes > self.limit && self.full_draw.is_none() {
             self.full_draw = Some(self.draw + 1);
             cx.refresh_windows();
         }
+    }
+
+    fn bytes_seen_since(&self, draw: u64) -> usize {
+        let states = self.known.values();
+        states
+            .filter_map(|state| match state {
+                State::Ready { used_in, bytes, .. } if *used_in >= draw => Some(*bytes),
+                _ => None,
+            })
+            .sum()
     }
 
     fn let_go_of_unseen(&mut self, full_draw: u64, window: &mut Window, cx: &mut App) {
@@ -201,8 +220,9 @@ impl Covers {
             })
             .collect();
         unseen.sort_by_key(|(used_in, _)| *used_in);
+        self.limit = limit_for(self.bytes_seen_since(full_draw));
         for (_, key) in unseen {
-            if self.bytes <= BYTES_AFTER_CLEANING {
+            if self.bytes <= self.limit / 10 * 7 {
                 break;
             }
             if let Some(State::Ready { picture, bytes, .. }) = self.known.remove(&key) {
@@ -211,6 +231,11 @@ impl Covers {
             }
         }
     }
+}
+
+/// A large screen shows more than the usual limit at once and has to scroll back smoothly too.
+fn limit_for(seen: usize) -> usize {
+    USUAL_LIMIT.max(seen * 2)
 }
 
 fn read(bytes: &Bytes) -> Result<RgbaImage, ImageError> {

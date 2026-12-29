@@ -76,6 +76,12 @@ impl Colour {
         }
     }
 
+    pub fn towards(self, other: Self, part: f32) -> Self {
+        Self(std::array::from_fn(|at| {
+            self.0[at] + (other.0[at] - self.0[at]) * part
+        }))
+    }
+
     pub fn contrast(self, other: Self) -> f32 {
         let (one, two) = (self.luminance(), other.luminance());
         (one.max(two) + 0.05) / (one.min(two) + 0.05)

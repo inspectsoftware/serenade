@@ -1,7 +1,9 @@
 mod accounts;
 mod clerk;
 mod connections;
+mod crash;
 mod downloads;
+mod keyboard;
 mod sound;
 mod switchboard;
 mod system;
@@ -55,7 +57,8 @@ use crate::{
     catalogue::{Answer, Catalogue, Trouble},
     desk::{Backstage, Desk, Shown},
     downloads::SaverLine,
-    keys,
+    keys, main_window,
+    notices::Notice,
     playing::Remote,
     registry::Reception,
     router::{self, Part, Route},
@@ -242,7 +245,7 @@ struct Stand {
     position: watch::Sender<Position>,
     saver: watch::Sender<SavingView>,
     orders: Arc<Mutex<Vec<Order>>>,
-    _folder: TempDir,
+    folder: TempDir,
 }
 
 impl Stand {
@@ -331,6 +334,7 @@ impl Stand {
             let (playing, downloads) = (desk.playing.clone(), desk.downloads.clone());
             playing.update(cx, |playing, cx| playing.connect(remote, cx));
             downloads.update(cx, |downloads, cx| downloads.connect(line, cx));
+            main_window::watch(cx);
             let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(width), px(height)));
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -356,8 +360,13 @@ impl Stand {
             position,
             saver,
             orders,
-            _folder: folder,
+            folder,
         }
+    }
+
+    /// The window that was opened last, after this stand's window was closed.
+    fn look_for_the_window(&mut self, cx: &TestAppContext) {
+        self.window = *cx.windows().last().unwrap();
     }
 
     fn act<R>(&self, cx: &mut TestAppContext, act: impl FnOnce(&mut Window, &mut App) -> R) -> R {
@@ -369,6 +378,10 @@ impl Stand {
             .unwrap();
         cx.run_until_parked();
         outcome
+    }
+
+    fn sees_id(&self, id: &'static str, cx: &mut TestAppContext) -> bool {
+        self.act(cx, |window, _| window.try_find(id).is_some())
     }
 
     async fn see(&self, id: &'static str, cx: &mut TestAppContext) {
@@ -696,6 +709,50 @@ async fn blocked_songs_say_why_and_do_not_play(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+async fn header_buttons_fit_in_every_window(cx: &mut TestAppContext) {
+    for [width, text_percent] in [
+        [760.0, 150.0],
+        [760.0, 120.0],
+        [760.0, 100.0],
+        [900.0, 100.0],
+        [1060.0, 100.0],
+        [1096.0, 100.0],
+        [1920.0, 150.0],
+    ] {
+        let stand = Stand::sized([width, 700.0], cx).await;
+        stand.clerk.sign_in_someone();
+        cx.update(|cx| {
+            Look::change(cx, |wishes| {
+                wishes.windows.text_scale = text_percent / 100.0
+            });
+        });
+        stand.press(&["q"], cx);
+        for page in [ALBUM, ARTIST, LONG_PLAYLIST] {
+            stand.open(Route::Page(page_link(page)), cx).await;
+            let room = stand.act(cx, |window, _| window.find("page").bounds());
+            let mut found = 0;
+            for id in [
+                "play", "shuffle", "radio", "follow", "edit", "download", "more",
+            ] {
+                let button = stand.act(cx, |window, _| window.within("page").try_find(id));
+                let Some(button) = button.map(|button| button.bounds()) else {
+                    continue;
+                };
+                found += 1;
+                assert!(
+                    button.left() >= room.left() && button.right() <= room.right(),
+                    "{id} of {page} at {width}, {text_percent} %: {button:?} in {room:?}"
+                );
+            }
+            assert!(found >= 2, "{page}: {found}");
+        }
+        cx.update_window(stand.window, |_, window, _| window.remove_window())
+            .unwrap();
+        cx.run_until_parked();
+    }
+}
+
+#[gpui_kit::test]
 async fn playback_controls_fit_in_every_window(cx: &mut TestAppContext) {
     for [width, height, text_percent] in [
         [760.0, 520.0, 100.0],
@@ -719,6 +776,10 @@ async fn playback_controls_fit_in_every_window(cx: &mut TestAppContext) {
             "seek",
             "backup-player",
             "queue",
+            "shuffle",
+            "repeat",
+            "mute",
+            "settings",
         ] {
             let bounds = stand.act(cx, |window, _| window.find(id).bounds());
             let is_inside = bounds.left() >= px(0.0)
@@ -730,6 +791,18 @@ async fn playback_controls_fit_in_every_window(cx: &mut TestAppContext) {
                 "{id} at {width}×{height}, {text_percent} %: {bounds:?}"
             );
         }
+        let [cover, shuffle, repeat, lyrics, settings, footer] = [
+            "playing-cover",
+            "shuffle",
+            "repeat",
+            "lyrics-button",
+            "settings",
+            "footer",
+        ]
+        .map(|id| stand.act(cx, |window, _| window.find(id).bounds()));
+        assert!(cover.right() <= shuffle.left(), "{width} {text_percent}");
+        assert!(repeat.right() <= lyrics.left(), "{width} {text_percent}");
+        assert!(settings.bottom() <= footer.top(), "{width} {text_percent}");
         cx.update_window(stand.window, |_, window, _| window.remove_window())
             .unwrap();
         cx.run_until_parked();
@@ -988,7 +1061,7 @@ async fn the_mini_player_plays_and_leads_back(cx: &mut TestAppContext) {
         mini::open(cx);
     });
     cx.run_until_parked();
-    assert_eq!(cx.windows().len(), 2);
+    assert_eq!(cx.windows().len(), 1);
     let mini = Stand {
         window: *cx.windows().last().unwrap(),
         ..stand
@@ -1000,6 +1073,40 @@ async fn the_mini_player_plays_and_leads_back(cx: &mut TestAppContext) {
     assert_eq!(cx.windows().len(), 1);
     let mini = cx.update(|cx| Desk::of(cx).arrangement.read(cx).mini);
     assert_eq!(mini, Mini::Closed);
+}
+
+#[gpui_kit::test]
+async fn the_mini_player_tells_news_and_leads_to_the_window(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    cx.update(mini::open);
+    cx.run_until_parked();
+    let mini = Stand {
+        window: *cx.windows().last().unwrap(),
+        ..stand
+    };
+    cx.update(|cx| {
+        let again = |_: &mut Window, cx: &mut App| Desk::play(cx, Command::Play);
+        let notice = Notice::problem("No connection");
+        notice.button("Try again".into(), again).show(cx);
+    });
+    mini.see("notice", cx).await;
+    mini.act(cx, |window, cx| window.click("notice-button", cx));
+    assert_eq!(mini.sent(), [Command::Play]);
+    assert!(!mini.sees_id("notice", cx));
+    let is_closed = |cx: &mut TestAppContext| {
+        cx.update(|cx| Desk::of(cx).arrangement.read(cx).mini) == Mini::Closed
+    };
+    assert!(!is_closed(cx));
+    cx.update(|cx| {
+        Notice::problem("Needs an account")
+            .offering_sign_in()
+            .show(cx)
+    });
+    mini.act(cx, |window, cx| window.click("notice-button", cx));
+    cx.run_until_parked();
+    assert!(is_closed(cx));
+    let route = cx.update(|cx| Desk::of(cx).router.read(cx).route().cloned());
+    assert_eq!(route, Some(Route::SignIn));
 }
 
 #[gpui_kit::test]

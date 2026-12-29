@@ -1,12 +1,13 @@
 use gpui_kit::{
-    Context, Entity, FontWeight, MouseButton, Render, Window, component::TitleBar, div, prelude::*,
-    transparent_black,
+    App, Context, Div, Entity, FontWeight, MouseButton, Render, Window, component::TitleBar, div,
+    prelude::*, transparent_black,
 };
 use serenade_core::brand;
 
 use super::{
     account::{account_button, private_chip},
     search::SearchBox,
+    window_buttons::window_buttons,
 };
 use crate::{
     desk::Desk,
@@ -43,7 +44,7 @@ impl Render for TopBar {
             let back = div()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(back);
-            return bare_bar().child(back);
+            return bar(back, window, cx);
         }
         let is_wide = Frame::of(window, cx).has_wide_sidebar;
         let router = Desk::of(cx).router.read(cx);
@@ -88,7 +89,7 @@ impl Render for TopBar {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .children(private_chip(cx))
             .child(account_button(window, cx));
-        bare_bar().child(
+        bar(
             div()
                 .flex()
                 .flex_1()
@@ -99,14 +100,24 @@ impl Render for TopBar {
                 .child(self.search.clone())
                 .child(div().flex_1())
                 .child(end),
+            window,
+            cx,
         )
     }
 }
 
-pub fn bare_bar() -> TitleBar {
-    TitleBar::new()
+pub fn bar(content: impl IntoElement, window: &Window, cx: &App) -> Div {
+    let moves_window = TitleBar::new()
+        .window_controls(false)
         .h(u(TITLE_BAR))
         .pl(u(10.0))
         .border_b_0()
         .bg(transparent_black())
+        .child(content);
+    div()
+        .flex_none()
+        .flex()
+        .h(u(TITLE_BAR))
+        .child(div().flex_1().min_w_0().child(moves_window))
+        .children(window_buttons(window, cx))
 }

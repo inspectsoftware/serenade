@@ -3,11 +3,13 @@ mod cover;
 mod flowing;
 mod glide;
 mod icon;
+mod scroll;
+mod spoken;
 mod text;
 mod track;
 
 use gpui_kit::{
-    AnyView, App, Empty, Rems, SharedString, StyleRefinement, Styled, Window,
+    AnyView, App, Empty, Hsla, Rems, SharedString, StyleRefinement, Styled, Window,
     component::tooltip::Tooltip, point, prelude::*, px, rems,
 };
 
@@ -17,7 +19,9 @@ pub use self::{
     flowing::{Flowing, in_reading_order},
     glide::glide,
     icon::{Assets, Icon, icon},
-    text::{chip, link_text},
+    scroll::{ControlExt, scrolling, scrolling_sideways},
+    spoken::SpokenExt,
+    text::{chip, heading, link_text, link_told_as, prose, text_button},
     track::{Track, TrackEvent},
 };
 use crate::{desk::Desk, theme::Look};
@@ -27,6 +31,36 @@ const DESIGN_REM: f32 = 16.0;
 pub fn u(design_pixels: f32) -> Rems {
     rems(design_pixels / DESIGN_REM)
 }
+
+#[derive(Clone, Copy)]
+pub struct Edges(Option<[Hsla; 2]>);
+
+impl From<&Look> for Edges {
+    fn from(look: &Look) -> Self {
+        Self(look.is_high_contrast.then_some([look.text, look.accent]))
+    }
+}
+
+/// Lines that only high contrast needs, where all grounds are nearly the same.
+pub trait EdgeExt: Styled + Sized {
+    fn edged(self, edges: impl Into<Edges>) -> Self {
+        self.lined(edges.into().0.map(|[text, _]| text))
+    }
+
+    /// Shows that this one is chosen or plays now.
+    fn marked(self, edges: impl Into<Edges>) -> Self {
+        self.lined(edges.into().0.map(|[_, accent]| accent))
+    }
+
+    fn lined(self, colour: Option<Hsla>) -> Self {
+        match colour {
+            Some(colour) => self.border_1().border_color(colour),
+            None => self,
+        }
+    }
+}
+
+impl<E: Styled> EdgeExt for E {}
 
 pub fn tip(text: SharedString) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     move |window, cx| {

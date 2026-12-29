@@ -1,16 +1,20 @@
 use std::{
+    collections::VecDeque,
     fs::{self, File, OpenOptions},
     io::{self, Write},
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
 };
 
 use tracing_appender::non_blocking::WorkerGuard;
-use tracing_subscriber::filter::LevelFilter;
+use tracing_subscriber::{filter::LevelFilter, fmt::writer::MakeWriterExt};
 
 const HIDDEN: &str = "***";
 const LARGEST_FILE: u64 = 2 << 20;
 const FILES: usize = 5;
 const LONGEST_PLAIN_WORD: usize = 40;
+const RECENT_LINES: usize = 100;
+const HOMES: &str = "users";
 const SECRET_LINES: [&str; 6] = [
     "cookie",
     "set-cookie",
@@ -20,6 +24,8 @@ const SECRET_LINES: [&str; 6] = [
     "x-goog-visitor-id",
 ];
 
+static RECENT: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
+
 #[must_use = "the log ends when this is dropped"]
 pub struct Log(#[expect(dead_code, reason = "its drop writes the last lines")] WorkerGuard);
 
@@ -28,10 +34,37 @@ pub fn start(folder: &Path) -> io::Result<Log> {
     tracing_subscriber::fmt()
         .with_max_level(LevelFilter::INFO)
         .with_ansi(false)
-        .with_writer(writer)
+        .with_writer(writer.and(|| Recent))
         .try_init()
         .map_err(io::Error::other)?;
     Ok(Log(guard))
+}
+
+/// The last lines of the log, with everything personal hidden. Empty while a line is written.
+pub fn recent() -> Vec<String> {
+    let lines = RECENT.try_lock().map(|lines| lines.clone());
+    let lines = lines.unwrap_or_default();
+    lines
+        .iter()
+        .map(|line| hide_person(&redact(line)))
+        .collect()
+}
+
+struct Recent;
+
+impl Write for Recent {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let mut lines = RECENT.lock().unwrap_or_else(PoisonError::into_inner);
+        if lines.len() == RECENT_LINES {
+            lines.pop_front();
+        }
+        lines.push_back(String::from_utf8_lossy(bytes).trim_end().to_owned());
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 struct LogFiles {
@@ -97,6 +130,30 @@ pub fn redact(text: &str) -> String {
     text.split_inclusive('\n').map(redact_line).collect()
 }
 
+/// Hides whose folder a path leads to.
+pub fn hide_person(text: &str) -> String {
+    let is_between = |c: char| c == '\\' || c == '/';
+    let mut safe = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(end) = rest.find(is_between) {
+        let (part, after) = rest.split_at(end);
+        let leads_to_homes = part
+            .get(part.len().saturating_sub(HOMES.len())..)
+            .is_some_and(|name| name.eq_ignore_ascii_case(HOMES));
+        safe += part;
+        let name = after.trim_start_matches(is_between);
+        safe += &after[..after.len() - name.len()];
+        rest = name;
+        if leads_to_homes {
+            let is_after = |c: char| is_between(c) || "\"\r\n".contains(c);
+            let person = name.find(is_after).unwrap_or(name.len());
+            safe += HIDDEN;
+            rest = &name[person..];
+        }
+    }
+    safe + rest
+}
+
 fn redact_line(line: &str) -> String {
     let is_between = |c: char| c.is_whitespace() || "\"'`,;()[]{}<>".contains(c);
     let mut safe = String::with_capacity(line.len());
@@ -130,7 +187,7 @@ fn redact_word(word: &str) -> String {
     {
         return format!("{name}={HIDDEN}");
     }
-    if looks_random(word) {
+    if looks_random(word) || is_mail_address(word) {
         return HIDDEN.to_owned();
     }
     word.to_owned()
@@ -140,6 +197,11 @@ fn is_secret_name(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     let parts = ["sid", "token", "secret", "password", "login_info", "psidts"];
     name.starts_with("__secure-") || parts.iter().any(|part| name.ends_with(part))
+}
+
+fn is_mail_address(word: &str) -> bool {
+    word.split_once('@')
+        .is_some_and(|(name, host)| !name.is_empty() && host.contains('.'))
 }
 
 fn looks_random(word: &str) -> bool {
@@ -169,6 +231,7 @@ mod tests {
             format!("access_token={PLANTED} rest"),
             format!("visitor={random}"),
             format!("visitor {random}"),
+            format!("signed in as {PLANTED}@example.com."),
         ] {
             let safe = redact(&line);
             assert!(!safe.contains(PLANTED), "{safe}");
@@ -189,6 +252,23 @@ mod tests {
         }
         let url = "asked https://music.youtube.com/x?y=1 twice\n";
         assert_eq!(redact(url), "asked https://music.youtube.com/*** twice\n");
+    }
+
+    #[test]
+    fn a_path_does_not_tell_whose_it_is() {
+        for (path, safe) in [
+            (
+                r"at C:\Users\Planted Name\AppData",
+                r"at C:\Users\***\AppData",
+            ),
+            (r#""c:\\users\\planted\\x""#, r#""c:\\users\\***\\x""#),
+            ("C:/Users/planted\nnext", "C:/Users/***\nnext"),
+            (r"src\views\page.rs:4", r"src\views\page.rs:4"),
+            (r"é\users", r"é\users"),
+            ("", ""),
+        ] {
+            assert_eq!(hide_person(path), safe);
+        }
     }
 
     #[test]
@@ -214,6 +294,12 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let log = start(folder.path()).unwrap();
         tracing::warn!(way = "visionos.file", "asking https://a.example/{PLANTED}");
+        (0..RECENT_LINES).for_each(|number| tracing::info!("line {number}"));
+        let recent = recent();
+        assert_eq!(recent.len(), RECENT_LINES);
+        assert!(recent.last().unwrap().ends_with("line 99"), "{recent:?}");
+        tracing::warn!("asking https://a.example/{PLANTED}");
+        assert!(super::recent().last().unwrap().ends_with("a.example/***"));
         drop(log);
         let text = fs::read_to_string(path(folder.path(), 0)).unwrap();
         assert!(

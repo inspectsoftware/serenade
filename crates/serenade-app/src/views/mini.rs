@@ -1,7 +1,7 @@
 use gpui_kit::{
-    App, Bounds, Context, Entity, FocusHandle, Focusable, FontWeight, Pixels, Render, Role,
-    SharedString, TestSupportExt, Window, WindowBounds, WindowControlArea, WindowOptions, div,
-    point, prelude::*, px, size,
+    App, Bounds, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, Pixels, Render,
+    Role, SharedString, TestSupportExt, Window, WindowBounds, WindowControlArea, WindowOptions,
+    div, point, prelude::*, px, size,
 };
 use serenade_core::brand;
 use serenade_win::WindowId;
@@ -12,10 +12,10 @@ use crate::{
     desk::Desk,
     keys::{APP, CloseTop, ToggleMini},
     main_window,
-    notices::Notice,
+    notices::{Notice, Notices},
     texts,
     theme::Look,
-    ui::{Icon, IconButton, cover, in_reading_order, u},
+    ui::{Icon, IconButton, SpokenExt, cover, in_reading_order, text_button, u},
     views::page::all_names,
     window_memory::place_on_screen,
 };
@@ -53,7 +53,7 @@ pub fn open(cx: &mut App) {
         app_id: Some(brand::APP_USER_MODEL_ID.to_owned()),
         ..WindowOptions::default()
     };
-    let opening = gpui_kit::open_window(options, cx, move |window, cx| {
+    let opening = main_window::open_any(options, cx, |window, cx| {
         window.set_window_title(brand::NAME);
         window.on_window_should_close(cx, |_, cx| {
             leave(cx);
@@ -62,7 +62,7 @@ pub fn open(cx: &mut App) {
         cx.new(|cx| MiniPlayer::new(window, cx))
     });
     cx.spawn(async move |cx| match opening.await {
-        Ok((mini, _)) => cx.update(|cx| {
+        Ok(mini) => cx.update(|cx| {
             Desk::arrange(cx, |arrangement| arrangement.mini = Mini::Open(mini));
             if let Some(main) = main {
                 let _ = main.update(cx, |_, window, cx| main_window::hide(window, cx));
@@ -84,10 +84,56 @@ pub fn leave(cx: &mut App) {
         return;
     };
     cx.defer(move |cx| {
-        Desk::arrange(cx, |arrangement| arrangement.mini = Mini::Closed);
-        let _ = mini.update(cx, |_, window, _| window.remove_window());
-        main_window::show(cx);
+        let bringing = main_window::bring(cx);
+        cx.spawn(async move |cx| {
+            if bringing.await {
+                cx.update(|cx| {
+                    Desk::arrange(cx, |arrangement| arrangement.mini = Mini::Closed);
+                    let _ = mini.update(cx, |_, window, _| window.remove_window());
+                });
+            }
+        })
+        .detach();
     });
+}
+
+fn notice(notice: Notice, cx: &App) -> impl IntoElement + use<> {
+    let leads_to_window = notice.leads_to_window;
+    let button = notice.button.map(|(label, _)| {
+        let press = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            Notices::press(window, cx);
+            if leads_to_window {
+                leave(cx);
+            }
+        };
+        div()
+            .flex_none()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(Look::of(cx).accent)
+            .child(text_button(
+                label.clone(),
+                "notice-button",
+                label,
+                press,
+                cx,
+            ))
+    });
+    let role = if notice.is_problem {
+        Role::Alert
+    } else {
+        Role::Status
+    };
+    div()
+        .id("notice")
+        .role(role)
+        .aria_label(notice.text.clone())
+        .test_support()
+        .flex()
+        .gap(u(10.0))
+        .text_size(u(12.5))
+        .child(div().flex_1().min_w_0().line_clamp(3).child(notice.text))
+        .children(button)
+        .told_at_once(notice.is_problem)
 }
 
 fn keep_on_top(is_on_top: bool, window: &Window, cx: &App) {
@@ -122,9 +168,11 @@ impl MiniPlayer {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let desk = Desk::of(cx);
         let (playing, singing) = (desk.playing.clone(), desk.singing.clone());
+        let notices = desk.notices.clone();
         let preferences = desk.preferences.clone();
         cx.observe(&playing, |_, _, cx| cx.notify()).detach();
         cx.observe(&singing, |_, _, cx| cx.notify()).detach();
+        cx.observe(&notices, |_, _, cx| cx.notify()).detach();
         cx.observe_in(&preferences, window, |_, preferences, window, cx| {
             let is_on_top = preferences.read(cx).settings().mini_on_top;
             keep_on_top(is_on_top, window, cx);
@@ -212,38 +260,42 @@ impl Render for MiniPlayer {
                     .size(14.0, 26.0)
                     .press(|_, _, cx| leave(cx)),
             );
+        let title = div()
+            .pr(u(56.0))
+            .truncate()
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(title);
         let words = div()
             .window_control_area(WindowControlArea::Drag)
             .flex_1()
             .min_h_0()
-            .child(
-                div()
-                    .pr(u(56.0))
-                    .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title),
-            )
-            .child(
-                div()
-                    .pr(u(56.0))
-                    .truncate()
-                    .text_size(u(13.0))
-                    .text_color(muted)
-                    .child(artists),
-            )
-            .children(ad)
-            .children(line.map(|line| {
-                div()
-                    .id("mini-line")
-                    .role(Role::Status)
-                    .aria_label(line.clone())
-                    .mt(u(5.0))
-                    .truncate()
-                    .text_size(u(13.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(accent)
-                    .child(in_reading_order(&line))
-            }));
+            .child(title);
+        let notice = Desk::of(cx).notices.read(cx).shown().cloned();
+        let words = match notice {
+            Some(notice) => words.child(self::notice(notice, cx)),
+            None => words
+                .child(
+                    div()
+                        .pr(u(56.0))
+                        .truncate()
+                        .text_size(u(13.0))
+                        .text_color(muted)
+                        .child(artists),
+                )
+                .children(ad)
+                .children(line.map(|line| {
+                    div()
+                        .id("mini-line")
+                        .role(Role::Status)
+                        .aria_label(line.clone())
+                        .mt(u(5.0))
+                        .truncate()
+                        .text_size(u(13.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(accent)
+                        .child(in_reading_order(&line))
+                })),
+        };
         let root = div()
             .id("mini")
             .key_context(APP)

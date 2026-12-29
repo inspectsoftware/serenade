@@ -2,8 +2,8 @@ use windows::{
     UI::ViewManagement::UISettings,
     Win32::{
         Graphics::Gdi::{
-            COLOR_BTNFACE, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW, COLOR_WINDOWTEXT,
-            GetSysColor, SYS_COLOR_INDEX,
+            COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW, COLOR_WINDOWTEXT, GetSysColor,
+            SYS_COLOR_INDEX,
         },
         UI::{
             Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
@@ -17,7 +17,6 @@ use windows::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ContrastColours {
     pub ground: [u8; 3],
-    pub raised: [u8; 3],
     pub text: [u8; 3],
     pub accent: [u8; 3],
     pub on_accent: [u8; 3],
@@ -26,7 +25,6 @@ pub struct ContrastColours {
 pub fn contrast_colours() -> Option<ContrastColours> {
     is_high_contrast().then(|| ContrastColours {
         ground: system_colour(COLOR_WINDOW),
-        raised: system_colour(COLOR_BTNFACE),
         text: system_colour(COLOR_WINDOWTEXT),
         accent: system_colour(COLOR_HIGHLIGHT),
         on_accent: system_colour(COLOR_HIGHLIGHTTEXT),

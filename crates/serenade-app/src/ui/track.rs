@@ -1,10 +1,10 @@
 use std::ops::Range;
 
 use gpui_kit::{
-    App, Bounds, Context, EventEmitter, FocusHandle, Focusable, IntoElement, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Orientation, Pixels, Point, Render,
-    Role, ScrollDelta, ScrollEvent, SharedString, TestSupportExt, Window, canvas, div, prelude::*,
-    px, relative,
+    AccessibleAction, App, Bounds, Context, EventEmitter, FocusHandle, Focusable, IntoElement,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Orientation, Pixels,
+    Point, Render, Role, ScrollDelta, ScrollEvent, SharedString, TestSupportExt, Window,
+    accesskit::ActionData, base::A11yDisabledExt, canvas, div, prelude::*, px, relative,
 };
 
 use super::{button::FADED, focus_ring, u};
@@ -155,6 +155,12 @@ impl Track {
         cx.notify();
     }
 
+    fn ask_for(&mut self, step: f32, cx: &mut Context<Self>) {
+        if !self.is_off {
+            self.set(step.round() / self.steps, cx);
+        }
+    }
+
     pub fn step(&mut self, steps: f32, cx: &mut Context<Self>) {
         let place = (self.value * self.steps).round() + steps;
         self.set(place / self.steps, cx);
@@ -189,7 +195,7 @@ impl Track {
 impl Render for Track {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = Look::of(cx);
-        let ground = look.text.opacity(0.22);
+        let ground = look.groove();
         let colour = if self.is_muted {
             look.muted
         } else {
@@ -267,6 +273,14 @@ impl Render for Track {
                 )
             })
             .on_key_down(cx.listener(Self::key))
+            .on_a11y_action(AccessibleAction::SetValue, {
+                let track = cx.entity();
+                move |value, _, cx| {
+                    if let Some(ActionData::NumericValue(value)) = value {
+                        track.update(cx, |track, cx| track.ask_for(*value as f32, cx));
+                    }
+                }
+            })
             .child(
                 div()
                     .relative()
@@ -307,6 +321,7 @@ impl Render for Track {
                     }),
             )
             .child(hold.absolute().size_full())
+            .a11y_disabled(is_off)
     }
 }
 

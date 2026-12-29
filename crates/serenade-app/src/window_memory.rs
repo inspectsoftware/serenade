@@ -59,9 +59,18 @@ impl WindowMemory {
             place: Some([bounds.left() / px(1.0), bounds.top() / px(1.0)]),
             size: [bounds.size.width / px(1.0), bounds.size.height / px(1.0)],
             is_maximized: matches!(shown, WindowBounds::Maximized(_)),
+            ..Self::default()
+        }
+        .without_window(arrangement, hues)
+    }
+
+    /// Takes what is known without a window, and keeps the place of the last one.
+    pub fn without_window(self, arrangement: &Arrangement, hues: Hues) -> Self {
+        Self {
             side: arrangement.side_behind(),
             mini_place: arrangement.mini_place,
             hues,
+            ..self
         }
     }
 

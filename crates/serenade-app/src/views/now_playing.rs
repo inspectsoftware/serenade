@@ -14,7 +14,7 @@ use crate::{
     router::{self, Route},
     texts,
     theme::Look,
-    ui::{cover, link_text, u},
+    ui::{cover, heading, link_text, prose, u},
 };
 
 pub struct NowPlaying {
@@ -58,7 +58,7 @@ impl Render for NowPlaying {
                         },
                         cx,
                     ),
-                    None => div().truncate().child(name).into_any_element(),
+                    None => div().truncate().child(prose(name)).into_any_element(),
                 }
             });
             div()
@@ -70,7 +70,7 @@ impl Render for NowPlaying {
                         .font_weight(FontWeight::BOLD)
                         .line_clamp(2)
                         .text_ellipsis()
-                        .child(song.title.clone()),
+                        .child(heading(song.title.clone())),
                 )
                 .child(
                     div()

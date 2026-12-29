@@ -103,7 +103,7 @@ async fn the_status_on_discord_is_off_until_it_is_wanted(cx: &mut TestAppContext
         .send_replace(DiscordState::NotFound);
     cx.run_until_parked();
     let state = cx.update(|cx| connections::of(cx).discord());
-    assert_eq!(state, Some(DiscordState::NotFound));
+    assert_eq!(state, DiscordState::NotFound);
 }
 
 #[gpui_kit::test]

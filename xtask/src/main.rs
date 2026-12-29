@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
+mod access;
 mod accounts;
+mod app;
 mod check;
 mod fixtures;
 mod helper;
@@ -9,6 +11,7 @@ mod measure;
 mod play;
 mod probe;
 mod signing;
+mod soak;
 
 use std::process::ExitCode;
 
@@ -39,6 +42,10 @@ enum Task {
     Play(Songs),
     /// Measures the app's speed, memory and processor use, muted
     Measure(measure::Wishes),
+    /// Reads every view the way a screen reader does, and walks through it with Tab
+    Access(access::Wishes),
+    /// Lets the app play for hours, muted, and writes down what it uses
+    Soak(soak::Wishes),
     /// Draws the app's icon file from its picture
     Icons,
     /// Makes the three signing keys; asks for a password for each
@@ -56,6 +63,8 @@ fn main() -> ExitCode {
         Task::Probe(questions) => probe::run(&questions),
         Task::Play(songs) => play::run(&songs),
         Task::Measure(wishes) => measure::run(&wishes),
+        Task::Access(wishes) => access::run(&wishes),
+        Task::Soak(wishes) => soak::run(&wishes),
         Task::Icons => icons::draw(),
         Task::Keys(wanted) => signing::make_keys(&wanted),
         Task::SignRules(signing) => signing::sign_rules(&signing),

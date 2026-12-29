@@ -357,7 +357,7 @@ impl Household {
         };
         self.playlists.insert(0, playlist);
         Notice::news(texts::playlist_created(title))
-            .button(texts::open_page(), move |_, cx| {
+            .leading(texts::open_page(), move |_, cx| {
                 router::open(link.clone(), cx);
             })
             .show(cx);

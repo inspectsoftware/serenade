@@ -22,7 +22,7 @@ use crate::{
     notices::{Notice, blocked},
     texts,
     theme::Look,
-    ui::{Icon, IconButton, cover, focus_ring, icon, u},
+    ui::{EdgeExt, Icon, IconButton, cover, focus_ring, heading, icon, prose, u},
     views::page::all_names,
 };
 
@@ -199,7 +199,8 @@ impl QueuePanel {
         self.chosen = Some(entry);
         cx.notify();
         if let Some(song) = self.queue.entry(entry).map(|entry| entry.song.clone()) {
-            menus::show(at, window, cx, |menu, window, cx| {
+            let told = texts::more_about(song.title.clone());
+            menus::show(told, at, window, cx, |menu, window, cx| {
                 let remove = move |_: &mut Window, cx: &mut gpui_kit::App| {
                     Desk::play(cx, Command::Remove(vec![entry]));
                 };
@@ -279,7 +280,7 @@ impl QueuePanel {
                     .pb(u(6.0))
                     .text_size(u(13.0))
                     .text_color(Look::of(cx).muted)
-                    .child(texts::similar_songs())
+                    .child(heading(texts::similar_songs()))
                     .into_any_element(),
             })
             .collect()
@@ -326,7 +327,7 @@ impl QueuePanel {
             .gap(u(11.0))
             .rounded(u(corners))
             .cursor_pointer()
-            .when(is_now, |row| row.bg(raised.opacity(0.85)))
+            .when(is_now, |row| row.bg(raised.opacity(0.85)).marked(look))
             .hover(move |row| row.bg(raised.opacity(0.6)))
             .when(reason.is_some(), |row| row.opacity(0.5))
             .on_click(cx.listener(move |panel, _, _, cx| {
@@ -392,6 +393,7 @@ impl QueuePanel {
                             Icon::Close,
                             texts::remove_from_queue(),
                         )
+                        .told_as(texts::remove_it_from_queue(song.title.clone()))
                         .size(14.0, 26.0)
                         .without_tab_stop()
                         .press(cx.listener(move |panel, _, window, cx| {
@@ -436,11 +438,11 @@ impl Render for QueuePanel {
                     .ml(u(8.0))
                     .text_size(u(13.0))
                     .text_color(muted)
-                    .child(if is_finding {
+                    .child(prose(if is_finding {
                         texts::finding_similar()
                     } else {
                         texts::songs(count)
-                    }),
+                    })),
             )
             .child(
                 IconButton::new("save-queue", Icon::Playlist, texts::save_queue())
@@ -457,8 +459,8 @@ impl Render for QueuePanel {
             div()
                 .p(u(22.0))
                 .text_color(muted)
-                .child(texts::queue_is_empty())
-                .child(div().mt(u(6.0)).child(texts::queue_empty_hint()))
+                .child(prose(texts::queue_is_empty()))
+                .child(div().mt(u(6.0)).child(prose(texts::queue_empty_hint())))
                 .into_any_element()
         } else {
             div()

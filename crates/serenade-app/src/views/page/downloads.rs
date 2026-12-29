@@ -22,7 +22,7 @@ use crate::{
     router::Route,
     texts,
     theme::Look,
-    ui::{Button, Icon, IconButton, icon, tip, u},
+    ui::{Button, EdgeExt, Icon, IconButton, icon, prose, tip, u},
 };
 
 const MARK: f32 = 13.0;
@@ -164,6 +164,7 @@ impl PageView {
         if pin.is_liked_songs() && household::of(cx).signed_in().is_none() {
             return None;
         }
+        let told = texts::more_about(header.title.to_string());
         let button = match self.progress_note(cx) {
             Some(progress) => {
                 let is_done = progress == texts::downloaded();
@@ -176,12 +177,18 @@ impl PageView {
                     .on(true)
                     .press(move |event: &ClickEvent, window, cx| {
                         let pin = pin.clone();
-                        menus::show(event.position(), window, cx, move |menu, _, _| {
-                            let label = texts::remove_download();
-                            menu.item(menus::entry(Icon::Clear, label, move |_, cx| {
-                                downloads::remove(&pin, cx);
-                            }))
-                        });
+                        menus::show(
+                            told.clone(),
+                            event.position(),
+                            window,
+                            cx,
+                            move |menu, _, _| {
+                                let label = texts::remove_download();
+                                menu.item(menus::entry(Icon::Clear, label, move |_, cx| {
+                                    downloads::remove(&pin, cx);
+                                }))
+                            },
+                        );
                     })
             }
             None => IconButton::new("download", Icon::Download, texts::download())
@@ -280,6 +287,7 @@ impl PageView {
             .gap(u(14.0))
             .rounded(u(look.corners(10.0)))
             .bg(look.raised.opacity(0.5))
+            .edged(look)
             .child(picture)
             .child(
                 div()
@@ -296,7 +304,7 @@ impl PageView {
                             .truncate()
                             .text_size(u(13.0))
                             .text_color(look.muted)
-                            .child(hint),
+                            .child(prose(hint)),
                     ),
             )
             .children(button)

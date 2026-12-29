@@ -10,6 +10,7 @@ use crate::{
     catalogue::Catalogue,
     connections::{Connections, Lines},
     covers::Covers,
+    crash::Reports,
     downloads::{self, Downloads},
     household::{Household, ListenerChanged},
     menus::OpenMenu,
@@ -51,6 +52,7 @@ pub struct Desk {
 pub struct Shown {
     pub themes: Option<PathBuf>,
     pub logs: Option<PathBuf>,
+    pub crashes: Option<Reports>,
     pub window: Option<PathBuf>,
 }
 

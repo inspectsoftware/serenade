@@ -19,11 +19,7 @@ pub fn dress(look: &Look, cx: &mut App) {
     Theme::change(mode, None, cx);
     Theme::update(cx, |theme| {
         let hover = look.raised.opacity(0.6);
-        let line = if look.is_high_contrast {
-            look.text
-        } else {
-            look.text.opacity(0.12)
-        };
+        let line = look.line();
         let selection = look.accent.opacity(0.35);
         let close: Hsla = hsla(0.99, 0.75, 0.45, 1.0);
         theme.font_family = look.font.clone();

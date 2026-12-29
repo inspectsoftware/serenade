@@ -13,10 +13,13 @@ use windows::{
     core::{HSTRING, Result, factory},
 };
 
-use crate::WindowId;
+use crate::window::UnseenWindow;
 
 /// Shows what plays in Windows' media flyout and on the lock screen, and hears media keys.
-pub struct MediaControls(SystemMediaTransportControls);
+pub struct MediaControls {
+    controls: SystemMediaTransportControls,
+    _window: UnseenWindow,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MediaButton {
@@ -44,10 +47,9 @@ pub struct MediaTexts {
 }
 
 impl MediaControls {
-    pub fn new(
-        window: WindowId,
-        hear: impl Fn(MediaButton) + Send + Sync + Clone + 'static,
-    ) -> Result<Self> {
+    /// Call this on a thread that handles the messages of its windows.
+    pub fn new(hear: impl Fn(MediaButton) + Send + Sync + Clone + 'static) -> Result<Self> {
+        let window = UnseenWindow::new()?;
         let interop =
             factory::<SystemMediaTransportControls, ISystemMediaTransportControlsInterop>()?;
         let controls: SystemMediaTransportControls =
@@ -79,12 +81,15 @@ impl MediaControls {
                 Ok(())
             },
         ))?;
-        Ok(Self(controls))
+        Ok(Self {
+            controls,
+            _window: window,
+        })
     }
 
     /// Shows a song, with its cover as a JPEG or PNG file.
     pub fn show(&self, texts: &MediaTexts, cover: Option<&[u8]>) -> Result<()> {
-        let shown = self.0.DisplayUpdater()?;
+        let shown = self.controls.DisplayUpdater()?;
         shown.ClearAll()?;
         shown.SetType(MediaPlaybackType::Music)?;
         let music = shown.MusicProperties()?;
@@ -98,8 +103,8 @@ impl MediaControls {
     }
 
     pub fn set_state(&self, state: MediaState) -> Result<()> {
-        self.0.SetIsEnabled(state != MediaState::Closed)?;
-        self.0.SetPlaybackStatus(match state {
+        self.controls.SetIsEnabled(state != MediaState::Closed)?;
+        self.controls.SetPlaybackStatus(match state {
             MediaState::Closed => MediaPlaybackStatus::Closed,
             MediaState::Playing => MediaPlaybackStatus::Playing,
             MediaState::Paused => MediaPlaybackStatus::Paused,
@@ -114,7 +119,7 @@ impl MediaControls {
         place.SetEndTime(length.into())?;
         place.SetMaxSeekTime(length.into())?;
         place.SetPosition(at.min(length).into())?;
-        self.0.UpdateTimelineProperties(&place)
+        self.controls.UpdateTimelineProperties(&place)
     }
 }
 

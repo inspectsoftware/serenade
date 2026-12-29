@@ -16,7 +16,7 @@ use serenade_win::TaskbarProgress;
 
 use super::Stand;
 use crate::{
-    arrangement::{Mini, Presence},
+    arrangement::{Mini, Presence, Side},
     desk::Desk,
     main_window,
     router::Route,
@@ -68,7 +68,7 @@ impl Stand {
     }
 
     fn may_close(&self, cx: &mut TestAppContext) -> bool {
-        self.act(cx, |window, cx| main_window::may_close(window, cx))
+        self.act(cx, main_window::may_close)
     }
 
     fn plug_in(cx: &mut TestAppContext) -> Rc<Keys> {
@@ -92,7 +92,7 @@ impl Stand {
 
 #[gpui_kit::test]
 async fn the_first_close_asks_once_and_the_music_goes_on(cx: &mut TestAppContext) {
-    let stand = Stand::new(cx).await;
+    let mut stand = Stand::new(cx).await;
     Stand::put_into_tray(cx);
     assert!(!stand.may_close(cx));
     let question = stand.act(cx, |window, _| window.find("close-question").role());
@@ -105,11 +105,31 @@ async fn the_first_close_asks_once_and_the_music_goes_on(cx: &mut TestAppContext
     stand.press(&["enter"], cx);
     assert_eq!(settings(cx).when_closed, Some(WhenClosed::Tray));
     assert_eq!(presence(cx), Presence::Hidden);
+    assert_eq!(cx.windows().len(), 0);
+    ask(Request::Show, cx);
     ask(Request::Show, cx);
     assert_eq!(presence(cx), Presence::Shown);
+    stand.look_for_the_window(cx);
+    assert!(stand.act(cx, |window, _| window.try_find("close-question").is_none()));
     assert!(!stand.may_close(cx));
     assert_eq!(presence(cx), Presence::Hidden);
-    assert!(stand.act(cx, |window, _| window.try_find("close-question").is_none()));
+    assert_eq!(cx.windows().len(), 0);
+}
+
+#[gpui_kit::test]
+async fn the_window_comes_back_from_the_tray_as_it_was(cx: &mut TestAppContext) {
+    let mut stand = Stand::new(cx).await;
+    Stand::put_into_tray(cx);
+    stand.open(Route::Settings, cx).await;
+    cx.update(|cx| Desk::arrange(cx, |arrangement| arrangement.open(Side::Queue)));
+    stand.act(cx, main_window::hide);
+    ask(Request::Show, cx);
+    stand.look_for_the_window(cx);
+    assert!(stand.sees_id("settings-page", cx));
+    let side = cx.update(|cx| Desk::of(cx).arrangement.read(cx).side());
+    assert_eq!(side, Some(Side::Queue));
+    stand.press(&["alt-left"], cx);
+    assert!(!stand.sees_id("settings-page", cx));
 }
 
 #[gpui_kit::test]
@@ -141,9 +161,10 @@ async fn without_a_tray_the_window_just_closes(cx: &mut TestAppContext) {
 async fn the_mini_player_leads_back_from_the_tray(cx: &mut TestAppContext) {
     let stand = Stand::new(cx).await;
     Stand::put_into_tray(cx);
-    stand.act(cx, |window, cx| main_window::hide(window, cx));
+    stand.act(cx, main_window::hide);
+    assert_eq!(cx.windows().len(), 0);
     ask(Request::Mini, cx);
-    assert_eq!(cx.windows().len(), 2);
+    assert_eq!(cx.windows().len(), 1);
     assert_eq!(presence(cx), Presence::Hidden);
     ask(Request::Show, cx);
     assert_eq!(cx.windows().len(), 1);

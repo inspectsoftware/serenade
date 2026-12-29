@@ -14,7 +14,7 @@ use crate::{
     frame::SIDE_PANEL,
     texts,
     theme::Look,
-    ui::{Icon, IconButton, focus_ring, u},
+    ui::{EdgeExt, Icon, IconButton, focus_ring, heading, u},
 };
 
 const ROOM_AT_THE_RIGHT: f32 = 18.0;
@@ -73,6 +73,7 @@ pub fn head(shown: Side, between: AnyElement, cx: &App) -> impl IntoElement + us
             div()
                 .id("side-tabs")
                 .role(Role::TabList)
+                .aria_label(texts::queue_and_lyrics())
                 .flex()
                 .flex_none()
                 .gap(u(4.0))
@@ -89,7 +90,7 @@ pub fn bare_head(title: SharedString, beside: Option<Div>, shown: Side) -> impl 
         .truncate()
         .text_size(u(15.0))
         .font_weight(FontWeight::SEMIBOLD)
-        .child(title);
+        .child(heading(title));
     line().child(title).children(beside).child(close(shown))
 }
 
@@ -120,6 +121,7 @@ fn tab(side: Side, id: &'static str, label: SharedString, is_shown: bool, cx: &A
         .px(u(6.0))
         .py(u(3.0))
         .rounded(u(look.corners(6.0)))
+        .when(is_shown, |tab| tab.marked(look))
         .text_size(u(15.0))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(if is_shown { text } else { muted.opacity(0.85) })

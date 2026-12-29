@@ -99,6 +99,13 @@ impl Playing {
         }
     }
 
+    /// Keeps what is asked from now on for the next player.
+    pub fn disconnect(&mut self, cx: &mut Context<Self>) {
+        self.player = None;
+        self.listening.clear();
+        self.show(nothing_yet(), cx);
+    }
+
     pub fn connect(&mut self, remote: Remote, cx: &mut Context<Self>) {
         let Remote {
             send,

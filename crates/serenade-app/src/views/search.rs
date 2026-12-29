@@ -20,7 +20,7 @@ use crate::{
     router::{self, Moved, Route},
     texts,
     theme::Look,
-    ui::{Icon, IconButton, cover, focus_ring, icon, u},
+    ui::{EdgeExt, Edges, Icon, IconButton, SpokenExt, cover, focus_ring, icon, u},
 };
 
 const BEFORE_ASKING: Duration = Duration::from_millis(150);
@@ -41,6 +41,22 @@ enum Choice {
     Text(String),
     Item(Box<Item>),
     Link(Pasted),
+}
+
+impl Choice {
+    fn words(&self) -> (Icon, SharedString, Option<SharedString>) {
+        match self {
+            Self::Past(text) => (Icon::Past, text.clone().into(), None),
+            Self::Text(text) => (Icon::Search, text.clone().into(), None),
+            Self::Item(item) => {
+                let (title, note) = super::page::words(item);
+                (Icon::Note, title, Some(note))
+            }
+            Self::Link(Pasted::Song { .. }) => (Icon::Play, texts::play_link(), None),
+            Self::Link(Pasted::Broken(broken)) => (Icon::Problem, broken_link(*broken), None),
+            Self::Link(_) => (Icon::Link, texts::open_link(), None),
+        }
+    }
 }
 
 impl SearchBox {
@@ -163,6 +179,19 @@ impl SearchBox {
         cx.notify();
     }
 
+    /// The keyboard stays in the field, so the choice is told apart from it.
+    fn told_choice(&self) -> Option<impl IntoElement + use<>> {
+        let choice = self.choices.get(self.chosen?)?;
+        let (_, title, note) = choice.words();
+        let told = match note {
+            Some(note) => format!("{title}, {note}").into(),
+            None => title,
+        };
+        let element = div().id("told-choice").role(Role::Status);
+        let element = element.aria_label(told).absolute().inset_0();
+        Some(element.test_support().told_at_once(true))
+    }
+
     fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let chosen = self.chosen.and_then(|chosen| self.choices.get(chosen));
         let text = self.text(cx);
@@ -205,19 +234,7 @@ impl SearchBox {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (picture, title, note) = match choice {
-            Choice::Past(text) => (Icon::Past, text.clone(), None),
-            Choice::Text(text) => (Icon::Search, text.clone(), None),
-            Choice::Item(item) => {
-                let words = super::page::words(item);
-                (Icon::Note, words.0.to_string(), Some(words.1))
-            }
-            Choice::Link(Pasted::Song { .. }) => (Icon::Play, texts::play_link().to_string(), None),
-            Choice::Link(Pasted::Broken(broken)) => {
-                (Icon::Problem, broken_link(*broken).to_string(), None)
-            }
-            Choice::Link(_) => (Icon::Link, texts::open_link().to_string(), None),
-        };
+        let (picture, title, note) = choice.words();
         let start = match choice {
             Choice::Item(item) => cover(super::page::picture(item), 34.0, 6.0, window, cx),
             _ => div()
@@ -248,7 +265,7 @@ impl SearchBox {
             .gap(u(10.0))
             .rounded(u(look.corners(7.0)))
             .cursor_pointer()
-            .when(is_chosen, |row| row.bg(raised))
+            .when(is_chosen, |row| row.bg(raised).marked(look))
             .hover(move |row| row.bg(raised.opacity(0.75)))
             .on_click(cx.listener(move |search, _, window, cx| {
                 search.follow(picked.clone(), window, cx);
@@ -269,6 +286,7 @@ impl SearchBox {
             )
             .children(forgotten.map(|text| {
                 IconButton::new(("forget", number), Icon::Close, texts::forget_search())
+                    .told_as(texts::forget_search_for(text.clone()))
                     .size(14.0, 26.0)
                     .without_tab_stop()
                     .press(cx.listener(move |search, _, _, cx| {
@@ -285,9 +303,8 @@ impl SearchBox {
 impl Render for SearchBox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = Look::of(cx);
-        let (panel, muted, text) = (look.panel, look.muted, look.text);
-        let (corners, line) = (look.corners(8.0), look.text.opacity(0.12));
-        let is_high_contrast = look.is_high_contrast;
+        let (panel, muted, edges) = (look.panel, look.muted, Edges::from(look));
+        let (corners, line) = (look.corners(8.0), look.line());
         let has_focus = self.input.focus_handle(cx).is_focused(window);
         let ring = focus_ring(cx);
         let choices = self.choices.clone();
@@ -322,9 +339,7 @@ impl Render for SearchBox {
                     .items_center()
                     .rounded(u(corners))
                     .bg(panel.opacity(0.7))
-                    .when(is_high_contrast, |field| {
-                        field.border_1().border_color(text)
-                    })
+                    .edged(edges)
                     .when(has_focus, |field| {
                         let mut field = field;
                         let style = ring(field.style().clone());
@@ -339,6 +354,7 @@ impl Render for SearchBox {
                             .cleanable(true),
                     ),
             )
+            .children(self.told_choice())
             .when(is_open, |search| {
                 search.child(
                     deferred(

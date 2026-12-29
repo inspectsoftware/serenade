@@ -4,7 +4,7 @@ use std::{
 };
 
 use gpui_kit::App;
-use serenade_win::{MediaControls, MediaState, MediaTexts, WindowId};
+use serenade_win::{MediaControls, MediaState, MediaTexts};
 use tokio::sync::{mpsc::UnboundedSender, watch};
 
 use super::Request;
@@ -107,13 +107,9 @@ impl Clock {
     }
 }
 
-pub async fn keep(
-    window: WindowId,
-    mut shown: watch::Receiver<MediaShown>,
-    tell: UnboundedSender<Request>,
-) {
+pub async fn keep(mut shown: watch::Receiver<MediaShown>, tell: UnboundedSender<Request>) {
     let hear = move |button| drop(tell.send(Request::from(button)));
-    let controls = match MediaControls::new(window, hear) {
+    let controls = match MediaControls::new(hear) {
         Ok(controls) => controls,
         Err(error) => {
             tracing::warn!(%error, "Windows does not show what plays");

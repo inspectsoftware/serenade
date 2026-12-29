@@ -34,7 +34,7 @@ pub struct Lines {
     pub exchange: Box<dyn Exchange>,
     pub accounts: watch::Receiver<ListenAccounts>,
     /// Nothing in a build that Discord does not know.
-    pub discord: Option<watch::Receiver<DiscordState>>,
+    pub discord: watch::Receiver<DiscordState>,
     pub local: watch::Receiver<LocalState>,
     pub commands: UnboundedReceiver<LocalCommand>,
     pub broadcast: watch::Sender<Broadcast>,

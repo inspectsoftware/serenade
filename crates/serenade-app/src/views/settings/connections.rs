@@ -18,7 +18,7 @@ use crate::{
     notices::Notice,
     texts,
     theme::Look,
-    ui::{Button, Icon, u},
+    ui::{Button, EdgeExt, Icon, u},
 };
 
 const TOKEN_PAGE: &str = "https://listenbrainz.org/settings/";
@@ -83,9 +83,7 @@ pub fn credit(cx: &App) -> Option<Row> {
 }
 
 fn discord(settings: &Settings, cx: &App) -> Vec<Row> {
-    let Some(state) = connections::of(cx).discord() else {
-        return Vec::new();
-    };
+    let state = connections::of(cx).discord();
     let shown = settings.discord;
     let hint = match state {
         _ if !shown.is_on => texts::discord_hint(),
@@ -312,6 +310,7 @@ fn field(input: &Entity<InputState>, label: SharedString, width: f32, cx: &App) 
         .items_center()
         .rounded(u(look.corners(8.0)))
         .bg(look.raised)
+        .edged(look)
         .child(Input::new(input).appearance(false).aria_label(label))
         .into_any_element()
 }

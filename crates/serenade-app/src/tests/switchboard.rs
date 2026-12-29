@@ -58,7 +58,7 @@ impl Switchboard {
         let lines = Lines {
             exchange: Box::new(exchange.clone()),
             accounts: seen_accounts,
-            discord: Some(seen_discord),
+            discord: seen_discord,
             local: seen_local,
             commands: asked,
             broadcast: tell_broadcast,

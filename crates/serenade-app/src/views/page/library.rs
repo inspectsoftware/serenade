@@ -16,7 +16,7 @@ use crate::{
     household,
     router::{self, Part, Route},
     texts,
-    ui::{Button, Icon, chip, u},
+    ui::{Button, Icon, chip, heading, u},
     views::playlist_form,
 };
 
@@ -107,7 +107,7 @@ impl PageView {
                             .text_size(u(30.0))
                             .line_height(u(36.0))
                             .font_weight(FontWeight::BOLD)
-                            .child(self.own_title(cx)),
+                            .child(heading(self.own_title(cx))),
                     )
                     .children(self.new_playlist_button(cx)),
             )

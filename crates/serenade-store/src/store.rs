@@ -1,4 +1,5 @@
 use std::{
+    panic::{self, AssertUnwindSafe},
     path::Path,
     sync::{
         Arc,
@@ -31,6 +32,12 @@ pub(crate) struct Records {
 }
 
 impl Records {
+    fn survive(&mut self, job: Job) {
+        if panic::catch_unwind(AssertUnwindSafe(|| job(self))).is_err() {
+            tracing::error!("a question to the database crashed");
+        }
+    }
+
     pub fn for_new_entries(&mut self) -> &mut Connection {
         self.passing.as_mut().unwrap_or(&mut self.kept)
     }
@@ -50,7 +57,7 @@ impl Store {
         let (jobs, waiting) = mpsc::channel::<Job>();
         let thread = thread::Builder::new()
             .name("serenade-store".to_owned())
-            .spawn(move || waiting.iter().for_each(|job| job(&mut records)))?;
+            .spawn(move || waiting.iter().for_each(|job| records.survive(job)))?;
         let worker = Worker {
             jobs: Some(jobs),
             thread: Some(thread),
@@ -201,6 +208,15 @@ pub(crate) fn unix_now() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_crashed_question_does_not_stop_the_others() {
+        let folder = tempfile::tempdir().unwrap();
+        let (store, _) = Store::open(&folder.path().join("serenade.db")).unwrap();
+        let crashed: Result<(), _> = store.ask(|_| panic!("as planned")).await;
+        assert!(matches!(crashed, Err(StoreError::Closed)));
+        assert_eq!(store.ask(|_| Ok(4)).await.unwrap(), 4);
+    }
 
     #[tokio::test]
     async fn a_network_remembers_its_preference_for_a_while() {

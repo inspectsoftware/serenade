@@ -2,21 +2,21 @@ use std::time::Duration;
 
 use gpui_kit::{
     Animation, AnimationExt, AnyElement, App, Context, Entity, FocusHandle, Focusable, FontWeight,
-    KeyDownEvent, Render, Role, StyleRefinement, TestSupportExt, Window, anchored, deferred, div,
-    img, prelude::*, px, relative,
+    KeyDownEvent, Render, Role, StyleRefinement, TestSupportExt, Window, anchored,
+    base::cached_unless_a11y, deferred, div, img, prelude::*, px, relative,
 };
 use serenade_player::Command;
 
 use super::{
     account,
-    close_question::{self, CloseQuestion},
+    dialog::{self, DialogView},
     footer::Footer,
     mini,
     now_playing::NowPlaying,
     page, playlist_form,
     side_panel::SidePanel,
     sidebar::Sidebar,
-    title_bar::{TopBar, bare_bar},
+    title_bar::{TopBar, bar},
     transport,
     welcome::Welcome,
 };
@@ -28,10 +28,11 @@ use crate::{
         APP, CloseTop, FindMusic, GoBack, GoForward, OpenSettings, ToggleLyrics, ToggleMini,
         ToggleNowPlaying, TogglePlay, ToggleQueue, ToggleSound,
     },
+    notices::Notices,
     router::{self, Moved, Route, Shown},
     texts,
     theme::{Look, WindowsLook},
-    ui::{Icon, IconButton, link_text, u},
+    ui::{EdgeExt, Icon, IconButton, SpokenExt, text_button, u},
 };
 
 const FADE: Duration = Duration::from_millis(400);
@@ -44,7 +45,7 @@ pub struct Shell {
     side: Entity<SidePanel>,
     now_playing: Entity<NowPlaying>,
     welcome: Entity<Welcome>,
-    close_question: Entity<CloseQuestion>,
+    dialog: Entity<DialogView>,
     is_using_keyboard: bool,
 }
 
@@ -56,23 +57,29 @@ impl Shell {
         let (arrangement, preferences) = (desk.arrangement.clone(), desk.preferences.clone());
         let household = desk.household.clone();
         cx.observe(&router, |_, _, cx| cx.notify()).detach();
-        cx.subscribe_in(&router, window, |shell, _, _: &Moved, window, cx| {
-            window.focus(&shell.focus, cx);
+        cx.subscribe_in(&router, window, |shell, router, _: &Moved, window, cx| {
+            let page = match router.read(cx).shown() {
+                Some(Shown::Page(page)) => page.focus_handle(cx),
+                Some(Shown::Settings(settings)) => settings.focus_handle(cx),
+                Some(Shown::SignIn(sign_in)) => sign_in.focus_handle(cx),
+                None => shell.focus.clone(),
+            };
+            window.focus(&page, cx);
             Desk::arrange(cx, |arrangement| arrangement.fill_window(false));
         })
         .detach();
         cx.observe(&notices, |_, _, cx| cx.notify()).detach();
         cx.observe(&menu, |_, _, cx| cx.notify()).detach();
-        let close_question = cx.new(CloseQuestion::new);
-        let mut was_asked = false;
+        let dialog = cx.new(DialogView::new);
+        let mut was_open = false;
         cx.observe_in(&arrangement, window, {
-            let close_question = close_question.clone();
+            let dialog = dialog.clone();
             move |_, _, window, cx| {
-                let is_asked = close_question::is_open(cx);
-                if is_asked && !was_asked {
-                    close_question.update(cx, |question, cx| question.take_focus(window, cx));
+                let is_open = dialog::is_open(cx);
+                if is_open && !was_open {
+                    dialog.update(cx, |dialog, cx| dialog.take_focus(window, cx));
                 }
-                was_asked = is_asked;
+                was_open = is_open;
                 cx.notify();
             }
         })
@@ -108,7 +115,7 @@ impl Shell {
             side: cx.new(SidePanel::new),
             now_playing: cx.new(NowPlaying::new),
             welcome: cx.new(Welcome::new),
-            close_question,
+            dialog,
             is_using_keyboard: false,
         }
     }
@@ -142,8 +149,8 @@ impl Shell {
     }
 
     fn close_top(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if close_question::is_open(cx) {
-            return close_question::leave(window, cx);
+        if dialog::is_open(cx) {
+            return dialog::leave(window, cx);
         }
         if Desk::of(cx).menu.read(cx).form().is_some() {
             return playlist_form::close(window, cx);
@@ -162,7 +169,7 @@ impl Shell {
     fn notice(cx: &App) -> Option<AnyElement> {
         let notice = Desk::of(cx).notices.read(cx).shown()?.clone();
         let look = Look::of(cx);
-        let (panel, line, accent) = (look.raised, look.text.opacity(0.12), look.accent);
+        let (panel, line, accent) = (look.raised, look.line(), look.accent);
         let role = if notice.is_problem {
             Role::Alert
         } else {
@@ -187,18 +194,16 @@ impl Shell {
             .border_color(line)
             .shadow_md()
             .child(div().min_w_0().child(notice.text))
-            .children(notice.button.map(|(label, act)| {
+            .children(notice.button.map(|(label, _)| {
                 div()
                     .flex_none()
                     .text_color(accent)
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(link_text(
+                    .child(text_button(
+                        label.clone(),
                         "notice-button",
                         label,
-                        move |_, window, cx| {
-                            act(window, cx);
-                            close_notice(cx);
-                        },
+                        |_, window, cx| Notices::press(window, cx),
                         cx,
                     ))
             }))
@@ -206,7 +211,8 @@ impl Shell {
                 IconButton::new("close-notice", Icon::Close, texts::close())
                     .size(14.0, 26.0)
                     .press(|_, _, cx| close_notice(cx)),
-            );
+            )
+            .told_at_once(notice.is_problem);
         Some(
             div()
                 .absolute()
@@ -220,7 +226,7 @@ impl Shell {
         )
     }
 
-    fn first_start(&self, cx: &App) -> impl IntoElement + use<> {
+    fn first_start(&self, window: &Window, cx: &App) -> impl IntoElement + use<> {
         div()
             .id("serenade")
             .key_context(APP)
@@ -237,7 +243,7 @@ impl Shell {
                     .size_full()
                     .flex()
                     .flex_col()
-                    .child(bare_bar())
+                    .child(bar(div(), window, cx))
                     .child(div().flex_1().min_h_0().child(self.welcome.clone())),
             )
             .children(Self::notice(cx))
@@ -245,6 +251,8 @@ impl Shell {
 
     fn menu(cx: &App) -> Option<AnyElement> {
         let (menu, at) = Desk::of(cx).menu.read(cx).shown()?.clone();
+        let look = Look::of(cx);
+        let menu = div().rounded(u(look.corners(8.0))).edged(look).child(menu);
         let menu = anchored()
             .position(at)
             .snap_to_window_with_margin(px(8.0))
@@ -274,15 +282,17 @@ impl Render for Shell {
         covers.update(cx, |covers, cx| covers.begin_draw(window, cx));
         let frame = Frame::of(window, cx);
         if !is_set_up(cx) {
-            return self.first_start(cx).into_any_element();
+            return self.first_start(window, cx).into_any_element();
         }
         let arrangement = Desk::of(cx).arrangement.read(cx);
         let (has_panel, fills_window) = (arrangement.side().is_some(), arrangement.fills_window());
         let shown = Desk::of(cx).router.read(cx).shown();
         let look = Look::of(cx);
-        let (panel, line) = (look.panel, look.text.opacity(0.12));
+        let (panel, line) = (look.panel, look.line());
         let (is_high_contrast, corners) = (look.is_high_contrast, look.corners(12.0));
-        let fill = || StyleRefinement::default().size_full();
+        let kept = |view: gpui_kit::AnyView| {
+            cached_unless_a11y(view, StyleRefinement::default().size_full(), window)
+        };
         let main = div()
             .id("main")
             .flex_1()
@@ -298,22 +308,23 @@ impl Render for Shell {
                     .overflow_hidden()
                     .rounded(u(corners))
                     .bg(panel.opacity(if is_high_contrast { 1.0 } else { 0.62 }))
-                    .when(is_high_contrast, |main| main.border_1().border_color(line))
+                    .edged(look)
                     .flex()
                     .flex_col()
                     .children(account::banner(cx))
-                    .child(div().flex_1().min_h_0().children(shown.map(|shown| {
-                        match shown {
-                            Shown::Page(page) => gpui_kit::AnyView::from(page)
-                                .cached(fill())
-                                .into_any_element(),
-                            Shown::Settings(settings) => settings.into_any_element(),
-                            Shown::SignIn(sign_in) => sign_in.into_any_element(),
-                        }
-                    }))),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .children(shown.map(|shown| match shown {
+                                Shown::Page(page) => kept(page.into()),
+                                Shown::Settings(settings) => settings.into_any_element(),
+                                Shown::SignIn(sign_in) => sign_in.into_any_element(),
+                            })),
+                    ),
             );
         let side = has_panel.then(|| {
-            let panel_view = gpui_kit::AnyView::from(self.side.clone()).cached(fill());
+            let panel_view = kept(self.side.clone().into());
             let side = div().w(u(SIDE_PANEL)).h_full();
             if frame.side_panel_covers {
                 side.id("side")
@@ -417,7 +428,7 @@ impl Render for Shell {
             .children(Self::notice(cx))
             .children(Self::form(cx))
             .children(Self::menu(cx))
-            .children(close_question::is_open(cx).then(|| self.close_question.clone()))
+            .children(dialog::is_open(cx).then(|| self.dialog.clone()))
             .into_any_element()
     }
 }

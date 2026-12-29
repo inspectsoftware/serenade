@@ -11,6 +11,7 @@ use tokio::{
 };
 
 use self::{activity::Activity, pipe::Pipe};
+use crate::steady::steadily;
 
 const DISCORD: &str = r"\\?\pipe\discord-ipc-";
 
@@ -34,6 +35,7 @@ pub struct DiscordLine {
     pub longest_answer: Duration,
 }
 
+#[derive(Clone)]
 struct Wanted {
     broadcast: watch::Receiver<Broadcast>,
     choice: watch::Receiver<DiscordChoice>,
@@ -62,7 +64,10 @@ impl DiscordLine {
         let (tell, told) = watch::channel(DiscordState::default());
         let wanted = Wanted { broadcast, choice };
         work.spawn(async move {
-            let _ = self.keep(wanted, &tell).await;
+            steadily("discord", || async {
+                let _ = self.keep(wanted.clone(), &tell).await;
+            })
+            .await;
         });
         told
     }

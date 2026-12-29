@@ -43,7 +43,7 @@ fn own_tie(id: &str) -> Tie {
     }
 }
 
-fn page_of(header: Option<Header>, items: Vec<Item>) -> Page {
+pub(super) fn page_of(header: Option<Header>, items: Vec<Item>) -> Page {
     Page {
         header,
         chips: Vec::new(),
@@ -59,7 +59,7 @@ fn page_of(header: Option<Header>, items: Vec<Item>) -> Page {
     }
 }
 
-fn own_playlists() -> Page {
+pub(super) fn own_playlists() -> Page {
     let playlist = Collection {
         kind: CollectionKind::Playlist,
         link: page_link(&format!("VL{OWN_LIST}")),
@@ -110,10 +110,14 @@ fn own_route() -> Route {
 }
 
 async fn signed_in(cx: &mut TestAppContext) -> Stand {
+    signed_in_with(own_playlists(), cx).await
+}
+
+pub(super) async fn signed_in_with(playlists: Page, cx: &mut TestAppContext) -> Stand {
     let stand = Stand::new(cx).await;
     {
         let mut pages = stand.catalogue.pages.lock().unwrap();
-        pages.insert(OWN_PLAYLISTS.to_owned(), own_playlists());
+        pages.insert(OWN_PLAYLISTS.to_owned(), playlists);
         pages.insert(format!("VL{OWN_LIST}"), own_playlist());
     }
     stand.clerk.sign_in_someone();

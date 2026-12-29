@@ -31,6 +31,7 @@ use self::{
     listenbrainz::ListenBrainz,
     website::{Refusal, Website},
 };
+use crate::steady::steadily;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pace {
@@ -239,8 +240,11 @@ impl Scrobbler {
 impl Office {
     fn employ<W: Website>(self: &Arc<Self>, website: Arc<W>) {
         let bell = self.bells[&W::SERVICE].clone();
-        let courier = courier::deliver(Arc::downgrade(self), website, bell);
-        self.work.spawn(courier);
+        let office = Arc::downgrade(self);
+        self.work.spawn(async move {
+            let courier = || courier::deliver(office.clone(), website.clone(), bell.clone());
+            steadily("listens", courier).await;
+        });
     }
 
     fn tell_playing<W: Website>(self: &Arc<Self>, website: Arc<W>, track: Track) {

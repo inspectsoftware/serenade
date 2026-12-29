@@ -21,6 +21,7 @@ pub const FONT: &str = "Onest";
 pub const FONT_FILE: &[u8] = include_bytes!("../../../../assets/fonts/Onest.ttf");
 const USUAL_CORNERS: f32 = 8.0;
 const LARGEST_TEXT: f32 = 1.5;
+const RAISED_IN_CONTRAST: f32 = 0.12;
 
 #[derive(Clone, Debug)]
 pub struct Wishes {
@@ -69,14 +70,17 @@ impl Global for Look {}
 
 impl WindowsLook {
     pub fn ask(cx: &App) -> Self {
-        Self {
+        let look = Self {
             is_dark: matches!(
                 cx.window_appearance(),
                 WindowAppearance::Dark | WindowAppearance::VibrantDark
             ),
             contrast: serenade_win::contrast_colours(),
             text_scale: (serenade_win::text_scale() as f32).min(LARGEST_TEXT),
-        }
+        };
+        #[cfg(feature = "workbench")]
+        let look = crate::workbench::pretended(look);
+        look
     }
 }
 
@@ -108,6 +112,21 @@ impl Look {
 
     pub fn corners(&self, usual: f32) -> f32 {
         usual * self.corners
+    }
+
+    /// The colour of thin lines between and around things.
+    pub fn line(&self) -> Hsla {
+        if self.is_high_contrast {
+            self.text
+        } else {
+            self.text.opacity(0.12)
+        }
+    }
+
+    /// The colour of the part of a slider or switch that is not filled.
+    pub fn groove(&self) -> Hsla {
+        self.text
+            .opacity(if self.is_high_contrast { 0.55 } else { 0.22 })
     }
 
     fn new(wishes: Wishes, before: Option<(Palette, Option<Glow>)>, cx: &App) -> Self {
@@ -190,12 +209,13 @@ impl Palette {
     fn from_windows(contrast: &ContrastColours) -> Self {
         let ground = Colour::from_bytes(contrast.ground);
         let text = Colour::from_bytes(contrast.text);
+        let raised = ground.towards(text, RAISED_IN_CONTRAST);
         Self {
             base: ground,
             first_glow: ground,
             second_glow: ground,
             panel: ground,
-            raised: Colour::from_bytes(contrast.raised),
+            raised,
             text,
             muted: text,
             accent: Colour::from_bytes(contrast.accent),
@@ -210,4 +230,44 @@ fn installed_font(wanted: &str, cx: &App) -> Option<SharedString> {
         .into_iter()
         .find(|font| font.eq_ignore_ascii_case(wanted))?;
     Some(font.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WHITE: [u8; 3] = [255, 255, 255];
+    const BLACK: [u8; 3] = [0, 0, 0];
+
+    #[test]
+    fn everything_is_readable_with_the_contrast_themes_of_windows() {
+        for (name, ground, text, accent, on_accent) in [
+            ("black", BLACK, WHITE, [26, 235, 255], BLACK),
+            ("white", WHITE, BLACK, [55, 0, 110], WHITE),
+            (
+                "aquatic",
+                [32, 32, 32],
+                WHITE,
+                [142, 227, 240],
+                [38, 58, 80],
+            ),
+            (
+                "desert",
+                [255, 250, 239],
+                [61, 61, 61],
+                [144, 57, 9],
+                [255, 245, 227],
+            ),
+            ("dusk", [45, 50, 54], WHITE, [161, 191, 222], [33, 45, 59]),
+            ("night sky", BLACK, WHITE, [214, 180, 253], [43, 43, 43]),
+        ] {
+            let palette = Palette::from_windows(&ContrastColours {
+                ground,
+                text,
+                accent,
+                on_accent,
+            });
+            assert!(palette.is_readable(), "{name}");
+        }
+    }
 }

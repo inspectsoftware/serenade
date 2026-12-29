@@ -3,15 +3,16 @@ use std::{
     path::Path,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicU32, Ordering::Relaxed},
     },
-    time::Duration,
+    thread,
+    time::{Duration, Instant},
 };
 
 use bytes::Bytes;
 use gpui_kit::{
-    AnyWindowHandle, App, KeyBinding, Modifiers, PlatformInput, ScrollDelta, ScrollEvent,
-    ScrollSource, TouchPhase, Window, actions, point, px,
+    AnyWindowHandle, App, AppContext, KeyBinding, Modifiers, PlatformInput, ScrollDelta,
+    ScrollEvent, ScrollSource, TouchPhase, Window, actions, point, px,
 };
 use serde_json::json;
 use serenade_audio::PlayState;
@@ -28,23 +29,33 @@ use serenade_core::{
     stream::{WayId, Why},
 };
 use serenade_innertube::{Resolver, request::catalogue::SearchFilter};
-use serenade_services::{DiscordLine, LyricsMatch, SongLyrics};
+use serenade_player::Reporter;
+use serenade_services::{DiscordLine, LyricsMatch, Scrobbler, SongLyrics};
 use serenade_store::Folders;
+use serenade_win::{ContrastColours, WindowId};
 use url::Url;
 
 use crate::{
     catalogue::{Answer, Catalogue},
     desk::Desk,
+    main_window,
     router::{self, Shown},
     songbook::{OnlineSongbook, Songbook},
     texts,
+    theme::WindowsLook,
 };
 
 const DATA_VARIABLE: &str = "SERENADE_DATA";
 const LONG_TEXTS_VARIABLE: &str = "SERENADE_LONG_TEXTS";
 const TEST_LYRICS_VARIABLE: &str = "SERENADE_TEST_LYRICS";
 const DISCORD_VARIABLE: &str = "SERENADE_DISCORD";
+const CRASH_VARIABLE: &str = "SERENADE_CRASH";
+const TRAY_VARIABLE: &str = "SERENADE_IN_TRAY";
+const IN_TRAY: Duration = Duration::from_secs(20);
+const BEFORE_CRASH: Duration = Duration::from_secs(3);
 const OFFICIAL_ONLY_VARIABLE: &str = "SERENADE_OFFICIAL_ONLY";
+/// `contrast` for the black high contrast theme of Windows, and a text size in percent.
+const LOOK_VARIABLE: &str = "SERENADE_LOOK";
 const TEST_LINES: u32 = 100;
 const WORD_MS: u32 = 300;
 const WORDS: [&str; 8] = [
@@ -56,10 +67,18 @@ const FRAMES_IN_ROLL: usize = 600;
 const PIXELS_IN_FRAME: f32 = 90.0;
 
 static USES_ONLY_OFFICIAL: AtomicBool = AtomicBool::new(false);
+static PLAYER_CRASHES: AtomicU32 = AtomicU32::new(0);
 
 actions!(
     workbench,
-    [OpenLongList, RollPage, TellFrames, ToggleDirectWays]
+    [
+        OpenLongList,
+        RollPage,
+        TellFrames,
+        ToggleDirectWays,
+        ShowBehind,
+        IntoTray
+    ]
 );
 
 pub struct Stage(pub Arc<dyn Catalogue>);
@@ -67,6 +86,8 @@ pub struct Stage(pub Arc<dyn Catalogue>);
 pub struct Prompter(pub OnlineSongbook);
 
 pub struct Understudy(pub Resolver);
+
+pub struct Fuse(pub Scrobbler);
 
 pub fn folders() -> Option<Folders> {
     let folder = env::var_os(DATA_VARIABLE)?;
@@ -88,6 +109,22 @@ pub fn discord() -> Option<DiscordLine> {
     Some(line)
 }
 
+pub fn pretended(mut look: WindowsLook) -> WindowsLook {
+    for word in env::var(LOOK_VARIABLE).unwrap_or_default().split(' ') {
+        if word == "contrast" {
+            look.contrast = Some(ContrastColours {
+                ground: [0, 0, 0],
+                text: [255, 255, 255],
+                accent: [26, 235, 255],
+                on_accent: [0, 0, 0],
+            });
+        } else if let Ok(percent) = word.parse::<f32>() {
+            look.text_scale = percent / 100.0;
+        }
+    }
+    look
+}
+
 pub fn start(cx: &mut App) {
     if env::var_os(LONG_TEXTS_VARIABLE).is_some() {
         texts::use_long_test_language();
@@ -97,6 +134,8 @@ pub fn start(cx: &mut App) {
         KeyBinding::new("ctrl-alt-f6", RollPage, None),
         KeyBinding::new("ctrl-alt-f7", TellFrames, None),
         KeyBinding::new("ctrl-alt-f8", ToggleDirectWays, None),
+        KeyBinding::new("ctrl-alt-f9", ShowBehind, None),
+        KeyBinding::new("ctrl-alt-f10", IntoTray, None),
     ]);
     cx.on_action(|_: &OpenLongList, cx| {
         let link = PageLink {
@@ -108,6 +147,23 @@ pub fn start(cx: &mut App) {
     cx.on_action(|_: &RollPage, cx| {
         in_window(cx, |window, _| roll(window, FRAMES_IN_ROLL));
     });
+    cx.on_action(|_: &IntoTray, cx| {
+        in_window(cx, |window, cx| {
+            main_window::hide(window, cx);
+            let time = env::var(TRAY_VARIABLE)
+                .ok()
+                .and_then(|time| time.parse().ok());
+            let time = time.map_or(IN_TRAY, Duration::from_secs);
+            cx.spawn(async move |cx| {
+                cx.background_executor().timer(time).await;
+                println!("{}", json!({ "event": "back" }));
+                cx.update(main_window::bring).await;
+                cx.update(show_behind);
+            })
+            .detach();
+        });
+    });
+    cx.on_action(|_: &ShowBehind, cx| show_behind(cx));
     cx.on_action(|_: &TellFrames, cx| in_window(cx, |window, _| tell_frames(window)));
     USES_ONLY_OFFICIAL.store(env::var_os(OFFICIAL_ONLY_VARIABLE).is_some(), Relaxed);
     cx.on_action(|_: &ToggleDirectWays, _| {
@@ -129,6 +185,65 @@ pub fn start(cx: &mut App) {
     .detach();
     if env::var_os(TEST_LYRICS_VARIABLE).is_some() {
         tell_lines(cx);
+    }
+    if let Ok(what) = env::var(CRASH_VARIABLE) {
+        crash_soon(what, cx);
+    }
+}
+
+fn show_behind(cx: &mut App) {
+    in_window(cx, |window, cx| {
+        if let Some(window) = WindowId::of(window) {
+            cx.spawn(async move |_| window.show_behind()).detach();
+        }
+    });
+}
+
+fn crash_soon(what: String, cx: &App) {
+    match what.as_str() {
+        "player" => PLAYER_CRASHES.store(1, Relaxed),
+        "player-twice" => PLAYER_CRASHES.store(2, Relaxed),
+        _ => {}
+    }
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(BEFORE_CRASH).await;
+        match what.as_str() {
+            "main" => panic!("as planned"),
+            "native" => drop(fill_the_stack(0)),
+            "engine" | "task" => {
+                let thread = thread::Builder::new().name(format!("serenade-{what}"));
+                let _ = thread.spawn(|| panic!("as planned"));
+            }
+            "drawing" => cx.background_spawn(async { panic!("as planned") }).await,
+            _ => {}
+        }
+    })
+    .detach();
+}
+
+fn fill_the_stack(depth: u64) -> u64 {
+    let room = std::hint::black_box([depth; 1024]);
+    if depth == u64::MAX {
+        return 0;
+    }
+    fill_the_stack(depth + 1) + room[1]
+}
+
+impl Fuse {
+    fn burn(&self) {
+        let left = PLAYER_CRASHES.try_update(Relaxed, Relaxed, |left| left.checked_sub(1));
+        assert!(left.is_err(), "as planned");
+    }
+}
+
+impl Reporter for Fuse {
+    fn starts(&self, song: &Song, length: Option<Duration>) {
+        self.burn();
+        self.0.starts(song, length);
+    }
+
+    fn counts(&self, song: &Song, length: Option<Duration>, since: Instant) {
+        self.0.counts(song, length, since);
     }
 }
 
@@ -268,7 +383,9 @@ impl Songbook for Prompter {
 
 pub fn tell_when_ready(window: &Window) {
     window.on_next_frame(|window, cx| {
-        let is_ready = match Desk::of(cx).router.read(cx).shown() {
+        let desk = Desk::of(cx);
+        let is_ready = match desk.router.read(cx).shown() {
+            _ if !desk.preferences.read(cx).settings().is_set_up => true,
             Some(Shown::Page(page)) => page.read(cx).is_ready(),
             _ => false,
         };
