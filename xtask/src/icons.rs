@@ -11,12 +11,14 @@ use crate::{Failure, app::repository};
 const FOLDER: &str = "assets/icon";
 const ICON: &str = "serenade.ico";
 const LARGE: &str = "serenade.svg";
+const MEDIUM: &str = "serenade-medium.svg";
 const SMALL: &str = "serenade-small.svg";
 const INSTALLER: &str = "installer.svg";
 const INSTALLER_HEIGHT: u32 = 1022;
 const INSTALLER_SIDE: u32 = 192;
 const LARGEST_SMALL_SIDE: u32 = 24;
-const SIDES: [u32; 8] = [16, 20, 24, 32, 40, 48, 64, 256];
+const LARGEST_MEDIUM_SIDE: u32 = 40;
+const SIDES: [u32; 14] = [16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256];
 const FIRST_SIDE_AS_PNG: u32 = 256;
 const DIRECTORY_START: usize = 6;
 const DIRECTORY_ENTRY: usize = 16;
@@ -24,11 +26,14 @@ const DIRECTORY_ENTRY: usize = 16;
 pub fn draw() -> Result<(), Failure> {
     let folder = Path::new(FOLDER);
     let large = picture(&folder.join(LARGE))?;
+    let medium = picture(&folder.join(MEDIUM))?;
     let small = picture(&folder.join(SMALL))?;
     let mut drawn = Vec::new();
     for side in SIDES {
         let tree = if side <= LARGEST_SMALL_SIDE {
             &small
+        } else if side <= LARGEST_MEDIUM_SIDE {
+            &medium
         } else {
             &large
         };
