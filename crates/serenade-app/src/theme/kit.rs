@@ -23,7 +23,7 @@ pub fn dress(look: &Look, cx: &mut App) {
         let selection = look.accent.opacity(0.35);
         let close: Hsla = hsla(0.99, 0.75, 0.45, 1.0);
         theme.font_family = look.font.clone();
-        theme.font_size = px(TEXT_SIZE * look.text_scale);
+        theme.font_size = px(TEXT_SIZE * look.scale);
         theme.radius = px(look.corners(CORNERS));
         theme.radius_lg = px(look.corners(LARGE_CORNERS));
         theme.background = look.base;

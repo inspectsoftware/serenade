@@ -253,6 +253,7 @@ fn open(
             choice: chosen.theme,
             colours: chosen.colours,
             tint_percent: chosen.tint_percent,
+            interface_size: chosen.interface_size,
             file_name: None,
             file: None,
             hues: memory.hues,

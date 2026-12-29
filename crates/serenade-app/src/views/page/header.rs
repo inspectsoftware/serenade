@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, FontWeight, LineFragment, SharedString, Window, div,
-    font, prelude::*, px,
+    AnyElement, App, ClickEvent, Context, FontWeight, LineFragment, SharedString, TestSupportExt,
+    Window, div, font, prelude::*, px,
 };
 use serenade_core::{
     account::Wish,
@@ -443,6 +443,7 @@ impl PageView {
             .gap(u(8.0))
             .child(
                 scrolling_sideways(div().id("chips"), &self.chips)
+                    .test_support()
                     .flex_1()
                     .min_w_0()
                     .h(u(40.0))

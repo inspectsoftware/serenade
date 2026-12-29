@@ -27,7 +27,7 @@ const FROM_THE_EDGE: f32 = 24.0;
 pub struct MiniPlayer {
     seek: Entity<SeekBar>,
     focus: FocusHandle,
-    text_scale: f32,
+    scale: f32,
 }
 
 pub fn toggle(cx: &mut App) {
@@ -149,7 +149,7 @@ fn keep_on_top(is_on_top: bool, window: &Window, cx: &App) {
 }
 
 fn first_bounds(place: Option<[f32; 2]>, cx: &App) -> Bounds<Pixels> {
-    let scale = Look::of(cx).text_scale;
+    let scale = Look::of(cx).scale;
     let size = size(px(SIZE[0] * scale), px(SIZE[1] * scale));
     let screens: Vec<_> = cx
         .displays()
@@ -195,14 +195,14 @@ impl MiniPlayer {
         Self {
             seek: cx.new(SeekBar::new),
             focus,
-            text_scale: Look::of(cx).text_scale,
+            scale: Look::of(cx).scale,
         }
     }
 
-    fn fit_text_size(&mut self, window: &mut Window, cx: &App) {
-        let scale = Look::of(cx).text_scale;
-        if self.text_scale != scale {
-            self.text_scale = scale;
+    fn fit_scale(&mut self, window: &mut Window, cx: &App) {
+        let scale = Look::of(cx).scale;
+        if self.scale != scale {
+            self.scale = scale;
             window.resize(size(px(SIZE[0] * scale), px(SIZE[1] * scale)));
         }
     }
@@ -216,7 +216,7 @@ impl Focusable for MiniPlayer {
 
 impl Render for MiniPlayer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.fit_text_size(window, cx);
+        self.fit_scale(window, cx);
         let covers = Desk::of(cx).covers.clone();
         covers.update(cx, |covers, cx| covers.begin_draw(window, cx));
         let desk = Desk::of(cx);

@@ -160,6 +160,7 @@ impl Desk {
                 let has_new_look = wishes.choice != settings.theme
                     || wishes.colours != settings.colours
                     || wishes.tint_percent != settings.tint_percent
+                    || wishes.interface_size != settings.interface_size
                     || wishes.file_name != settings.theme_file;
                 if has_new_look {
                     let file = Desk::of(cx).theme_file(settings.theme_file.as_deref());
@@ -167,6 +168,7 @@ impl Desk {
                         wishes.choice = settings.theme;
                         wishes.colours = settings.colours;
                         wishes.tint_percent = settings.tint_percent;
+                        wishes.interface_size = settings.interface_size;
                         wishes.file_name.clone_from(&settings.theme_file);
                         wishes.file = file;
                     });

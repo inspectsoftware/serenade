@@ -4,6 +4,7 @@ mod connections;
 mod crash;
 mod downloads;
 mod keyboard;
+mod scaling;
 mod sound;
 mod switchboard;
 mod system;
@@ -34,7 +35,7 @@ use serenade_core::{
     lyrics::{Lyrics, LyricsSource, LyricsText, Shift, TimedLine},
     provider::{Reason, ResolveError, Tried},
     queue::{AddedBy, Batch, EntryId, Queue},
-    settings::{ColourChoice, Settings, ThemeChoice},
+    settings::{ColourChoice, InterfaceSize, Settings, ThemeChoice},
     stream::WayId,
 };
 use serenade_innertube::{
@@ -58,6 +59,7 @@ use crate::{
     catalogue::{Answer, Catalogue, Trouble},
     desk::{Backstage, Desk, Shown},
     downloads::SaverLine,
+    frame::TITLE_BAR,
     keys, main_window,
     notices::Notice,
     playing::Remote,
@@ -288,6 +290,7 @@ impl Stand {
                     choice: ThemeChoice::Dark,
                     colours: ColourChoice::Serenade,
                     tint_percent: 100,
+                    interface_size: InterfaceSize::default(),
                     file_name: None,
                     file: None,
                     hues: Hues::NEUTRAL,
@@ -1037,7 +1040,8 @@ async fn the_large_view_fits_and_closes_when_a_page_opens(cx: &mut TestAppContex
             [window.find("large-cover").bounds(), line]
         });
         let size = format!("{width}×{height}, {text_percent} %: {cover:?} {line:?}");
-        assert!(cover.top() >= px(0.0) && cover.left() > px(0.0), "{size}");
+        let title_bar = px(TITLE_BAR * text_percent / 100.0);
+        assert!(cover.top() >= title_bar && cover.left() > px(0.0), "{size}");
         assert!(cover.right() < line.left(), "{size}");
         assert!(line.right() <= px(width), "{size}");
         assert!(line.size.width > px(200.0), "{size}");

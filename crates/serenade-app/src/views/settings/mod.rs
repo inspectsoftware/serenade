@@ -20,7 +20,7 @@ use serenade_core::{
     brand,
     effects::Crossfade,
     provider::{Quality, QualityChoice},
-    settings::{ColourChoice, Place, Settings, Shortcut, ThemeChoice, WhenClosed},
+    settings::{ColourChoice, InterfaceSize, Place, Settings, Shortcut, ThemeChoice, WhenClosed},
 };
 
 use serenade_innertube::SolverState;
@@ -254,6 +254,14 @@ impl SettingsView {
                 settings.colours = colours;
             },
         );
+        let sizes = InterfaceSize::ALL.map(|size| (size, format!("{} %", size.percent()).into()));
+        let size = menu_button(
+            texts::interface_size(),
+            "interface-size",
+            settings.interface_size,
+            &sizes,
+            |settings, size| settings.interface_size = size,
+        );
         let files = [(None, texts::theme_file_none())].into_iter();
         let files: Vec<_> = files
             .chain(
@@ -285,6 +293,7 @@ impl SettingsView {
         let tint = slider(&self.tint, percent.into());
         vec![
             row(texts::theme(), texts::theme_hint(), theme),
+            row(texts::interface_size(), texts::interface_size_hint(), size),
             row(texts::colours(), texts::colours_hint(), colours),
             row(texts::tint(), texts::tint_hint(), tint),
             row(texts::theme_file(), texts::theme_file_hint(), file),

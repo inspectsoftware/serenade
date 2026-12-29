@@ -58,6 +58,8 @@ impl Render for TopBar {
                 start.child(
                     div()
                         .flex_1()
+                        .min_w_0()
+                        .truncate()
                         .pl(u(12.0))
                         .text_size(u(17.0))
                         .font_weight(FontWeight::BOLD)

@@ -5,6 +5,7 @@ use gpui_kit::{
     KeyDownEvent, Render, Role, StyleRefinement, TestSupportExt, Window, anchored,
     base::cached_unless_a11y, deferred, div, img, prelude::*, px, relative,
 };
+use serenade_core::settings::InterfaceSize;
 use serenade_player::Command;
 
 use super::{
@@ -25,10 +26,11 @@ use crate::{
     desk::Desk,
     frame::{Frame, MARGIN, SIDE_PANEL},
     keys::{
-        APP, CloseTop, FindMusic, GoBack, GoForward, OpenSettings, ToggleLyrics, ToggleMini,
-        ToggleNowPlaying, TogglePlay, ToggleQueue, ToggleSound,
+        APP, CloseTop, FindMusic, GoBack, GoForward, LargerInterface, OpenSettings,
+        SmallerInterface, ToggleLyrics, ToggleMini, ToggleNowPlaying, TogglePlay, ToggleQueue,
+        ToggleSound, UsualInterface,
     },
-    notices::Notices,
+    notices::{Notice, Notices},
     router::{self, Moved, Route, Shown},
     texts,
     theme::{Look, WindowsLook},
@@ -410,6 +412,11 @@ impl Render for Shell {
                 router.update(cx, |router, cx| router.forward(cx));
             })
             .on_action(|_: &OpenSettings, _, cx| router::open(Route::Settings, cx))
+            .on_action(|_: &LargerInterface, _, cx| resize_interface(InterfaceSize::larger, cx))
+            .on_action(|_: &SmallerInterface, _, cx| resize_interface(InterfaceSize::smaller, cx))
+            .on_action(|_: &UsualInterface, _, cx| {
+                resize_interface(|_| InterfaceSize::default(), cx);
+            })
             .on_action(cx.listener(|shell, _: &CloseTop, window, cx| shell.close_top(window, cx)))
             .relative()
             .size_full()
@@ -433,6 +440,13 @@ impl Render for Shell {
             .children(dialog::is_open(cx).then(|| self.dialog.clone()))
             .into_any_element()
     }
+}
+
+fn resize_interface(change: impl FnOnce(InterfaceSize) -> InterfaceSize, cx: &mut App) {
+    let before = Desk::of(cx).preferences.read(cx).settings().interface_size;
+    let size = change(before);
+    Desk::change_settings(cx, |settings| settings.interface_size = size);
+    Notice::news(texts::interface_size_is(size.percent())).show(cx);
 }
 
 fn is_set_up(cx: &App) -> bool {

@@ -115,6 +115,7 @@ pub struct Settings {
     pub colours: ColourChoice,
     pub theme_file: Option<String>,
     pub tint_percent: u8,
+    pub interface_size: InterfaceSize,
     pub compact_lists: BTreeSet<ListKind>,
     pub hidden_shelves: BTreeSet<String>,
     pub hidden_places: BTreeSet<Place>,
@@ -127,6 +128,61 @@ pub struct Settings {
     pub local_connection: bool,
     pub local_port: u16,
     pub is_set_up: bool,
+}
+
+/// How large everything in the windows is drawn, always one of [`InterfaceSize::ALL`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(from = "u8", into = "u8")]
+pub struct InterfaceSize {
+    percent: u8,
+}
+
+impl InterfaceSize {
+    pub const ALL: [Self; 7] = [
+        Self { percent: 80 },
+        Self { percent: 90 },
+        Self { percent: 100 },
+        Self { percent: 110 },
+        Self { percent: 125 },
+        Self { percent: 140 },
+        Self { percent: 150 },
+    ];
+
+    pub fn percent(self) -> u8 {
+        self.percent
+    }
+
+    pub fn larger(self) -> Self {
+        let next = Self::ALL.into_iter().find(|size| *size > self);
+        next.unwrap_or(self)
+    }
+
+    pub fn smaller(self) -> Self {
+        let next = Self::ALL.into_iter().rfind(|size| *size < self);
+        next.unwrap_or(self)
+    }
+}
+
+impl Default for InterfaceSize {
+    fn default() -> Self {
+        Self { percent: 100 }
+    }
+}
+
+impl From<u8> for InterfaceSize {
+    fn from(percent: u8) -> Self {
+        let distance = |size: &Self| size.percent.abs_diff(percent);
+        Self::ALL
+            .into_iter()
+            .min_by_key(distance)
+            .unwrap_or_default()
+    }
+}
+
+impl From<InterfaceSize> for u8 {
+    fn from(size: InterfaceSize) -> Self {
+        size.percent
+    }
 }
 
 impl DiscordChoice {
@@ -174,6 +230,7 @@ impl Default for Settings {
             colours: ColourChoice::default(),
             theme_file: None,
             tint_percent: 100,
+            interface_size: InterfaceSize::default(),
             compact_lists: BTreeSet::new(),
             hidden_shelves: BTreeSet::new(),
             hidden_places: BTreeSet::new(),
@@ -229,6 +286,7 @@ impl Settings {
             colours: usual.colours,
             theme_file: usual.theme_file,
             tint_percent: usual.tint_percent,
+            interface_size: usual.interface_size,
             ..self.clone()
         }
     }
@@ -354,6 +412,20 @@ mod tests {
         let settings = read(json!({"song_cache_mb": 4_000_000_000_u32, "tint_percent": 250}));
         assert_eq!(settings.song_cache_mb, LARGEST_CACHE_MB);
         assert_eq!(settings.tint_percent, 100);
+    }
+
+    #[test]
+    fn the_interface_has_a_few_sizes() {
+        let size = |percent: u8| read(json!({ "interface_size": percent })).interface_size;
+        assert_eq!(size(0).percent(), 80);
+        assert_eq!(size(112).percent(), 110);
+        assert_eq!(size(255).percent(), 150);
+        assert_eq!(size(100).larger().percent(), 110);
+        assert_eq!(size(100).smaller().percent(), 90);
+        assert_eq!(size(150).larger(), size(150));
+        assert_eq!(size(80).smaller(), size(80));
+        let written = serde_json::to_value(size(125)).unwrap();
+        assert_eq!(written, json!(125));
     }
 
     #[test]

@@ -8,7 +8,7 @@ mod palette;
 use std::sync::Arc;
 
 use gpui_kit::{App, Global, Hsla, RenderImage, SharedString, WindowAppearance};
-use serenade_core::settings::{ColourChoice, ThemeChoice};
+use serenade_core::settings::{ColourChoice, InterfaceSize, ThemeChoice};
 use serenade_win::ContrastColours;
 
 use self::{
@@ -20,7 +20,8 @@ pub use self::{cover_hues::hues_of, file::ThemeFile, palette::Hues};
 pub const FONT: &str = "Onest";
 pub const FONT_FILE: &[u8] = include_bytes!("../../../../assets/fonts/Onest.ttf");
 const USUAL_CORNERS: f32 = 8.0;
-const LARGEST_TEXT: f32 = 1.5;
+pub const SMALLEST_SCALE: f32 = 0.8;
+pub const LARGEST_SCALE: f32 = 1.5;
 const RAISED_IN_CONTRAST: f32 = 0.12;
 
 #[derive(Clone, Debug)]
@@ -28,6 +29,7 @@ pub struct Wishes {
     pub choice: ThemeChoice,
     pub colours: ColourChoice,
     pub tint_percent: u8,
+    pub interface_size: InterfaceSize,
     pub file_name: Option<String>,
     pub file: Option<ThemeFile>,
     pub hues: Hues,
@@ -51,7 +53,7 @@ pub struct Look {
     pub on_accent: Hsla,
     pub is_dark: bool,
     pub is_high_contrast: bool,
-    pub text_scale: f32,
+    pub scale: f32,
     pub font: SharedString,
     pub glow: Option<Glow>,
     corners: f32,
@@ -76,7 +78,7 @@ impl WindowsLook {
                 WindowAppearance::Dark | WindowAppearance::VibrantDark
             ),
             contrast: serenade_win::contrast_colours(),
-            text_scale: (serenade_win::text_scale() as f32).min(LARGEST_TEXT),
+            text_scale: serenade_win::text_scale() as f32,
         };
         #[cfg(feature = "workbench")]
         let look = crate::workbench::pretended(look);
@@ -161,7 +163,7 @@ impl Look {
             on_accent: palette.on_accent.into(),
             is_dark: mode == Mode::Dark,
             is_high_contrast,
-            text_scale: wishes.windows.text_scale,
+            scale: wishes.scale(),
             font: font.unwrap_or_else(|| FONT.into()),
             glow,
             corners: corners.unwrap_or(USUAL_CORNERS) / USUAL_CORNERS,
@@ -172,6 +174,11 @@ impl Look {
 }
 
 impl Wishes {
+    fn scale(&self) -> f32 {
+        let chosen = f32::from(self.interface_size.percent()) / 100.0;
+        (self.windows.text_scale * chosen).clamp(SMALLEST_SCALE, LARGEST_SCALE)
+    }
+
     fn mode(&self) -> Mode {
         if let Some(contrast) = &self.windows.contrast {
             let ground = Colour::from_bytes(contrast.ground);

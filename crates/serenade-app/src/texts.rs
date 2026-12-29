@@ -77,7 +77,7 @@ pub fn clock(time: Duration) -> SharedString {
     }
 }
 
-#[cfg(feature = "workbench")]
+#[cfg(any(test, feature = "workbench"))]
 pub fn use_long_test_language() {
     let mut texts = english();
     texts.set_transform(Some(longer_with_accents));

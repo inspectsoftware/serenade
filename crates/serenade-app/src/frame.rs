@@ -12,8 +12,10 @@ pub const MARGIN: f32 = 10.0;
 pub const PAGE_PADDING: [f32; 2] = [22.0, 24.0];
 
 const LARGEST_COVER: f32 = 388.0;
-const SMALLEST_COVER: f32 = 120.0;
+const SMALLEST_COVER: f32 = 96.0;
 const ROOM_FOR_NAMES: f32 = 150.0;
+const ROOM_FOR_SHORT_NAMES: f32 = 104.0;
+const LOW_ROOM: f32 = 270.0;
 const SIDE_PANEL_FITS: f32 = 1060.0;
 const SIDEBAR_FITS: f32 = 900.0;
 const VOLUME_FITS: f32 = 820.0;
@@ -37,19 +39,26 @@ pub struct FullWindow {
     pub column: f32,
     pub words: f32,
     pub title: f32,
+    pub title_lines: usize,
 }
 
 impl FullWindow {
     pub fn of(window: &Window, cx: &App) -> Self {
         let size = window.viewport_size();
-        let scale = px(Look::of(cx).text_scale);
+        let scale = px(Look::of(cx).scale);
         Self::new(size.width / scale, size.height / scale)
     }
 
     pub fn new(width: f32, height: f32) -> Self {
         let room = height - TITLE_BAR - FOOTER;
+        let is_low = room < LOW_ROOM;
+        let names = if is_low {
+            ROOM_FOR_SHORT_NAMES
+        } else {
+            ROOM_FOR_NAMES
+        };
         let cover = LARGEST_COVER
-            .min(room - ROOM_FOR_NAMES)
+            .min(room - names)
             .min(width * 0.38)
             .max(SMALLEST_COVER);
         let is_roomy = width >= SIDE_PANEL_FITS;
@@ -60,7 +69,12 @@ impl FullWindow {
             edge,
             column,
             words: width - column - edge * 0.5,
-            title: if is_roomy { 30.0 } else { 24.0 },
+            title: match (is_roomy, is_low) {
+                (_, true) => 20.0,
+                (true, _) => 30.0,
+                _ => 24.0,
+            },
+            title_lines: if is_low { 1 } else { 2 },
         }
     }
 }
@@ -68,7 +82,7 @@ impl FullWindow {
 impl Frame {
     pub fn of(window: &Window, cx: &App) -> Self {
         let width = window.viewport_size().width / px(1.0);
-        Self::new(width / Look::of(cx).text_scale)
+        Self::new(width / Look::of(cx).scale)
     }
 
     pub fn new(width: f32) -> Self {

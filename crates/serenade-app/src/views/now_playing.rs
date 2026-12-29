@@ -68,7 +68,7 @@ impl Render for NowPlaying {
                         .text_size(u(room.title))
                         .line_height(relative(1.12))
                         .font_weight(FontWeight::BOLD)
-                        .line_clamp(2)
+                        .line_clamp(room.title_lines)
                         .text_ellipsis()
                         .child(heading(song.title.clone())),
                 )
