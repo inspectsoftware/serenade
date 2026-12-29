@@ -7,6 +7,7 @@ use serenade_core::{
     queue::EntryId,
 };
 
+use super::portraits::Portraits;
 use crate::{desk::Desk, household, theme::Look};
 
 const LARGEST_DRIFT: Duration = Duration::from_millis(1_200);
@@ -19,7 +20,7 @@ pub struct OnAir {
 }
 
 impl OnAir {
-    pub fn now(&mut self, cx: &App) -> Broadcast {
+    pub fn now(&mut self, portraits: &Portraits, cx: &App) -> Broadcast {
         let desk = Desk::of(cx);
         let playing = desk.playing.read(cx);
         let (now, position) = (playing.now(), *playing.position.read(cx));
@@ -56,6 +57,7 @@ impl OnAir {
                 let cover = desk.playing_cover.read(cx);
                 cover.file(song.cover.as_ref())
             }),
+            portrait: song.and_then(|song| portraits.of(song)),
             colours: colours(Look::of(cx)),
         }
     }

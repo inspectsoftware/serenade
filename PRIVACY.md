@@ -53,7 +53,7 @@ A second start of Serenade hands its link over to the first one. Only programs o
 
 All of these are off until you turn them on in Settings, under "Connections", and none of them hears anything in private mode.
 
-- **Discord:** Serenade tells the Discord app on your PC what plays, and Discord shows it to others by its own rules. You choose whether the artist, the cover, the time and a link are part of it. Discord loads the cover from Google's servers. The status disappears when the music pauses or Serenade closes.
+- **Discord:** Serenade tells the Discord app on your PC what plays, and Discord shows it to others by its own rules. You choose whether the artist, the cover, the time, a link to the song and a "Try Serenade" button are part of it. Discord loads the cover and the artist's picture from Google's servers. For the picture, Serenade asks YouTube Music for the artist's page once. The status disappears when the music pauses or Serenade closes.
 - **Last.fm and ListenBrainz:** these websites keep what you hear and like. ListenBrainz profiles are public. "Disconnect" deletes the sign-in and everything that still waits to be sent from your PC. What the websites already have stays there until you delete it there.
 - **Local connection:** programs on your PC that know its token can see what plays and control it. It can't be reached from other devices, and websites are refused. See [docs/local-connection.md](docs/local-connection.md).
 

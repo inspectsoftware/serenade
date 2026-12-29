@@ -2,19 +2,23 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 use serenade_core::{
+    brand,
     broadcast::{Broadcast, Place},
     link,
     settings::DiscordChoice,
 };
+use url::Url;
 
 const LISTENING: u8 = 2;
 const NAMED_BY_DETAILS: u8 = 2;
 const COVER_PIXELS: u32 = 512;
+const PORTRAIT_PIXELS: u32 = 256;
 const LONGEST_TEXT: usize = 128;
 const LONGEST_URL: usize = 256;
 const SHORTEST_TEXT: usize = 2;
 const INVISIBLE_LETTER: char = '\u{3164}';
-const BUTTON: &str = "Listen on YouTube Music";
+const LISTEN: &str = "Listen on YouTube Music";
+const TRY: &str = "Try Serenade";
 
 /// What Discord shows below the name of the listener.
 #[derive(Clone, Debug, PartialEq)]
@@ -23,7 +27,9 @@ pub struct Activity {
     artists: Option<String>,
     album: Option<String>,
     cover: Option<String>,
+    portrait: Option<(String, String)>,
     link: Option<String>,
+    has_invitation: bool,
     times: Option<(Place, Duration)>,
 }
 
@@ -35,6 +41,8 @@ impl Activity {
         let artists: Vec<_> = song.artists.iter().map(|it| it.name.as_str()).collect();
         let artists = (choice.shows_artist && !artists.is_empty()).then(|| artists.join(", "));
         let cover = song.cover.as_ref().filter(|_| choice.shows_cover);
+        let portrait = broadcast.portrait.as_ref();
+        let portrait = portrait.filter(|_| choice.shows_portrait());
         let album = song.album.as_ref().filter(|_| choice.shows_cover);
         let length = broadcast.length.filter(|_| choice.shows_time);
         let is_moving = broadcast.place.rate > 0.0;
@@ -42,10 +50,13 @@ impl Activity {
             title: song.title.clone(),
             artists,
             album: album.map(|album| album.name.clone()),
-            cover: cover
-                .map(|cover| cover.sized(COVER_PIXELS).to_string())
-                .filter(|url| url.starts_with("https://") && url.len() <= LONGEST_URL),
+            cover: cover.and_then(|cover| accepted(&cover.sized(COVER_PIXELS))),
+            portrait: portrait.and_then(|portrait| {
+                let picture = accepted(&portrait.picture.square(PORTRAIT_PIXELS))?;
+                Some((portrait.name.clone(), picture))
+            }),
             link: choice.shows_link.then(|| link::to_song(&song.id)),
+            has_invitation: choice.shows_invitation,
             times: length
                 .filter(|_| is_moving)
                 .map(|length| (broadcast.place, length)),
@@ -64,12 +75,25 @@ impl Activity {
         }
         if let Some(link) = &self.link {
             shown["details_url"] = link.as_str().into();
-            shown["buttons"] = json!([{ "label": BUTTON, "url": link }]);
+        }
+        let listen = self.link.as_deref().map(|link| (LISTEN, link));
+        let invitation = self.has_invitation.then_some((TRY, brand::INVITATION));
+        let buttons: Vec<_> = listen
+            .into_iter()
+            .chain(invitation)
+            .map(|(label, url)| json!({ "label": label, "url": url }))
+            .collect();
+        if !buttons.is_empty() {
+            shown["buttons"] = buttons.into();
         }
         if let Some(cover) = &self.cover {
             shown["assets"] = json!({ "large_image": cover });
             if let Some(album) = &self.album {
                 shown["assets"]["large_text"] = fitting(album).into();
+            }
+            if let Some((artist, picture)) = &self.portrait {
+                shown["assets"]["small_image"] = picture.as_str().into();
+                shown["assets"]["small_text"] = fitting(artist).into();
             }
         }
         if let Some((place, length)) = self.times {
@@ -86,6 +110,11 @@ impl Activity {
         }
         shown
     }
+}
+
+fn accepted(picture: &Url) -> Option<String> {
+    let is_accepted = picture.scheme() == "https" && picture.as_str().len() <= LONGEST_URL;
+    is_accepted.then(|| picture.to_string())
 }
 
 fn fitting(text: &str) -> String {

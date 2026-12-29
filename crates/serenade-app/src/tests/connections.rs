@@ -6,8 +6,9 @@ use gpui_kit::{
 };
 use serenade_audio::PlayState;
 use serenade_core::{
-    Volume,
+    PageId, Volume,
     account::Opinion,
+    catalogue::{Named, Song},
     listen::ListenService,
     settings::{LOCAL_PORT, Settings},
 };
@@ -15,13 +16,15 @@ use serenade_player::Command;
 use serenade_services::{DiscordState, ListenAccount, ListenAccounts, LocalCommand, LocalState};
 
 use super::{
-    Stand,
+    ARTIST, Stand,
     clerk::Asked,
+    song,
     switchboard::{Dialled, PERMISSION},
 };
 use crate::{connections, desk::Desk, router::Route};
 
 const TALL: [f32; 2] = [1200.0, 5200.0];
+const OTHER: &str = "UCaaaaaaaaaaaaaaaaaaaaaa";
 const IDS: [&str; 3] = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"];
 
 fn settings(cx: &mut TestAppContext) -> Settings {
@@ -90,13 +93,14 @@ async fn the_status_on_discord_is_off_until_it_is_wanted(cx: &mut TestAppContext
         "discord-cover",
         "discord-time",
         "discord-link",
+        "discord-invitation",
     ] {
         stand.click_on(part, cx);
     }
     let choice = *stand.switchboard.choice.borrow();
     assert_eq!(settings(cx).discord, choice);
     assert!(choice.is_on && !choice.shows_artist && !choice.shows_cover);
-    assert!(!choice.shows_time && !choice.shows_link);
+    assert!(!choice.shows_time && !choice.shows_link && !choice.shows_invitation);
     stand
         .switchboard
         .discord
@@ -104,6 +108,56 @@ async fn the_status_on_discord_is_off_until_it_is_wanted(cx: &mut TestAppContext
     cx.run_until_parked();
     let state = cx.update(|cx| connections::of(cx).discord());
     assert_eq!(state, DiscordState::NotFound);
+}
+
+fn by(id: &str, artist: &str, page: &str) -> Song {
+    let mut song = song(id);
+    song.artists = vec![Named {
+        name: artist.to_owned(),
+        page: PageId::parse(page),
+    }];
+    song
+}
+
+#[gpui_kit::test]
+async fn the_picture_of_an_artist_is_asked_for_once(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    let [first, second, third] = IDS;
+    let songs = [
+        by(first, "Anna", ARTIST),
+        by(second, "Anna", ARTIST),
+        by(third, "Bob", OTHER),
+    ];
+    let asked = || {
+        let pages = stand.catalogue.asked_pages.lock().unwrap();
+        pages
+            .iter()
+            .filter(|page| page.starts_with("UC"))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let told = || stand.switchboard.broadcast.borrow().portrait.clone();
+    let turn_on = |settings: &mut Settings| settings.discord.is_on = true;
+
+    stand.queue_songs(songs.to_vec(), cx);
+    stand.play_at(Duration::from_secs(1), cx);
+    assert!(asked().is_empty());
+    change(cx, |settings| settings.is_private = true);
+    change(cx, turn_on);
+    assert!(asked().is_empty() && told().is_none());
+    change(cx, |settings| settings.is_private = false);
+    assert_eq!(asked(), [ARTIST]);
+    assert_eq!(told().unwrap().name, "Anna");
+
+    for (songs, name) in [
+        (&songs[1..], "Anna"),
+        (&songs[2..], "Bob"),
+        (&songs[..], "Anna"),
+    ] {
+        stand.queue_songs(songs.to_vec(), cx);
+        assert_eq!(told().unwrap().name, name);
+    }
+    assert_eq!(asked(), [ARTIST, OTHER]);
 }
 
 #[gpui_kit::test]

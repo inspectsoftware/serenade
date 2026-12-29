@@ -1,5 +1,6 @@
 mod exchange;
 mod on_air;
+mod portraits;
 
 use std::mem;
 
@@ -9,7 +10,7 @@ use serenade_services::{DiscordState, Door, ListenAccounts, LocalState};
 use tokio::sync::{mpsc::unbounded_channel, watch};
 
 pub use self::exchange::{Exchange, Lines, OnlineExchange};
-use self::on_air::OnAir;
+use self::{on_air::OnAir, portraits::Portraits};
 use crate::{
     catalogue::Answer, desk::Desk, main_window, playing::describe, system::Request, texts,
     theme::Look,
@@ -19,6 +20,7 @@ use crate::{
 pub struct Connections {
     lines: Lines,
     on_air: OnAir,
+    portraits: Portraits,
     accounts: ListenAccounts,
     discord: DiscordState,
     local: LocalState,
@@ -71,6 +73,7 @@ impl Connections {
         Self {
             lines,
             on_air: OnAir::default(),
+            portraits: Portraits::default(),
             accounts,
             discord,
             local,
@@ -199,8 +202,16 @@ impl Connections {
 
     fn look(&mut self, cx: &mut Context<Self>) {
         let settings = Desk::of(cx).preferences.read(cx).settings();
+        let shows_portrait = settings.discord.shows_portrait();
         if settings.discord.is_on || settings.local_connection {
-            let now = self.on_air.now(cx);
+            let now = self.on_air.now(&self.portraits, cx);
+            if let Some(song) = now
+                .song
+                .as_ref()
+                .filter(|_| shows_portrait && now.is_playing)
+            {
+                self.portraits.ask(song, cx);
+            }
             tell(&self.lines.broadcast, now);
         }
     }

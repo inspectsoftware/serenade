@@ -86,6 +86,7 @@ pub struct DiscordChoice {
     pub shows_cover: bool,
     pub shows_time: bool,
     pub shows_link: bool,
+    pub shows_invitation: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,6 +129,12 @@ pub struct Settings {
     pub is_set_up: bool,
 }
 
+impl DiscordChoice {
+    pub fn shows_portrait(self) -> bool {
+        self.is_on && self.shows_artist && self.shows_cover
+    }
+}
+
 impl Default for DiscordChoice {
     fn default() -> Self {
         Self {
@@ -136,6 +143,7 @@ impl Default for DiscordChoice {
             shows_cover: true,
             shows_time: true,
             shows_link: true,
+            shows_invitation: true,
         }
     }
 }

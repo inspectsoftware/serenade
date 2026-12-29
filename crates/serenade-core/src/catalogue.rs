@@ -260,17 +260,26 @@ impl Cover {
         {
             return small;
         }
-        let mut url = self.0.clone();
-        if let Some((picture, options)) = self.0.path().rsplit_once('=')
-            && options.starts_with(['w', 's'])
-        {
-            url.set_path(&format!("{picture}=w{pixels}-h{pixels}-l90-rj"));
-        }
-        url
+        self.resized(&format!("w{pixels}-h{pixels}-l90-rj"))
+    }
+
+    /// Cut to a square around what matters in the picture.
+    pub fn square(&self, pixels: u32) -> Url {
+        self.resized(&format!("w{pixels}-h{pixels}-p-l90-rj"))
     }
 
     pub fn always_there(&self) -> Option<Url> {
         self.still("hqdefault.jpg")
+    }
+
+    fn resized(&self, wanted: &str) -> Url {
+        let mut url = self.0.clone();
+        if let Some((picture, options)) = self.0.path().rsplit_once('=')
+            && options.starts_with(['w', 's'])
+        {
+            url.set_path(&format!("{picture}={wanted}"));
+        }
+        url
     }
 
     fn still(&self, name: &str) -> Option<Url> {
@@ -291,6 +300,15 @@ mod tests {
 
     fn sized(url: &str) -> String {
         Cover::new(url.parse().unwrap()).sized(544).into()
+    }
+
+    #[test]
+    fn wide_pictures_are_cut_to_a_square() {
+        let wide = "https://lh3.googleusercontent.com/abc=w540-h225-p-l90-rj";
+        assert_eq!(
+            Cover::new(wide.parse().unwrap()).square(256).as_str(),
+            "https://lh3.googleusercontent.com/abc=w256-h256-p-l90-rj"
+        );
     }
 
     #[test]

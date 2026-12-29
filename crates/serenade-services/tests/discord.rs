@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use serenade_core::{
     VideoId, Volume,
     account::Marks,
-    broadcast::{Broadcast, Place},
+    broadcast::{Broadcast, Place, Portrait},
     catalogue::{Cover, Named, Song, SongKind},
     settings::DiscordChoice,
 };
@@ -26,6 +26,7 @@ use tokio::{
 const PATIENCE: Duration = Duration::from_secs(10);
 const SHORT_WHILE: Duration = Duration::from_millis(200);
 const BETWEEN_UPDATES: Duration = Duration::from_millis(400);
+const WIDE_PICTURE: &str = "https://lh3.googleusercontent.com/band=w540-h225-p-l90-rj";
 
 struct Rig {
     pipe: String,
@@ -78,6 +79,10 @@ fn playing(title: &str) -> Broadcast {
             rate: 2.0,
         },
         is_playing: true,
+        portrait: Some(Portrait {
+            name: "Band".into(),
+            picture: Cover::new(WIDE_PICTURE.parse().unwrap()),
+        }),
         ..Broadcast::default()
     }
 }
@@ -191,8 +196,13 @@ async fn the_status_tells_everything_about_the_song() {
         "assets": {
             "large_image": "https://lh3.googleusercontent.com/picture=w512-h512-l90-rj",
             "large_text": "Album",
+            "small_image": "https://lh3.googleusercontent.com/band=w256-h256-p-l90-rj",
+            "small_text": "Band",
         },
-        "buttons": [{ "label": "Listen on YouTube Music", "url": link }],
+        "buttons": [
+            { "label": "Listen on YouTube Music", "url": link },
+            { "label": "Try Serenade", "url": "https://discord.gg/4AfG2uAczM" },
+        ],
         "timestamps": null,
         "instance": false,
     });
@@ -209,6 +219,7 @@ async fn every_part_can_be_left_out() {
         shows_cover: false,
         shows_time: false,
         shows_link: false,
+        shows_invitation: false,
     });
     rig.broadcast.send_replace(playing("Song"));
     let shown = Discord::greet(pipe).await.shown().await;
@@ -219,6 +230,23 @@ async fn every_part_can_be_left_out() {
         "instance": false,
     });
     assert_eq!(shown, expected);
+}
+
+#[tokio::test]
+async fn the_picture_of_an_artist_needs_the_artist_and_the_cover() {
+    for (shows_artist, shows_cover) in [(true, false), (false, true)] {
+        let rig = Rig::new();
+        let pipe = rig.start_discord(0);
+        rig.choice.send_replace(DiscordChoice {
+            shows_artist,
+            shows_cover,
+            ..everything()
+        });
+        rig.broadcast.send_replace(playing("Song"));
+        let shown = Discord::greet(pipe).await.shown().await;
+        assert_eq!(shown["assets"]["small_image"], Value::Null);
+        assert_eq!(shown["assets"]["large_image"].is_string(), shows_cover);
+    }
 }
 
 #[tokio::test]

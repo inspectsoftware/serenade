@@ -3,12 +3,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{Volume, catalogue::Song};
+use crate::{
+    Volume,
+    catalogue::{Cover, Song},
+};
 
 /// What plays, for Discord and for programs on this computer that ask.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Broadcast {
-    /// Nothing in private mode, like the next songs and the cover.
+    /// Nothing in private mode, like the next songs, the cover and the portrait.
     pub song: Option<Arc<Song>>,
     pub length: Option<Duration>,
     pub place: Place,
@@ -20,6 +23,7 @@ pub struct Broadcast {
     pub next: Vec<Arc<Song>>,
     /// A PNG file.
     pub cover: Option<Arc<Vec<u8>>>,
+    pub portrait: Option<Portrait>,
     pub colours: Colours,
 }
 
@@ -30,6 +34,13 @@ pub struct Place {
     pub when: Instant,
     /// Zero while the song rests.
     pub rate: f64,
+}
+
+/// An artist of the song and the picture of their page.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Portrait {
+    pub name: String,
+    pub picture: Cover,
 }
 
 /// The colours of the window, as `#rrggbb`.
@@ -64,6 +75,7 @@ impl Default for Broadcast {
             volume: Volume::default(),
             next: Vec::new(),
             cover: None,
+            portrait: None,
             colours: Colours::default(),
         }
     }

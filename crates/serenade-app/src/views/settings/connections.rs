@@ -132,6 +132,13 @@ fn discord(settings: &Settings, cx: &App) -> Vec<Row> {
                 shown.shows_link,
                 |settings, is_on| settings.discord.shows_link = is_on,
             ),
+            part(
+                "discord-invitation",
+                texts::discord_invitation(brand::NAME),
+                texts::discord_invitation_hint(brand::NAME),
+                shown.shows_invitation,
+                |settings, is_on| settings.discord.shows_invitation = is_on,
+            ),
         ]);
     }
     rows
