@@ -26,7 +26,7 @@ use super::{
 const PIECE: u64 = 1 << 20;
 const FIRST_REQUEST: u64 = PIECE / 4;
 const LEAD: Duration = Duration::from_secs(120);
-const KEPT_IN_MEMORY: usize = 64 << 20;
+const KEPT_IN_MEMORY: usize = 6 << 20;
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
 const SERVER_ERRORS_ACCEPTED: u32 = 3;
 
@@ -851,7 +851,7 @@ mod tests {
         let mut state = State {
             plan: Plan::Segments(Vec::new()),
             parts: vec![Some(part); 100],
-            reader_at: 90,
+            reader_at: 97,
             awaited: Vec::new(),
             line: Line::Good,
             ends_at_gap: false,
@@ -860,6 +860,6 @@ mod tests {
         state.forget_heard_parts();
         let kept = state.parts.iter().flatten().count();
         assert_eq!(kept, KEPT_IN_MEMORY / PIECE as usize);
-        assert!(state.parts[0].is_some() && state.parts[90..].iter().all(Option::is_some));
+        assert!(state.parts[0].is_some() && state.parts[97..].iter().all(Option::is_some));
     }
 }

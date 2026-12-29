@@ -8077,7 +8077,7 @@ dependencies = [
 
 [[package]]
 name = "serenade-app"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "bytes",
  "fluent-bundle",
@@ -8110,7 +8110,7 @@ dependencies = [
 
 [[package]]
 name = "serenade-audio"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "audioadapter-buffers",
  "bytes",
@@ -8135,7 +8135,7 @@ dependencies = [
 
 [[package]]
 name = "serenade-core"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "proptest",
  "serde",
@@ -8150,7 +8150,7 @@ dependencies = [
 
 [[package]]
 name = "serenade-innertube"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "bytes",
  "getrandom 0.4.4",
@@ -8175,7 +8175,7 @@ dependencies = [
 
 [[package]]
 name = "serenade-net"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "bytes",
  "httpdate",
@@ -8192,7 +8192,7 @@ dependencies = [
 
 [[package]]
 name = "serenade-player"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "minisign",
  "serde_json",
@@ -8212,7 +8212,7 @@ dependencies = [
 
 [[package]]
 name = "serenade-services"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "axum",
  "bytes",
@@ -8240,7 +8240,7 @@ dependencies = [
 
 [[package]]
 name = "serenade-store"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "aes-gcm",
  "bytes",
@@ -8260,7 +8260,7 @@ dependencies = [
 
 [[package]]
 name = "serenade-testkit"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "serde_json",
  "serenade-audio",
@@ -8274,7 +8274,7 @@ dependencies = [
 
 [[package]]
 name = "serenade-web"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "getrandom 0.4.4",
  "serde",
@@ -8291,7 +8291,7 @@ dependencies = [
 
 [[package]]
 name = "serenade-win"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "raw-window-handle",
  "sha2",
@@ -11315,7 +11315,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "clap",
  "image",

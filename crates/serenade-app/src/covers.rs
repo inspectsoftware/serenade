@@ -14,6 +14,7 @@ use crate::catalogue::{Catalogue, Trouble};
 const LARGEST_SIDE: u32 = 4096;
 const LARGEST_PICTURE: u64 = 80 << 20;
 const USUAL_LIMIT: usize = 16 << 20;
+const LARGE: u32 = 544;
 const AT_ONCE: usize = 12;
 const DRAWS_WAITED: u64 = 2;
 
@@ -185,14 +186,15 @@ impl Covers {
             }
             Err(_) => State::Missing,
         };
+        let is_large = key.pixels >= LARGE;
         self.known.insert(key, state);
-        self.make_room(cx);
+        self.make_room(is_large, cx);
         self.load_next(cx);
         cx.notify();
     }
 
-    fn make_room(&mut self, cx: &mut App) {
-        if self.bytes > self.limit && self.full_draw.is_none() {
+    fn make_room(&mut self, has_new_large: bool, cx: &mut App) {
+        if (has_new_large || self.bytes > self.limit) && self.full_draw.is_none() {
             self.full_draw = Some(self.draw + 1);
             cx.refresh_windows();
         }
@@ -221,9 +223,14 @@ impl Covers {
             .collect();
         unseen.sort_by_key(|(used_in, _)| *used_in);
         self.limit = limit_for(self.bytes_seen_since(full_draw));
+        let wanted = if self.bytes > self.limit {
+            self.limit / 10 * 7
+        } else {
+            self.limit
+        };
         for (_, key) in unseen {
-            if self.bytes <= self.limit / 10 * 7 {
-                break;
+            if self.bytes <= wanted && key.pixels < LARGE {
+                continue;
             }
             if let Some(State::Ready { picture, bytes, .. }) = self.known.remove(&key) {
                 self.bytes -= bytes;
