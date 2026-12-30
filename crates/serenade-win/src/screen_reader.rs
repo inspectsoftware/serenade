@@ -8,12 +8,13 @@ use windows::{
         },
         UI::{
             Accessibility::{
-                CUIAutomation, IUIAutomation, IUIAutomationCacheRequest, IUIAutomationElement,
-                IUIAutomationInvokePattern, IUIAutomationSelectionItemPattern,
-                IUIAutomationTogglePattern, TreeScope, TreeScope_Children, TreeScope_Descendants,
-                UIA_BoundingRectanglePropertyId, UIA_ControlTypePropertyId,
-                UIA_E_ELEMENTNOTAVAILABLE, UIA_HasKeyboardFocusPropertyId, UIA_InvokePatternId,
-                UIA_IsEnabledPropertyId, UIA_IsExpandCollapsePatternAvailablePropertyId,
+                CUIAutomation, IUIAutomation, IUIAutomationCacheRequest, IUIAutomationCondition,
+                IUIAutomationElement, IUIAutomationInvokePattern,
+                IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern, TreeScope,
+                TreeScope_Children, TreeScope_Descendants, UIA_BoundingRectanglePropertyId,
+                UIA_ControlTypePropertyId, UIA_E_ELEMENTNOTAVAILABLE,
+                UIA_HasKeyboardFocusPropertyId, UIA_InvokePatternId, UIA_IsEnabledPropertyId,
+                UIA_IsExpandCollapsePatternAvailablePropertyId,
                 UIA_IsInvokePatternAvailablePropertyId, UIA_IsKeyboardFocusablePropertyId,
                 UIA_IsOffscreenPropertyId, UIA_IsRangeValuePatternAvailablePropertyId,
                 UIA_IsSelectionItemPatternAvailablePropertyId,
@@ -128,18 +129,21 @@ impl ScreenReader {
 
     pub fn windows_of(&self, process: u32) -> Result<Vec<Told>> {
         let process = VARIANT::from(process.cast_signed());
-        self.windows(UIA_ProcessIdPropertyId, &process)
+        let is_wanted = unsafe {
+            self.automation
+                .CreatePropertyCondition(UIA_ProcessIdPropertyId, &process)?
+        };
+        self.windows(&is_wanted)
     }
 
-    pub fn windows_called(&self, title: &str) -> Result<Vec<Told>> {
-        self.windows(UIA_NamePropertyId, &VARIANT::from(title))
+    pub fn all_windows(&self) -> Result<Vec<Told>> {
+        self.windows(&unsafe { self.automation.CreateTrueCondition()? })
     }
 
-    fn windows(&self, property: UIA_PROPERTY_ID, wanted: &VARIANT) -> Result<Vec<Told>> {
+    fn windows(&self, is_wanted: &IUIAutomationCondition) -> Result<Vec<Told>> {
         let found = unsafe {
             let desktop = self.automation.GetRootElement()?;
-            let is_wanted = self.automation.CreatePropertyCondition(property, wanted)?;
-            desktop.FindAllBuildCache(TreeScope_Children, &is_wanted, &self.wanted)?
+            desktop.FindAllBuildCache(TreeScope_Children, is_wanted, &self.wanted)?
         };
         (0..unsafe { found.Length()? })
             .filter_map(|number| self.still_there(unsafe { found.GetElement(number) }))

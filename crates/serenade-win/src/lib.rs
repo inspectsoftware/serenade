@@ -29,7 +29,7 @@ pub use instance::{Instance, InstanceName};
 pub use job::Job;
 pub use media::{MediaButton, MediaControls, MediaState, MediaTexts};
 pub use network::{CurrentNetwork, current_network};
-pub use process_use::{ProcessUse, cycles_per_second, mouse_is_over};
+pub use process_use::{ProcessUse, cycles_per_second, mouse_is_over, program_of};
 pub use screen_reader::{ScreenReader, Told};
 pub use symbols::{CodeLine, Symbols};
 pub use taskbar::{Taskbar, TaskbarButton, TaskbarButtons, TaskbarProgress};

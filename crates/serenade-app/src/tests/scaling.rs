@@ -14,9 +14,10 @@ use crate::{
 
 const ROUNDING: Pixels = px(1.0);
 const NO_ROOM_BESIDE_BOTH: f32 = 560.0;
-const SIZES: [[f32; 2]; 9] = [
+const SIZES: [[f32; 2]; 10] = [
     SMALLEST_WINDOW,
     [959.0, 700.0],
+    [1024.0, 700.0],
     [1096.0, 690.0],
     [1179.0, 700.0],
     [1180.0, 700.0],

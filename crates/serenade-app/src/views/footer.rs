@@ -101,7 +101,7 @@ impl Footer {
 
     fn song(&mut self, bar: PlayerBar, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let playing = Desk::of(cx).playing.read(cx);
-        let backup = playing.why_official().filter(|_| !bar.has_every_button);
+        let backup = playing.why_official().filter(|_| !bar.has_long_chips);
         let backup = backup.map(|why| backup_chip(why, true, cx));
         let is_finding = playing.is_finding();
         let song = playing.song().cloned();
@@ -266,7 +266,7 @@ impl Footer {
                 .text_color(muted)
                 .child(text)
         };
-        let backup = playing.why_official().filter(|_| bar.has_every_button);
+        let backup = playing.why_official().filter(|_| bar.has_long_chips);
         let backup = backup.map(|why| backup_chip(why, false, cx));
         div()
             .flex()
@@ -284,8 +284,8 @@ impl Footer {
             }))
             .children(backup)
             .when(bar.has_sound_button, |time| {
-                time.children(tune_chip(!bar.has_every_button, cx))
-                    .children(sleep_chip(!bar.has_every_button, cx))
+                time.children(tune_chip(!bar.has_long_chips, cx))
+                    .children(sleep_chip(!bar.has_long_chips, cx))
             })
     }
 
@@ -349,7 +349,7 @@ impl Footer {
             .justify_end()
             .gap(Space::Tight)
             .children(self.device(cx))
-            .children(video_button(cx).filter(|_| bar.has_every_button))
+            .children(video_button(cx).filter(|_| bar.has_window_buttons))
             .child(
                 IconButton::new("lyrics-button", Icon::Lyrics, texts::lyrics())
                     .on(side == Some(Side::Lyrics))
@@ -384,7 +384,7 @@ impl Footer {
                         area.child(self.volume_bubble(cx))
                     }),
             )
-            .when(bar.has_volume_track, |end| {
+            .when(bar.has_window_buttons, |end| {
                 end.child(
                     IconButton::new("fill-window", Icon::Fill, texts::now_playing_title())
                         .size(16.0, 32.0)

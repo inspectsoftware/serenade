@@ -8,7 +8,7 @@ use std::{
 
 use clap::Args;
 use serenade_core::Version;
-use serenade_win::{Autostart, ScreenReader, Told};
+use serenade_win::{Autostart, ScreenReader, Told, program_of};
 
 use crate::{
     Failure,
@@ -21,6 +21,7 @@ const NEW: &str = "1.0.0";
 /// The name that such a build gives itself, so that it never touches a real copy.
 const NAME: &str = "Serenade Rehearsal";
 const PROGRAM: &str = "serenade.exe";
+const INSIDE_PORTABLE: &str = "Serenade";
 const UNINSTALLER: &str = "unins000.exe";
 const SONG_KEY: &str = "data/secrets/audio";
 const SILENTLY: [&str; 3] = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"];
@@ -70,8 +71,8 @@ pub fn run(wishes: &Wishes) -> Result<(), Failure> {
     if outcome.is_err() {
         rehearsal.tell_what_is_shown();
     }
-    rehearsal.clear_away()?;
-    outcome
+    let cleared = rehearsal.clear_away();
+    outcome.and(cleared)
 }
 
 impl Places {
@@ -163,10 +164,10 @@ impl Rehearsal {
     }
 
     fn try_portable(&self, old: Version, new: Version) -> Result<(), Failure> {
-        let folder = ready().with_file_name("moved");
+        let folder = portable_folder();
         start_over(&folder)?;
         unzip(&ready().join(portable_of(old)), &folder)?;
-        let inside = folder.join("Serenade");
+        let inside = folder.join(INSIDE_PORTABLE);
         let mut app = self.start(&inside)?;
         self.press("Continue without account")?;
         self.look_for(new)?;
@@ -251,10 +252,29 @@ impl Rehearsal {
         Ok(hearts.next().map(|heart| heart.name.clone()))
     }
 
+    /// Their titles name the song that plays, so the program tells whose they are.
+    fn windows(&self) -> Result<Vec<Told>, Failure> {
+        let own: Vec<_> = [
+            &self.places.program,
+            &portable_folder().join(INSIDE_PORTABLE),
+        ]
+        .into_iter()
+        .filter_map(|folder| fs::canonicalize(folder.join(PROGRAM)).ok())
+        .collect();
+        let is_own = |window: &Told| {
+            let program = program_of(window.process).ok();
+            let program = program.and_then(|program| fs::canonicalize(program).ok());
+            program.is_some_and(|program| own.contains(&program))
+        };
+        let mut windows = self.reader.all_windows()?;
+        windows.retain(is_own);
+        Ok(windows)
+    }
+
     fn window(&self) -> Result<Told, Failure> {
         let mut window = None;
         until("a window", || {
-            window = self.reader.windows_called(NAME)?.into_iter().next();
+            window = self.windows()?.into_iter().next();
             Ok(window.is_some())
         })?;
         window.ok_or_else(|| "the window is gone".into())
@@ -262,7 +282,7 @@ impl Rehearsal {
 
     fn shown(&self) -> Result<Vec<Told>, Failure> {
         let mut all = Vec::new();
-        for window in self.reader.windows_called(NAME)? {
+        for window in self.windows()? {
             all.extend(self.reader.everything_in(&window).unwrap_or_default());
         }
         Ok(all)
@@ -306,6 +326,10 @@ impl Places {
             ("the entry in the start menu", &self.shortcut),
         ]
     }
+}
+
+fn portable_folder() -> PathBuf {
+    ready().with_file_name("moved")
 }
 
 fn until(what: &str, mut is_so: impl FnMut() -> Result<bool, Failure>) -> Result<(), Failure> {

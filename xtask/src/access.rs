@@ -285,12 +285,14 @@ impl<'a> Visit<'a> {
     fn look(&mut self, view: &View) -> Result<Vec<String>, Failure> {
         let all = self.reader.everything_in(&self.window)?;
         self.write_down(view.name, &all)?;
-        let mut dialogs = all.iter().filter(|told| told.kind == "window");
-        let dialog = dialogs.next().map(|told| told.place);
+        let dialog = all.iter().position(|told| told.kind == "window");
+        let dialog = dialog.map_or(&[][..], |place| &all[place..]);
         let is_inside = |told: &&Told| match view.within {
             None => true,
             Some(Container::Menu) => told.kind.starts_with("menu"),
-            Some(Container::Dialog) => dialog.is_some_and(|place| lies_in(told.place, place)),
+            Some(Container::Dialog) => dialog
+                .iter()
+                .any(|inside| inside.id == told.id && lies_in(told.place, dialog[0].place)),
         };
         let (reached, mut findings) = self.walk(view.key)?;
         let rows: Vec<_> = all.iter().filter(|told| told.kind == "list item").collect();

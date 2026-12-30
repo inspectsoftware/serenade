@@ -45,8 +45,9 @@ pub struct PlayerBar {
     pub middle: f32,
     pub has_heart: bool,
     pub has_sound_button: bool,
+    pub has_window_buttons: bool,
     pub has_volume_track: bool,
-    pub has_every_button: bool,
+    pub has_long_chips: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -60,11 +61,12 @@ pub struct FullWindow {
 }
 
 impl PlayerBar {
-    const EVERY_BUTTON: f32 = 390.0;
-    const VOLUME_TRACK: f32 = 352.0;
+    const VOLUME_TRACK: f32 = 390.0;
+    const WINDOW_BUTTONS: f32 = 256.0;
     const SOUND_BUTTON: f32 = 190.0;
-    const LEAST_MIDDLE: f32 = 280.0;
+    const LEAST_MIDDLE: f32 = 250.0;
     const LEAST_MIDDLE_IN_SMALL_WINDOW: f32 = 230.0;
+    const MIDDLE_FOR_LONG_CHIPS: f32 = 280.0;
     const SMALLEST_MIDDLE: f32 = 200.0;
     const LARGEST_MIDDLE: f32 = 720.0;
     const MIDDLE_PART: f32 = 0.38;
@@ -72,8 +74,8 @@ impl PlayerBar {
     pub fn new(window_width: f32) -> Self {
         let room = window_width - 2.0 * (MARGIN + FOOTER_EDGE);
         let steps = [
-            (Self::EVERY_BUTTON, Self::LEAST_MIDDLE),
             (Self::VOLUME_TRACK, Self::LEAST_MIDDLE),
+            (Self::WINDOW_BUTTONS, Self::LEAST_MIDDLE_IN_SMALL_WINDOW),
             (Self::SOUND_BUTTON, Self::LEAST_MIDDLE_IN_SMALL_WINDOW),
         ];
         let beside = steps
@@ -87,8 +89,9 @@ impl PlayerBar {
             middle,
             has_heart: beside >= Self::SOUND_BUTTON,
             has_sound_button: beside >= Self::SOUND_BUTTON,
+            has_window_buttons: beside >= Self::WINDOW_BUTTONS,
             has_volume_track: beside >= Self::VOLUME_TRACK,
-            has_every_button: beside >= Self::EVERY_BUTTON,
+            has_long_chips: middle >= Self::MIDDLE_FOR_LONG_CHIPS,
         }
     }
 }
@@ -205,17 +208,18 @@ mod tests {
             let (frame, bar) = (Frame::new(width, 700.0), PlayerBar::new(width));
             [
                 !frame.side_panel_covers,
-                bar.has_every_button,
                 bar.has_volume_track,
                 frame.has_wide_library,
+                bar.has_window_buttons,
                 bar.has_sound_button,
                 bar.has_heart,
             ]
         };
         assert_eq!(parts(1180.0), [true; 6]);
         assert_eq!(parts(1179.0), [false, true, true, true, true, true]);
-        assert_eq!(parts(1096.0), [false, false, true, true, true, true]);
-        assert_eq!(parts(1000.0), [false, false, false, true, true, true]);
+        assert_eq!(parts(1096.0), [false, true, true, true, true, true]);
+        assert_eq!(parts(1000.0), [false, false, true, true, true, true]);
+        assert_eq!(parts(900.0), [false, false, false, true, true, true]);
         let smallest = SMALLEST_WINDOW[0];
         assert_eq!(parts(smallest), [false, false, false, false, true, true]);
         assert_eq!(parts(smallest / 1.5), [false; 6]);
@@ -226,9 +230,9 @@ mod tests {
         for width in (506..4000).map(|width| width as f32) {
             let bar = PlayerBar::new(width);
             let beside = (width - 2.0 * (MARGIN + FOOTER_EDGE) - bar.middle) / 2.0 - FOOTER_EDGE;
-            let needed = match (bar.has_every_button, bar.has_volume_track, bar.has_heart) {
-                (true, ..) => PlayerBar::EVERY_BUTTON,
-                (_, true, _) => PlayerBar::VOLUME_TRACK,
+            let needed = match (bar.has_volume_track, bar.has_window_buttons, bar.has_heart) {
+                (true, ..) => PlayerBar::VOLUME_TRACK,
+                (_, true, _) => PlayerBar::WINDOW_BUTTONS,
                 (.., true) => PlayerBar::SOUND_BUTTON,
                 _ => 112.0,
             };

@@ -42,6 +42,15 @@ async fn a_panel_covers_the_page_only_when_it_is_asked_for(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
+async fn half_a_screen_still_leads_to_the_mini_player(cx: &mut TestAppContext) {
+    let stand = Stand::sized([960.0, 1040.0], cx).await;
+    stand.queue(&["aaaaaaaaaaa"], cx);
+    assert!(stand.has("mini-player", cx) && stand.has("video", cx));
+    stand.act(cx, |window, cx| window.click("fill-window", cx));
+    assert!(stand.has("now-playing", cx));
+}
+
+#[gpui_kit::test]
 async fn the_library_makes_playlists_and_folds(cx: &mut TestAppContext) {
     let stand = accounts::signed_in_with(accounts::own_playlists(), cx).await;
     stand.act(cx, |window, cx| window.click("add-playlist", cx));

@@ -1,6 +1,11 @@
 use std::{
     arch::x86_64::_rdtsc,
-    os::windows::io::RawHandle,
+    ffi::OsString,
+    os::windows::{
+        ffi::OsStringExt,
+        io::{FromRawHandle, OwnedHandle, RawHandle},
+    },
+    path::PathBuf,
     thread,
     time::{Duration, Instant},
 };
@@ -12,13 +17,18 @@ use windows::{
             ProcessStatus::{
                 K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
             },
-            Threading::{GR_GDIOBJECTS, GetGuiResources, GetProcessHandleCount},
+            Threading::{
+                GR_GDIOBJECTS, GetGuiResources, GetProcessHandleCount, OpenProcess,
+                PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+            },
             WindowsProgramming::QueryProcessCycleTime,
         },
         UI::WindowsAndMessaging::{GetCursorPos, GetWindowThreadProcessId, WindowFromPoint},
     },
-    core::Result,
+    core::{PWSTR, Result},
 };
+
+const LONGEST_PATH: usize = 32_768;
 
 /// What a process uses, or has used since it began.
 #[derive(Clone, Copy, Debug)]
@@ -50,6 +60,19 @@ impl ProcessUse {
     }
 }
 
+/// The file that a process was started from.
+pub fn program_of(process: u32) -> Result<PathBuf> {
+    let mut name = vec![0; LONGEST_PATH];
+    let mut length = LONGEST_PATH as u32;
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process)?;
+        let _closed_at_the_end = OwnedHandle::from_raw_handle(process.0);
+        let place = PWSTR(name.as_mut_ptr());
+        QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, place, &raw mut length)?;
+    }
+    Ok(OsString::from_wide(&name[..length as usize]).into())
+}
+
 /// How many cycles one busy core counts in a second.
 pub fn cycles_per_second() -> f64 {
     let counted = || (unsafe { _rdtsc() }, Instant::now());
@@ -79,6 +102,13 @@ mod tests {
     use windows::Win32::System::Threading::GetCurrentProcess;
 
     use super::*;
+
+    #[test]
+    fn a_process_tells_its_program() {
+        let own = program_of(std::process::id()).unwrap();
+        assert_eq!(own, std::env::current_exe().unwrap());
+        assert!(program_of(u32::MAX).is_err());
+    }
 
     #[test]
     fn work_and_memory_are_counted() {
