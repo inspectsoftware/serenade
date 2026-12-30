@@ -18,7 +18,7 @@ use crate::{
     notices::Notice,
     texts,
     theme::Look,
-    ui::{Button, EdgeExt, Icon, u},
+    ui::{Button, EdgeExt, Icon, Space, u},
 };
 
 const TOKEN_PAGE: &str = "https://listenbrainz.org/settings/";
@@ -96,7 +96,10 @@ fn discord(settings: &Settings, cx: &App) -> Vec<Row> {
         "discord",
         texts::discord(),
         shown.is_on,
-        |settings, is_on| settings.discord.is_on = is_on,
+        |settings, is_on| {
+            settings.discord.is_on = is_on;
+            settings.knows_about_discord = true;
+        },
     );
     let mut rows = vec![row(texts::discord(), hint, main)];
     if shown.is_on {
@@ -170,7 +173,7 @@ fn last_fm(cx: &App) -> Option<Row> {
     let again = account.is_over.then(|| connect(texts::connect_again()));
     let control = div()
         .flex()
-        .gap(u(8.0))
+        .gap(Space::Near)
         .children(again)
         .child(leave("leave-last-fm", service));
     let hint = trouble.unwrap_or_else(|| known_as(&account.name, account.is_over));
@@ -201,14 +204,14 @@ fn listenbrainz(token: &Entity<InputState>, cx: &App) -> Row {
     let buttons = div()
         .flex()
         .justify_end()
-        .gap(u(8.0))
+        .gap(Space::Near)
         .child(page)
         .children(known.map(|_| leave("leave-listenbrainz", service)))
         .child(connect);
     let control = div()
         .flex()
         .flex_col()
-        .gap(u(8.0))
+        .gap(Space::Near)
         .child(field(token, texts::user_token(), 270.0, cx))
         .child(buttons);
     row(
@@ -239,7 +242,7 @@ fn local(settings: &Settings, port: &Entity<InputState>, cx: &App) -> Vec<Row> {
     let main = div()
         .flex()
         .items_center()
-        .gap(u(14.0))
+        .gap(Space::Part)
         .child(explain)
         .child(main);
     let mut rows = vec![row(texts::local_connection(), hint, main)];
@@ -264,7 +267,7 @@ fn local(settings: &Settings, port: &Entity<InputState>, cx: &App) -> Vec<Row> {
     let ports = div()
         .flex()
         .items_center()
-        .gap(u(8.0))
+        .gap(Space::Near)
         .children(other_port)
         .child(field(port, texts::local_port(), 90.0, cx));
     rows.push(row(texts::local_port(), texts::local_port_hint(), ports));
@@ -278,7 +281,7 @@ fn local(settings: &Settings, port: &Entity<InputState>, cx: &App) -> Vec<Row> {
         connections::with(cx, |it, cx| it.renew_token(cx));
         Notice::news(texts::token_is_new()).show(cx);
     });
-    let tokens = div().flex().gap(u(8.0)).child(renew).child(copy(
+    let tokens = div().flex().gap(Space::Near).child(renew).child(copy(
         "copy-token",
         texts::copy_token(),
         token.to_owned(),
@@ -312,7 +315,7 @@ fn field(input: &Entity<InputState>, label: SharedString, width: f32, cx: &App) 
     div()
         .w(u(width))
         .h(u(32.0))
-        .px(u(4.0))
+        .px(Space::Tight)
         .flex()
         .items_center()
         .rounded(u(look.corners(8.0)))

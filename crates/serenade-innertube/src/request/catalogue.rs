@@ -30,6 +30,7 @@ pub const UPLOADED_ALBUMS: &str = "FEmusic_library_privately_owned_releases";
 pub const UPLOADED_ARTISTS: &str = "FEmusic_library_privately_owned_artists";
 
 const RADIO: &str = "wAEB";
+const MOST_PAGES_OF_LIVE_STREAMS: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchFilter {
@@ -42,6 +43,8 @@ pub enum SearchFilter {
     Episodes,
     Library,
     Uploads,
+    /// Videos of all of YouTube, not only those that YouTube Music knows. Asked as a guest.
+    YouTube,
 }
 
 impl SearchFilter {
@@ -56,6 +59,7 @@ impl SearchFilter {
             Self::Episodes => "JI",
             Self::Library => return "agIYBA==".to_owned(),
             Self::Uploads => return "agIYAw==".to_owned(),
+            Self::YouTube => return "EgIQAQ%3D%3D".to_owned(),
         };
         format!("EgWKAQ{kind}AWoMEA4QChADEAQQCRAF")
     }
@@ -73,6 +77,7 @@ pub enum Question {
         filter: Option<SearchFilter>,
     },
     MoreOfSearch(Continuation),
+    MoreFromYouTube(Continuation),
     Suggestions {
         text: String,
     },
@@ -125,7 +130,9 @@ impl Question {
             }
             Self::Tabs(song) => ("next", json!({ "videoId": song, "isAudioOnly": true })),
             Self::MoreOfPage(token) => ("browse", json!({ "continuation": token })),
-            Self::MoreOfSearch(token) => ("search", json!({ "continuation": token })),
+            Self::MoreOfSearch(token) | Self::MoreFromYouTube(token) => {
+                ("search", json!({ "continuation": token }))
+            }
             Self::MoreUpNext(token) => ("next", json!({ "continuation": token })),
         }
     }
@@ -142,6 +149,11 @@ impl Tube {
     pub async fn answer(&self, question: &Question) -> Result<Value, TubeError> {
         let (endpoint, body) = question.request();
         match question {
+            Question::Search {
+                filter: Some(SearchFilter::YouTube),
+                ..
+            }
+            | Question::MoreFromYouTube(_) => self.ask_youtube(endpoint, body).await,
             Question::Search { .. } | Question::MoreOfSearch(_) | Question::Suggestions { .. } => {
                 self.search_for(endpoint, body).await
             }
@@ -196,7 +208,27 @@ impl Tube {
         filter: Option<SearchFilter>,
     ) -> Result<Found, TubeError> {
         let text = text.to_owned();
-        parse::search(&self.answer(&Question::Search { text, filter }).await?)
+        let answer = self.answer(&Question::Search { text, filter }).await?;
+        if filter == Some(SearchFilter::YouTube) {
+            self.first_videos(parse::youtube_search(&answer)?).await
+        } else {
+            parse::search(&answer)
+        }
+    }
+
+    async fn first_videos(&self, mut found: Found) -> Result<Found, TubeError> {
+        for _ in 0..MOST_PAGES_OF_LIVE_STREAMS {
+            let shelf = &found.shelves[0];
+            let Some(next) = shelf.next.clone().filter(|_| shelf.items.is_empty()) else {
+                break;
+            };
+            found = self.more_from_youtube(next).await?;
+        }
+        Ok(found)
+    }
+
+    pub async fn more_from_youtube(&self, next: Continuation) -> Result<Found, TubeError> {
+        parse::youtube_search(&self.answer(&Question::MoreFromYouTube(next)).await?)
     }
 
     /// Searches as a guest, so that no account remembers what the listener did not type.
@@ -211,6 +243,12 @@ impl Tube {
 
     pub async fn more_of_search(&self, next: Continuation) -> Result<Found, TubeError> {
         parse::search(&self.answer(&Question::MoreOfSearch(next)).await?)
+    }
+
+    /// Whether YouTube Music counts a video as music. Playlists there hide all others.
+    pub async fn is_music(&self, video: &VideoId) -> Result<bool, TubeError> {
+        let body = json!({ "videoId": video });
+        parse::is_music(&self.ask_as_guest("player", body).await?)
     }
 
     pub async fn suggestions(&self, text: &str) -> Result<Suggestions, TubeError> {

@@ -9,7 +9,7 @@ use serenade_core::Version;
 
 use crate::{StoreError, whole_file};
 
-const UPGRADES: [&str; 7] = [
+const UPGRADES: [&str; 8] = [
     include_str!("migrations/1.sql"),
     include_str!("migrations/2.sql"),
     include_str!("migrations/3.sql"),
@@ -17,6 +17,7 @@ const UPGRADES: [&str; 7] = [
     include_str!("migrations/5.sql"),
     include_str!("migrations/6.sql"),
     include_str!("migrations/7.sql"),
+    include_str!("migrations/8.sql"),
 ];
 const UPGRADE_COPIES: usize = 2;
 const DAILY_COPIES: usize = 3;
@@ -289,6 +290,24 @@ mod tests {
         let broken = [&upgrades[..], &["CREATE TABLE four (x INTEGER); nonsense"]].concat();
         assert!(upgrade(&mut database, &path, &broken).is_err());
         assert!(database.execute("SELECT * FROM four", []).is_err());
+    }
+
+    #[test]
+    fn saved_videos_come_to_a_database_of_an_older_version() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("serenade.db");
+        let mut older = Connection::open(&path).unwrap();
+        upgrade(&mut older, &path, &UPGRADES[..7]).unwrap();
+        older
+            .execute("UPDATE player_state SET volume = 7", [])
+            .unwrap();
+        drop(older);
+        let (database, recovery) = open(&path).unwrap();
+        assert_eq!(recovery, None);
+        assert_eq!(volume(&database), 7);
+        let videos = "SELECT count(*) FROM youtube_songs";
+        let videos: u32 = database.query_row(videos, [], |row| row.get(0)).unwrap();
+        assert_eq!(videos, 0);
     }
 
     #[test]

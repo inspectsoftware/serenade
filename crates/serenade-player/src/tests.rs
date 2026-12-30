@@ -2,6 +2,7 @@ mod backup;
 mod listener;
 mod sound;
 mod versions;
+mod video;
 
 use std::{
     fs, iter,
@@ -72,6 +73,8 @@ fn quick() -> Pace {
             without_progress: LONGEST,
             while_paused: Duration::from_millis(150),
             while_unused: Duration::from_millis(150),
+            between_pings: Duration::from_millis(20),
+            for_an_answer: Duration::from_millis(200),
         },
     }
 }

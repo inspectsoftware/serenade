@@ -5,7 +5,7 @@ use gpui_kit::{
     Toggled, Window, base::A11yDisabledExt, div, prelude::*,
 };
 
-use super::{ControlExt, EdgeExt, Icon, PressExt, focus_ring, icon, u};
+use super::{ControlExt, EdgeExt, Icon, PressExt, Space, TextSize, focus_ring, icon, u};
 use crate::theme::Look;
 
 type Press = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -212,12 +212,12 @@ impl RenderOnce for Button {
             .flex_none()
             .flex()
             .items_center()
-            .gap(u(8.0))
+            .gap(Space::Near)
             .rounded_full()
             .bg(ground)
             .when(!self.is_main, |button| button.edged(look))
             .text_color(colour)
-            .text_size(u(14.0))
+            .text_size(TextSize::Body)
             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
             .when_some(self.icon, |button, name| {
                 button.child(icon(name, 16.0).text_color(colour))

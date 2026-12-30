@@ -1,0 +1,447 @@
+{
+  "contents": {
+    "twoColumnSearchResultsRenderer": {
+      "primaryContents": {
+        "sectionListRenderer": {
+          "contents": [
+            {
+              "itemSectionRenderer": {
+                "contents": [
+                  {
+                    "videoRenderer": {
+                      "lengthText": {
+                        "simpleText": "1:11:15"
+                      },
+                      "longBylineText": {
+                        "runs": [
+                          {
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseId": "UCVprp8KCptJilcIrLW1dP5w",
+                                "canonicalBaseUrl": "/@MusicEDM-zk5nw"
+                              }
+                            },
+                            "text": "Music EDM 2022"
+                          }
+                        ]
+                      },
+                      "navigationEndpoint": {
+                        "watchEndpoint": {
+                          "params": "wAEBqgMJZGFmdCBwdW5rugMKCP-Av8ybqJiwFLoDCgir78XwvszAvwe6AwoI8J3Yxf_B9KArugMLCL2srtOZ1NeIxQG6AwoIo9OZiIim95AIugMLCIfq9b6evNPrtAG6AwoIxpa74t_H3pNMugMLCMfA3rOgnreRyQG6AwsIlP3shL-8tISAAboDCwih_4K216eZsIoBugMKCMu7sKKwhuTNa7oDCwjJ-NyQjq2v8rABugMLCO7g-uuswd-MzgG6AwsI6qKtjZb-mp2eAboDCwjol7XRvMrEwcABugMKCLH94K-huq_hD7oDCgjbif-i793_7i-6AwsI8tbV393I3urkAboDCgiBs9GZvYO46yDyAwUN-W4DPrgFAQ%3D%3D",
+                          "playlistId": "RDVeauURD-qLk",
+                          "videoId": "VeauURD-qLk"
+                        }
+                      },
+                      "ownerText": {
+                        "runs": [
+                          {
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseId": "UCVprp8KCptJilcIrLW1dP5w",
+                                "canonicalBaseUrl": "/@MusicEDM-zk5nw"
+                              }
+                            },
+                            "text": "Music EDM 2022"
+                          }
+                        ]
+                      },
+                      "publishedTimeText": {
+                        "simpleText": "4 years ago"
+                      },
+                      "shortBylineText": {
+                        "runs": [
+                          {
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseId": "UCVprp8KCptJilcIrLW1dP5w",
+                                "canonicalBaseUrl": "/@MusicEDM-zk5nw"
+                              }
+                            },
+                            "text": "Music EDM 2022"
+                          }
+                        ]
+                      },
+                      "shortViewCountText": {
+                        "simpleText": "1.2M views"
+                      },
+                      "showActionMenu": false,
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 202,
+                            "url": "https://i.ytimg.com/vi/VeauURD-qLk/hq720.jpg",
+                            "width": 360
+                          },
+                          {
+                            "height": 404,
+                            "url": "https://i.ytimg.com/vi/VeauURD-qLk/hq720.jpg",
+                            "width": 720
+                          }
+                        ]
+                      },
+                      "title": {
+                        "runs": [
+                          {
+                            "text": "D.a.f.t P.u.n.k Greatest Hits 🔥 Best D.a.f.t P.u.n.k Songs & Playlist 🔥 Full Album 2022"
+                          }
+                        ]
+                      },
+                      "videoId": "VeauURD-qLk",
+                      "viewCountText": {
+                        "simpleText": "1,274,212 views"
+                      }
+                    }
+                  },
+                  {
+                    "videoRenderer": {
+                      "lengthText": {
+                        "simpleText": "5:22"
+                      },
+                      "longBylineText": {
+                        "runs": [
+                          {
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+                                "canonicalBaseUrl": "/channel/UC_kRDKYrUlrbtrSiyu5Tflg"
+                              }
+                            },
+                            "text": "Daft Punk"
+                          }
+                        ]
+                      },
+                      "navigationEndpoint": {
+                        "watchEndpoint": {
+                          "params": "wAEBqgMJZGFmdCBwdW5rugMKCLnR-oeRyqvzVboDCgir78XwvszAvwe6AwoI8J3Yxf_B9KArugMLCL2srtOZ1NeIxQG6AwoIo9OZiIim95AIugMLCIfq9b6evNPrtAG6AwoIxpa74t_H3pNMugMLCMfA3rOgnreRyQG6AwsIlP3shL-8tISAAboDCwih_4K216eZsIoBugMKCMu7sKKwhuTNa7oDCwjJ-NyQjq2v8rABugMLCO7g-uuswd-MzgG6AwsI6qKtjZb-mp2eAboDCwjol7XRvMrEwcABugMKCLH94K-huq_hD7oDCgjbif-i793_7i-6AwsI8tbV393I3urkAboDCgiBs9GZvYO46yDyAwUN-W4DPrgFAQ%3D%3D",
+                          "playlistId": "RDFGBhQbmPwH8",
+                          "videoId": "FGBhQbmPwH8"
+                        }
+                      },
+                      "ownerBadges": [
+                        {
+                          "metadataBadgeRenderer": {
+                            "icon": {
+                              "iconType": "AUDIO_BADGE"
+                            },
+                            "style": "BADGE_STYLE_TYPE_VERIFIED_ARTIST",
+                            "tooltip": "Official Artist Channel"
+                          }
+                        }
+                      ],
+                      "ownerText": {
+                        "runs": [
+                          {
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+                                "canonicalBaseUrl": "/channel/UC_kRDKYrUlrbtrSiyu5Tflg"
+                              }
+                            },
+                            "text": "Daft Punk"
+                          }
+                        ]
+                      },
+                      "publishedTimeText": {
+                        "simpleText": "17 years ago"
+                      },
+                      "richThumbnail": {
+                        "movingThumbnailRenderer": {
+                          "enableHoveredLogging": true,
+                          "enableOverlay": true,
+                          "movingThumbnailDetails": {
+                            "logAsMovingThumbnail": true,
+                            "thumbnails": [
+                              {
+                                "height": 180,
+                                "url": "https://i.ytimg.com/an_webp/FGBhQbmPwH8/mqdefault_6s.webp",
+                                "width": 320
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "shortBylineText": {
+                        "runs": [
+                          {
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+                                "canonicalBaseUrl": "/channel/UC_kRDKYrUlrbtrSiyu5Tflg"
+                              }
+                            },
+                            "text": "Daft Punk"
+                          }
+                        ]
+                      },
+                      "shortViewCountText": {
+                        "simpleText": "630M views"
+                      },
+                      "showActionMenu": false,
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 202,
+                            "url": "https://i.ytimg.com/vi/FGBhQbmPwH8/hq720.jpg",
+                            "width": 360
+                          },
+                          {
+                            "height": 404,
+                            "url": "https://i.ytimg.com/vi/FGBhQbmPwH8/hq720.jpg",
+                            "width": 720
+                          }
+                        ]
+                      },
+                      "title": {
+                        "runs": [
+                          {
+                            "text": "Daft Punk - One More Time (Official Video)"
+                          }
+                        ]
+                      },
+                      "videoId": "FGBhQbmPwH8",
+                      "viewCountText": {
+                        "simpleText": "630,697,823 views"
+                      }
+                    }
+                  },
+                  {
+                    "videoRenderer": {
+                      "lengthText": {
+                        "simpleText": "1:24:07"
+                      },
+                      "longBylineText": {
+                        "runs": [
+                          {
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseId": "UCzg7b2ZqBGmZnbXysc6ryrQ",
+                                "canonicalBaseUrl": "/@naioo0o0"
+                              }
+                            },
+                            "text": "Leo Galván"
+                          }
+                        ]
+                      },
+                      "navigationEndpoint": {
+                        "watchEndpoint": {
+                          "params": "wAEBqgMJZGFmdCBwdW5rugMKCLnR-oeRyqvzVboDCgj_gL_Mm6iYsBS6AwoI8J3Yxf_B9KArugMLCL2srtOZ1NeIxQG6AwoIo9OZiIim95AIugMLCIfq9b6evNPrtAG6AwoIxpa74t_H3pNMugMLCMfA3rOgnreRyQG6AwsIlP3shL-8tISAAboDCwih_4K216eZsIoBugMKCMu7sKKwhuTNa7oDCwjJ-NyQjq2v8rABugMLCO7g-uuswd-MzgG6AwsI6qKtjZb-mp2eAboDCwjol7XRvMrEwcABugMKCLH94K-huq_hD7oDCgjbif-i793_7i-6AwsI8tbV393I3urkAboDCgiBs9GZvYO46yDyAwUN-W4DPrgFAQ%3D%3D",
+                          "playlistId": "RDB38CY-4Rd6s",
+                          "videoId": "B38CY-4Rd6s"
+                        }
+                      },
+                      "ownerText": {
+                        "runs": [
+                          {
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseId": "UCzg7b2ZqBGmZnbXysc6ryrQ",
+                                "canonicalBaseUrl": "/@naioo0o0"
+                              }
+                            },
+                            "text": "Leo Galván"
+                          }
+                        ]
+                      },
+                      "publishedTimeText": {
+                        "simpleText": "5 years ago"
+                      },
+                      "richThumbnail": {
+                        "movingThumbnailRenderer": {
+                          "enableHoveredLogging": true,
+                          "enableOverlay": true,
+                          "movingThumbnailDetails": {
+                            "logAsMovingThumbnail": true,
+                            "thumbnails": [
+                              {
+                                "height": 180,
+                                "url": "https://i.ytimg.com/an_webp/B38CY-4Rd6s/mqdefault_6s.webp",
+                                "width": 320
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "shortBylineText": {
+                        "runs": [
+                          {
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseId": "UCzg7b2ZqBGmZnbXysc6ryrQ",
+                                "canonicalBaseUrl": "/@naioo0o0"
+                              }
+                            },
+                            "text": "Leo Galván"
+                          }
+                        ]
+                      },
+                      "shortViewCountText": {
+                        "simpleText": "5.8M views"
+                      },
+                      "showActionMenu": false,
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 202,
+                            "url": "https://i.ytimg.com/vi/B38CY-4Rd6s/hq720.jpg",
+                            "width": 360
+                          },
+                          {
+                            "height": 404,
+                            "url": "https://i.ytimg.com/vi/B38CY-4Rd6s/hq720.jpg",
+                            "width": 720
+                          }
+                        ]
+                      },
+                      "title": {
+                        "runs": [
+                          {
+                            "text": "Daft Punk - Alive 2007  [Full Concert]"
+                          }
+                        ]
+                      },
+                      "videoId": "B38CY-4Rd6s",
+                      "viewCountText": {
+                        "simpleText": "5,819,953 views"
+                      }
+                    }
+                  },
+                  {
+                    "videoRenderer": {
+                      "lengthText": {
+                        "simpleText": "4:02"
+                      },
+                      "longBylineText": {
+                        "runs": [
+                          {
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+                                "canonicalBaseUrl": "/channel/UC_kRDKYrUlrbtrSiyu5Tflg"
+                              }
+                            },
+                            "text": "Daft Punk"
+                          }
+                        ]
+                      },
+                      "navigationEndpoint": {
+                        "watchEndpoint": {
+                          "params": "wAEBqgMJZGFmdCBwdW5rugMKCLnR-oeRyqvzVboDCgj_gL_Mm6iYsBS6AwoIq-_F8L7MwL8HugMLCL2srtOZ1NeIxQG6AwoIo9OZiIim95AIugMLCIfq9b6evNPrtAG6AwoIxpa74t_H3pNMugMLCMfA3rOgnreRyQG6AwsIlP3shL-8tISAAboDCwih_4K216eZsIoBugMKCMu7sKKwhuTNa7oDCwjJ-NyQjq2v8rABugMLCO7g-uuswd-MzgG6AwsI6qKtjZb-mp2eAboDCwjol7XRvMrEwcABugMKCLH94K-huq_hD7oDCgjbif-i793_7i-6AwsI8tbV393I3urkAboDCgiBs9GZvYO46yDyAwUN-W4DPrgFAQ%3D%3D",
+                          "playlistId": "RDK0HSD_i2DvA",
+                          "videoId": "K0HSD_i2DvA"
+                        }
+                      },
+                      "ownerBadges": [
+                        {
+                          "metadataBadgeRenderer": {
+                            "icon": {
+                              "iconType": "AUDIO_BADGE"
+                            },
+                            "style": "BADGE_STYLE_TYPE_VERIFIED_ARTIST",
+                            "tooltip": "Official Artist Channel"
+                          }
+                        }
+                      ],
+                      "ownerText": {
+                        "runs": [
+                          {
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+                                "canonicalBaseUrl": "/channel/UC_kRDKYrUlrbtrSiyu5Tflg"
+                              }
+                            },
+                            "text": "Daft Punk"
+                          }
+                        ]
+                      },
+                      "publishedTimeText": {
+                        "simpleText": "5 years ago"
+                      },
+                      "richThumbnail": {
+                        "movingThumbnailRenderer": {
+                          "enableHoveredLogging": true,
+                          "enableOverlay": true,
+                          "movingThumbnailDetails": {
+                            "logAsMovingThumbnail": true,
+                            "thumbnails": [
+                              {
+                                "height": 180,
+                                "url": "https://i.ytimg.com/an_webp/K0HSD_i2DvA/mqdefault_6s.webp",
+                                "width": 320
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "shortBylineText": {
+                        "runs": [
+                          {
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+                                "canonicalBaseUrl": "/channel/UC_kRDKYrUlrbtrSiyu5Tflg"
+                              }
+                            },
+                            "text": "Daft Punk"
+                          }
+                        ]
+                      },
+                      "shortViewCountText": {
+                        "simpleText": "145M views"
+                      },
+                      "showActionMenu": false,
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "height": 202,
+                            "url": "https://i.ytimg.com/vi/K0HSD_i2DvA/hq720.jpg",
+                            "width": 360
+                          },
+                          {
+                            "height": 404,
+                            "url": "https://i.ytimg.com/vi/K0HSD_i2DvA/hq720.jpg",
+                            "width": 720
+                          }
+                        ]
+                      },
+                      "title": {
+                        "runs": [
+                          {
+                            "text": "Daft Punk - Around The World (Official Music Video Remastered)"
+                          }
+                        ]
+                      },
+                      "videoId": "K0HSD_i2DvA",
+                      "viewCountText": {
+                        "simpleText": "145,247,538 views"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "continuationItemRenderer": {
+                "continuationEndpoint": {
+                  "continuationCommand": {
+                    "request": "CONTINUATION_REQUEST_TYPE_SEARCH",
+                    "token": "token"
+                  }
+                },
+                "trigger": "CONTINUATION_TRIGGER_ON_ITEM_SHOWN"
+              }
+            }
+          ],
+          "hideBottomSeparator": true,
+          "subMenu": {
+            "searchSubMenuRenderer": {}
+          },
+          "targetId": "search-feed"
+        }
+      }
+    }
+  },
+  "estimatedResults": "11150765",
+  "header": {},
+  "targetId": "search-page"
+}

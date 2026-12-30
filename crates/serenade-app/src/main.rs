@@ -9,6 +9,7 @@ mod crash;
 mod desk;
 mod downloads;
 mod frame;
+mod from_youtube;
 mod household;
 mod keys;
 mod main_window;

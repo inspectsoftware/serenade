@@ -14,7 +14,7 @@ use crate::{
     router::{self, Route},
     texts,
     theme::Look,
-    ui::{cover, heading, link_text, prose, u},
+    ui::{Space, TextSize, cover, heading, link_text, prose, u},
 };
 
 pub struct NowPlaying {
@@ -62,10 +62,10 @@ impl Render for NowPlaying {
                 }
             });
             div()
-                .mt(u(20.0))
+                .mt(Space::Block)
                 .child(
                     div()
-                        .text_size(u(room.title))
+                        .text_size(room.title)
                         .line_height(relative(1.12))
                         .font_weight(FontWeight::BOLD)
                         .line_clamp(room.title_lines)
@@ -74,8 +74,8 @@ impl Render for NowPlaying {
                 )
                 .child(
                     div()
-                        .mt(u(6.0))
-                        .text_size(u(16.0))
+                        .mt(Space::Close)
+                        .text_size(TextSize::Strong)
                         .text_color(muted)
                         .child(names("full-artist", &song.artists))
                         .children(album),

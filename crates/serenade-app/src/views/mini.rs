@@ -15,13 +15,14 @@ use crate::{
     notices::{Notice, Notices},
     texts,
     theme::Look,
-    ui::{Icon, IconButton, SpokenExt, cover, in_reading_order, text_button, u},
+    ui::{Icon, IconButton, Space, SpokenExt, TextSize, cover, in_reading_order, text_button, u},
     views::page::all_names,
     window_memory::place_on_screen,
 };
 
 const SIZE: [f32; 2] = [400.0, 128.0];
 const COVER: f32 = 104.0;
+const CORNER_BUTTONS: f32 = 56.0;
 const FROM_THE_EDGE: f32 = 24.0;
 
 pub struct MiniPlayer {
@@ -45,6 +46,7 @@ pub fn open(cx: &mut App) {
     }
     let (place, main) = (arrangement.mini_place, arrangement.main);
     Desk::arrange(cx, |arrangement| arrangement.mini = Mini::Opening);
+    Look::stop_growing(cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(first_bounds(place, cx))),
         titlebar: None,
@@ -54,7 +56,7 @@ pub fn open(cx: &mut App) {
         ..WindowOptions::default()
     };
     let opening = main_window::open_any(options, cx, |window, cx| {
-        window.set_window_title(brand::NAME);
+        main_window::follow_song(window, cx);
         window.on_window_should_close(cx, |_, cx| {
             leave(cx);
             false
@@ -72,6 +74,9 @@ pub fn open(cx: &mut App) {
             tracing::error!(%error, "the mini player cannot open");
             cx.update(|cx| {
                 Desk::arrange(cx, |arrangement| arrangement.mini = Mini::Closed);
+                if let Some(main) = main {
+                    let _ = main.update(cx, |_, window, cx| Look::grow_with(window, cx));
+                }
                 Notice::problem(texts::mini_cannot_open()).show(cx);
             });
         }
@@ -129,8 +134,8 @@ fn notice(notice: Notice, cx: &App) -> impl IntoElement + use<> {
         .aria_label(notice.text.clone())
         .test_support()
         .flex()
-        .gap(u(10.0))
-        .text_size(u(12.5))
+        .gap(Space::Near)
+        .text_size(TextSize::Note)
         .child(div().flex_1().min_w_0().line_clamp(3).child(notice.text))
         .children(button)
         .told_at_once(notice.is_problem)
@@ -224,7 +229,7 @@ impl Render for MiniPlayer {
         let ad = desk.playing.read(cx).now().ad;
         let line = desk.singing.read(cx).line_now().filter(|_| ad.is_none());
         let line = line.map(str::to_owned);
-        let ad = ad.map(|left| div().mt(u(5.0)).child(ad_label(left, cx)));
+        let ad = ad.map(|left| div().mt(Space::Tight).child(ad_label(left, cx)));
         let is_on_top = desk.preferences.read(cx).settings().mini_on_top;
         let look = Look::of(cx);
         let (text, muted, accent) = (look.text, look.muted, look.accent);
@@ -261,7 +266,7 @@ impl Render for MiniPlayer {
                     .press(|_, _, cx| leave(cx)),
             );
         let title = div()
-            .pr(u(56.0))
+            .pr(u(CORNER_BUTTONS))
             .truncate()
             .font_weight(FontWeight::SEMIBOLD)
             .child(title);
@@ -276,9 +281,9 @@ impl Render for MiniPlayer {
             None => words
                 .child(
                     div()
-                        .pr(u(56.0))
+                        .pr(u(CORNER_BUTTONS))
                         .truncate()
-                        .text_size(u(13.0))
+                        .text_size(TextSize::Note)
                         .text_color(muted)
                         .child(artists),
                 )
@@ -288,9 +293,9 @@ impl Render for MiniPlayer {
                         .id("mini-line")
                         .role(Role::Status)
                         .aria_label(line.clone())
-                        .mt(u(5.0))
+                        .mt(Space::Tight)
                         .truncate()
-                        .text_size(u(13.0))
+                        .text_size(TextSize::Note)
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(accent)
                         .child(in_reading_order(&line))
@@ -307,7 +312,7 @@ impl Render for MiniPlayer {
         transport::with_play_key(transport::with_keys(root))
             .relative()
             .size_full()
-            .text_size(u(14.0))
+            .text_size(TextSize::Body)
             .line_height(gpui_kit::relative(1.35))
             .text_color(text)
             .child(backdrop(cx))
@@ -315,9 +320,9 @@ impl Render for MiniPlayer {
                 div()
                     .relative()
                     .size_full()
-                    .p(u(12.0))
+                    .p(Space::Part)
                     .flex()
-                    .gap(u(14.0))
+                    .gap(Space::Part)
                     .child(
                         div()
                             .window_control_area(WindowControlArea::Drag)
@@ -334,9 +339,11 @@ impl Render for MiniPlayer {
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap(u(6.0))
+                                    .gap(Space::Close)
                                     .children(transport::buttons(30.0, cx))
-                                    .child(div().ml(u(6.0)).flex_1().child(self.seek.clone())),
+                                    .child(
+                                        div().ml(Space::Close).flex_1().child(self.seek.clone()),
+                                    ),
                             ),
                     )
                     .child(corner_buttons),

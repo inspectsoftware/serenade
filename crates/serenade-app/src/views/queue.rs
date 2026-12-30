@@ -23,10 +23,10 @@ use crate::{
     texts,
     theme::Look,
     ui::{
-        EdgeExt, Icon, IconButton, PressExt, cover, focus_ring, heading, icon, prose, u,
-        under_the_mouse,
+        EdgeExt, Icon, IconButton, PressExt, Space, TextSize, cover, focus_ring, heading, icon,
+        prose, u, under_the_mouse,
     },
-    views::page::all_names,
+    views::{page::all_names, playlist_button::playlist_button},
 };
 
 const ROW: f32 = 54.0;
@@ -277,11 +277,11 @@ impl QueuePanel {
                 },
                 Line::Similar => div()
                     .h(u(HEAD))
-                    .px(u(22.0))
+                    .px(Space::Wide)
                     .flex()
                     .items_end()
-                    .pb(u(6.0))
-                    .text_size(u(13.0))
+                    .pb(Space::Close)
+                    .text_size(TextSize::Note)
                     .text_color(Look::of(cx).muted)
                     .child(heading(texts::similar_songs()))
                     .into_any_element(),
@@ -322,12 +322,12 @@ impl QueuePanel {
             })
             .focus_visible(focus_ring(cx))
             .relative()
-            .mx(u(12.0))
+            .mx(Space::Part)
             .h(u(ROW - 2.0))
-            .px(u(8.0))
+            .px(Space::Near)
             .flex()
             .items_center()
-            .gap(u(11.0))
+            .gap(Space::Part)
             .rounded(u(corners))
             .cursor_pointer()
             .when(is_now, |row| row.bg(raised.opacity(0.85)).marked(look))
@@ -378,7 +378,7 @@ impl QueuePanel {
                     .child(
                         div()
                             .truncate()
-                            .text_size(u(13.0))
+                            .text_size(TextSize::Note)
                             .text_color(muted)
                             .child(second),
                     ),
@@ -386,6 +386,12 @@ impl QueuePanel {
             .when(is_now, |row| {
                 row.child(icon(Icon::Playing, 16.0).text_color(accent))
             })
+            .child(under_the_mouse(
+                group.clone(),
+                playlist_button(("playlist", id.0 as usize), song)
+                    .size(15.0, 26.0)
+                    .without_tab_stop(),
+            ))
             .child(under_the_mouse(
                 group,
                 IconButton::new(
@@ -434,8 +440,8 @@ impl Render for QueuePanel {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .ml(u(8.0))
-                    .text_size(u(13.0))
+                    .ml(Space::Near)
+                    .text_size(TextSize::Note)
                     .text_color(muted)
                     .child(prose(if is_finding {
                         texts::finding_similar()
@@ -456,10 +462,14 @@ impl Render for QueuePanel {
         let head = side_panel::head(Side::Queue, about.into_any_element(), cx);
         let body = if count == 0 {
             div()
-                .p(u(22.0))
+                .p(Space::Wide)
                 .text_color(muted)
                 .child(prose(texts::queue_is_empty()))
-                .child(div().mt(u(6.0)).child(prose(texts::queue_empty_hint())))
+                .child(
+                    div()
+                        .mt(Space::Close)
+                        .child(prose(texts::queue_empty_hint())),
+                )
                 .into_any_element()
         } else {
             div()

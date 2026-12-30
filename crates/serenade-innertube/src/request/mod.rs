@@ -6,13 +6,13 @@ mod signed;
 
 use std::{
     sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
+        Arc, LazyLock, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
 };
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use serenade_core::{
     PageId, Token,
     rules::{Client, Rules},
@@ -27,7 +27,18 @@ use crate::{Session, TubeError};
 pub const ORIGIN: &str = "https://music.youtube.com";
 const YOUTUBE: &str = "https://www.youtube.com";
 const REASONS_IN: &str = "en";
+const YOUTUBE_CLIENT: &str = "web";
 const NEW_LIST_MAY_HIDE_FOR: Duration = Duration::from_secs(15);
+
+static BUILT_IN_YOUTUBE_CLIENT: LazyLock<Client> = LazyLock::new(|| Client {
+    name: "WEB".to_owned(),
+    id: 1,
+    version: "2.20261215.01.00".to_owned(),
+    user_agent: None,
+    context: Map::new(),
+    needs_account: false,
+    needs_solver: false,
+});
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
@@ -161,9 +172,20 @@ impl Tube {
         let rules = self.rules();
         let client = rules.catalogue_client();
         let call = self
-            .question(client, &self.place.language, name, body)?
+            .question(ORIGIN, client, &self.place.language, name, body)?
             .secret_header("x-goog-visitor-id", self.visitor().await?.expose())?
             .header("origin", ORIGIN)?
+            .header("user-agent", user_agent(client))?;
+        Ok(self.net.send(call).await?.json()?)
+    }
+
+    async fn ask_youtube(&self, name: &str, body: Value) -> Result<Value, TubeError> {
+        let rules = self.rules();
+        let built_in = LazyLock::force(&BUILT_IN_YOUTUBE_CLIENT);
+        let client = rules.client(YOUTUBE_CLIENT).unwrap_or(built_in);
+        let call = self
+            .question(YOUTUBE, client, &self.place.language, name, body)?
+            .header("origin", YOUTUBE)?
             .header("user-agent", user_agent(client))?;
         Ok(self.net.send(call).await?.json()?)
     }
@@ -180,19 +202,20 @@ impl Tube {
         body: Value,
     ) -> Result<Value, TubeError> {
         let rules = self.rules();
-        let call = self.question(rules.catalogue_client(), language, name, body)?;
+        let call = self.question(ORIGIN, rules.catalogue_client(), language, name, body)?;
         Ok(self.send_as(session, call).await?.json()?)
     }
 
     fn question(
         &self,
+        origin: &str,
         client: &Client,
         language: &str,
         name: &str,
         mut body: Value,
     ) -> Result<Call, TubeError> {
         body["context"] = json!({ "client": self.introduce(client, language) });
-        Ok(Call::post_json(endpoint(ORIGIN, name), &body)
+        Ok(Call::post_json(endpoint(origin, name), &body)
             .header("x-youtube-client-name", &client.id.to_string())?
             .header("x-youtube-client-version", &client.version)?)
     }

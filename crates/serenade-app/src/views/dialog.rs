@@ -8,7 +8,7 @@ use crate::{
     arrangement::Dialog,
     desk::Desk,
     theme::Look,
-    ui::{Button, heading, prose, u},
+    ui::{Button, Space, TextSize, heading, prose, u},
     updates,
 };
 
@@ -97,10 +97,10 @@ impl Render for DialogView {
             .w(u(width))
             .max_w_full()
             .max_h_full()
-            .p(u(22.0))
+            .p(Space::Wide)
             .flex()
             .flex_col()
-            .gap(u(12.0))
+            .gap(Space::Part)
             .rounded(u(corners))
             .bg(panel)
             .border_1()
@@ -108,7 +108,7 @@ impl Render for DialogView {
             .shadow_lg()
             .child(
                 div()
-                    .text_size(u(19.0))
+                    .text_size(TextSize::Head)
                     .font_weight(FontWeight::BOLD)
                     .child(heading(title)),
             )
@@ -116,16 +116,16 @@ impl Render for DialogView {
             .children(body)
             .children(hint.map(|hint| {
                 div()
-                    .text_size(u(13.0))
+                    .text_size(TextSize::Note)
                     .text_color(muted)
                     .child(prose(hint))
             }))
             .child(
                 div()
-                    .mt(u(6.0))
+                    .mt(Space::Close)
                     .flex()
                     .flex_wrap()
-                    .gap(u(8.0))
+                    .gap(Space::Near)
                     .children(buttons),
             )
             .test_support()
@@ -134,7 +134,7 @@ impl Render for DialogView {
             .absolute()
             .inset_0()
             .occlude()
-            .p(u(24.0))
+            .p(Space::Wide)
             .flex()
             .items_center()
             .justify_center()

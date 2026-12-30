@@ -21,14 +21,14 @@ use crate::{
     router::{Part, Route},
 };
 
-const TALL: [f32; 2] = [1200.0, 3600.0];
+const TALL: [f32; 2] = [1200.0, 5200.0];
 const IDS: [&str; 4] = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd"];
 
 fn settings(cx: &mut TestAppContext) -> Settings {
     cx.update(|cx| Desk::of(cx).preferences.read(cx).settings().clone())
 }
 
-fn change(cx: &mut TestAppContext, change: impl FnOnce(&mut Settings)) {
+pub(super) fn change(cx: &mut TestAppContext, change: impl FnOnce(&mut Settings)) {
     cx.update(|cx| Desk::change_settings(cx, change));
     cx.run_until_parked();
 }
@@ -54,7 +54,7 @@ fn play_all(songs: Vec<Song>, how: How, cx: &mut TestAppContext) {
 }
 
 impl Stand {
-    fn labels(&self, role: Role, cx: &mut TestAppContext) -> Vec<String> {
+    pub(super) fn labels(&self, role: Role, cx: &mut TestAppContext) -> Vec<String> {
         let elements = self.act(cx, |window, _| window.elements());
         let named = elements.iter().filter(|it| it.role() == Some(role));
         named
@@ -62,7 +62,7 @@ impl Stand {
             .collect()
     }
 
-    fn in_menu(&self, label: &str, cx: &mut TestAppContext) -> Point<Pixels> {
+    pub(super) fn in_menu(&self, label: &str, cx: &mut TestAppContext) -> Point<Pixels> {
         let elements = self.act(cx, |window, _| window.elements());
         let mut entries = elements
             .iter()
@@ -72,7 +72,7 @@ impl Stand {
         entry.bounds().center()
     }
 
-    fn pick(&self, path: &[&str], cx: &mut TestAppContext) {
+    pub(super) fn pick(&self, path: &[&str], cx: &mut TestAppContext) {
         let mut place = Point::default();
         for label in path {
             place = self.in_menu(label, cx);
@@ -84,7 +84,7 @@ impl Stand {
         });
     }
 
-    fn right_click(&self, id: &'static str, cx: &mut TestAppContext) {
+    pub(super) fn right_click(&self, id: &'static str, cx: &mut TestAppContext) {
         self.act(cx, |window, cx| window.right_click(id, cx));
     }
 }

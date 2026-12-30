@@ -7,7 +7,7 @@ mod palette;
 
 use std::sync::Arc;
 
-use gpui_kit::{App, Global, Hsla, RenderImage, SharedString, WindowAppearance};
+use gpui_kit::{App, Global, Hsla, RenderImage, SharedString, Window, WindowAppearance, px};
 use serenade_core::settings::{ColourChoice, InterfaceSize, ThemeChoice};
 use serenade_win::ContrastColours;
 
@@ -22,6 +22,9 @@ pub const FONT_FILE: &[u8] = include_bytes!("../../../../assets/fonts/Onest.ttf"
 const USUAL_CORNERS: f32 = 8.0;
 pub const SMALLEST_SCALE: f32 = 0.8;
 pub const LARGEST_SCALE: f32 = 1.5;
+const GROWS_FROM: [f32; 2] = [1360.0, 850.0];
+const LARGEST_GROWTH: f32 = 1.3;
+const STEPS_IN_GROWTH: f32 = 40.0;
 const RAISED_IN_CONTRAST: f32 = 0.12;
 
 #[derive(Clone, Debug)]
@@ -34,6 +37,7 @@ pub struct Wishes {
     pub file: Option<ThemeFile>,
     pub hues: Hues,
     pub windows: WindowsLook,
+    pub growth: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -112,6 +116,22 @@ impl Look {
         &self.wishes
     }
 
+    /// Shows everything larger in a large window, instead of leaving most of it empty.
+    pub fn grow_with(window: &Window, cx: &mut App) {
+        let size = window.viewport_size();
+        Self::grow(growth_for(size.width / px(1.0), size.height / px(1.0)), cx);
+    }
+
+    pub fn stop_growing(cx: &mut App) {
+        Self::grow(1.0, cx);
+    }
+
+    fn grow(growth: f32, cx: &mut App) {
+        if Self::of(cx).wishes.growth != growth {
+            Self::change(cx, |wishes| wishes.growth = growth);
+        }
+    }
+
     pub fn corners(&self, usual: f32) -> f32 {
         usual * self.corners
     }
@@ -173,10 +193,16 @@ impl Look {
     }
 }
 
+fn growth_for(width: f32, height: f32) -> f32 {
+    let part = (width / GROWS_FROM[0]).min(height / GROWS_FROM[1]);
+    let growth = part.clamp(1.0, LARGEST_GROWTH);
+    (growth * STEPS_IN_GROWTH).floor() / STEPS_IN_GROWTH
+}
+
 impl Wishes {
     fn scale(&self) -> f32 {
         let chosen = f32::from(self.interface_size.percent()) / 100.0;
-        (self.windows.text_scale * chosen).clamp(SMALLEST_SCALE, LARGEST_SCALE)
+        (self.windows.text_scale * chosen).clamp(SMALLEST_SCALE, LARGEST_SCALE) * self.growth
     }
 
     fn mode(&self) -> Mode {
@@ -245,6 +271,18 @@ mod tests {
 
     const WHITE: [u8; 3] = [255, 255, 255];
     const BLACK: [u8; 3] = [0, 0, 0];
+
+    #[test]
+    fn a_large_window_shows_everything_larger_in_small_steps() {
+        assert_eq!(growth_for(760.0, 520.0), 1.0);
+        assert_eq!(growth_for(1360.0, 850.0), 1.0);
+        assert_eq!(growth_for(1920.0, 1040.0), 1.2);
+        assert_eq!(growth_for(2560.0, 700.0), 1.0);
+        assert_eq!(growth_for(3840.0, 2160.0), LARGEST_GROWTH);
+        let sizes = (850..1200).map(|height| growth_for(3840.0, height as f32));
+        let steps: std::collections::BTreeSet<_> = sizes.map(|size| size.to_bits()).collect();
+        assert_eq!(steps.len(), 13);
+    }
 
     #[test]
     fn everything_is_readable_with_the_contrast_themes_of_windows() {

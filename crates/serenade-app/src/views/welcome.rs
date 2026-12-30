@@ -9,7 +9,7 @@ use crate::{
     router::{self, Route},
     texts,
     theme::Look,
-    ui::{Button, EdgeExt, Edges, Icon, heading, prose, scrolling, u},
+    ui::{Button, EdgeExt, Edges, Icon, Space, TextSize, heading, prose, scrolling, u},
     updates,
 };
 
@@ -35,11 +35,11 @@ impl Welcome {
             .id(id)
             .role(Role::Group)
             .aria_label(label.clone())
-            .px(u(16.0))
-            .py(u(12.0))
+            .px(Space::Block)
+            .py(Space::Part)
             .flex()
             .items_center()
-            .gap(u(20.0))
+            .gap(Space::Wide)
             .child(
                 div()
                     .flex_1()
@@ -47,7 +47,7 @@ impl Welcome {
                     .child(div().font_weight(FontWeight::MEDIUM).child(label.clone()))
                     .child(
                         div()
-                            .text_size(u(13.0))
+                            .text_size(TextSize::Note)
                             .text_color(muted)
                             .child(prose(hint)),
                     ),
@@ -103,6 +103,14 @@ impl Render for Welcome {
                 |settings, is_on| settings.fetch_fixes = is_on,
                 cx,
             ),
+            Self::choice(
+                "welcome-discord",
+                texts::discord(),
+                texts::discord_hint(),
+                settings.discord.is_on,
+                |settings, is_on| settings.discord.is_on = is_on,
+                cx,
+            ),
         ];
         let look = Look::of(cx);
         let (raised, muted, corners) = (look.raised, look.muted, look.corners(10.0));
@@ -113,8 +121,8 @@ impl Render for Welcome {
             .aria_label(texts::welcome(brand::NAME))
             .test_support()
             .size_full()
-            .px(u(24.0))
-            .pt(u(12.0))
+            .px(Space::Wide)
+            .pt(Space::Part)
             .flex()
             .flex_col()
             .items_center()
@@ -126,10 +134,10 @@ impl Render for Welcome {
                     .max_w(u(560.0))
                     .flex()
                     .flex_col()
-                    .gap(u(15.0))
+                    .gap(Space::Block)
                     .child(
                         div()
-                            .text_size(u(30.0))
+                            .text_size(TextSize::Page)
                             .font_weight(FontWeight::BOLD)
                             .child(heading(texts::welcome(brand::NAME))),
                     )
@@ -144,7 +152,7 @@ impl Render for Welcome {
                     )
                     .child(
                         div()
-                            .text_size(u(13.0))
+                            .text_size(TextSize::Note)
                             .text_color(muted)
                             .child(prose(texts::welcome_terms())),
                     ),
@@ -154,10 +162,10 @@ impl Render for Welcome {
                     .flex_none()
                     .w_full()
                     .max_w(u(560.0))
-                    .py(u(18.0))
+                    .py(Space::Block)
                     .flex()
                     .flex_wrap()
-                    .gap(u(8.0))
+                    .gap(Space::Near)
                     .child(
                         Button::new("welcome-sign-in", texts::sign_in())
                             .icon(Icon::SignIn)
@@ -176,6 +184,9 @@ impl Render for Welcome {
 }
 
 fn finish(cx: &mut App) {
-    Desk::change_settings(cx, |settings| settings.is_set_up = true);
+    Desk::change_settings(cx, |settings| {
+        settings.is_set_up = true;
+        settings.knows_about_discord = true;
+    });
     router::open(Route::Home, cx);
 }

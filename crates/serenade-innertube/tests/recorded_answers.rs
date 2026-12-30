@@ -20,6 +20,9 @@ fn outlined(name: &str) -> String {
         "album" => page(name, Some(ALBUM)),
         "podcast" => page(name, Some("MPSPPLPNW_gerXa4Pc8S2qoUQc5e8Ir97RLuVW")),
         "episode" => page(name, Some("MPEDGqPGXG5TlZw")),
+        _ if name.starts_with("search_youtube") => {
+            outline::found(&parse::youtube_search(&answer).unwrap())
+        }
         _ if name.starts_with("search") => outline::found(&parse::search(&answer).unwrap()),
         _ if name.starts_with("up_next") => outline::up_next(&parse::up_next(&answer).unwrap()),
         _ => page(name, None),
@@ -82,6 +85,7 @@ fn a_page_without_its_main_block_has_changed() {
         let is_change = |error| matches!(error, TubeError::Changed(_));
         assert!(is_change(parse::page(&answer, None).unwrap_err()));
         assert!(is_change(parse::search(&answer).unwrap_err()));
+        assert!(is_change(parse::youtube_search(&answer).unwrap_err()));
         assert!(is_change(parse::up_next(&answer).unwrap_err()));
     }
     assert!(parse::suggestions(&json!({})).is_err());

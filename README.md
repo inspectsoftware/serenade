@@ -6,7 +6,7 @@ A native YouTube Music player for Windows. Free, open source and without telemet
 [![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-7a100f)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/4AfG2uAczM)
 
-![Home, with rows of playlists and the player at the bottom](docs/pictures/home.png)
+![Home, with your playlists at the left and the queue at the right](docs/pictures/home.png)
 
 Serenade is **not made by, connected to or endorsed by Google or YouTube**. YouTube and YouTube Music are trademarks of Google LLC. Serenade uses parts of YouTube that Google does not offer to other apps, so it can stop working at any time, and using it may be against YouTube's terms.
 
@@ -14,7 +14,8 @@ Serenade is **not made by, connected to or endorsed by Google or YouTube**. YouT
 
 ## What it does
 
-- Plays YouTube Music with or without an account
+- Plays YouTube Music with or without an account, and finds songs that are only on YouTube
+- Keeps your playlists, the cover or the video, and the queue in sight in one window
 - Starts fast and uses little memory: a native window, and a browser part only when YouTube's own player is needed
 - Shows lyrics that move with the song, plays without gaps, and works offline inside the app
 - Shapes the sound: equalizer, crossfade, speed, pitch and skipped silence, plus a sleep timer
@@ -22,7 +23,7 @@ Serenade is **not made by, connected to or endorsed by Google or YouTube**. YouT
 - Shows what plays on Discord, sends it to Last.fm and ListenBrainz, and lets OBS, a Stream Deck or your own scripts use it through a [local connection](docs/local-connection.md); all of it off until you turn it on
 - Leaves out what you don't want to hear: artists and songs you never want, disliked songs, and parts of music videos without music
 - Takes its look from you: dark or light, its own red or the colours of the cover, or a [theme file](docs/themes.md)
-- Is as large or small as you like, from 80 % to 150 % (`Ctrl` with `+`, `−` and `0`)
+- Is as large or small as you like, from 80 % to 150 % (`Ctrl` with `+`, `−` and `0`), and grows with a large window
 - Works with a keyboard alone, with screen readers, high contrast and large text
 - Sends no telemetry and has a private mode that leaves no trace on your PC, see [PRIVACY.md](PRIVACY.md)
 
@@ -48,10 +49,10 @@ Get one of these from [Releases](https://github.com/inspectsoftware/serenade/rel
 **Windows will warn you.** The files are not signed with a paid certificate, so Windows says "Windows protected your PC" for every new version. Press **More info**, then **Run anyway**. To be sure that the file is the one that GitHub built from this source, look before you run it:
 
 ```
-gh attestation verify Serenade-0.9.3-setup.exe --repo inspectsoftware/serenade
+gh attestation verify Serenade-0.10.0-setup.exe --repo inspectsoftware/serenade
 ```
 
-This needs [GitHub's command line tool](https://cli.github.com). Without it, compare the SHA-256 that the release page shows beside the file with the answer of `Get-FileHash Serenade-0.9.3-setup.exe` in PowerShell.
+This needs [GitHub's command line tool](https://cli.github.com). Without it, compare the SHA-256 that the release page shows beside the file with the answer of `Get-FileHash Serenade-0.10.0-setup.exe` in PowerShell.
 
 Uninstall it in Windows' settings. It asks whether your settings and downloads should go too, and keeps them unless you say so.
 
@@ -59,7 +60,7 @@ Uninstall it in Windows' settings. It asks whether your settings and downloads s
 
 - YouTube changes often. When playing breaks, Serenade first tries other ways, then YouTube's own player in a hidden window. That player shows ads, and Serenade says when it is in use.
 - Sound at 256 kbit/s needs YouTube Premium. Without it songs play at about 130 kbit/s.
-- Music videos play in a small window of YouTube's own player.
+- Music videos play in YouTube's own player, inside Serenade or in a window of their own.
 - Downloads play only inside Serenade, on the same PC and with the same Windows account.
 - Without an account there are no playlists of your own, only the queue, liked songs and downloads.
 - The language is English for now. Serenade can't cast to other devices, upload files or show comments.

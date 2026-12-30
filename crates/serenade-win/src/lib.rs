@@ -34,5 +34,5 @@ pub use screen_reader::{ScreenReader, Told};
 pub use symbols::{CodeLine, Symbols};
 pub use taskbar::{Taskbar, TaskbarButton, TaskbarButtons, TaskbarProgress};
 pub use thread_priority::ProAudio;
-pub use window::WindowId;
+pub use window::{Edges, OwnLook, WindowId};
 pub use windows::core::Result;

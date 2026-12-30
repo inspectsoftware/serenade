@@ -143,7 +143,8 @@ pub(crate) fn forget_unused_songs(database: &Connection) -> rusqlite::Result<()>
     let change = "DELETE FROM songs WHERE video_id NOT IN
         (SELECT video_id FROM queue UNION SELECT video_id FROM files
          UNION SELECT video_id FROM local_likes UNION SELECT video_id FROM local_history
-         UNION SELECT video_id FROM saved_songs UNION SELECT video_id FROM unsavable)";
+         UNION SELECT video_id FROM saved_songs UNION SELECT video_id FROM unsavable
+         UNION SELECT video_id FROM youtube_songs)";
     database.execute(change, []).map(drop)
 }
 

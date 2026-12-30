@@ -22,7 +22,7 @@ use crate::{
     router::Route,
     texts,
     theme::Look,
-    ui::{Button, EdgeExt, Icon, IconButton, icon, prose, tip, u},
+    ui::{Button, EdgeExt, Icon, IconButton, Space, TextSize, icon, prose, tip, u},
 };
 
 const MARK: f32 = 13.0;
@@ -281,10 +281,10 @@ impl PageView {
             .aria_label(title.clone())
             .test_support()
             .h(u(STATE))
-            .px(u(16.0))
+            .px(Space::Block)
             .flex()
             .items_center()
-            .gap(u(14.0))
+            .gap(Space::Part)
             .rounded(u(look.corners(10.0)))
             .bg(look.raised.opacity(0.5))
             .edged(look)
@@ -302,7 +302,7 @@ impl PageView {
                     .child(
                         div()
                             .truncate()
-                            .text_size(u(13.0))
+                            .text_size(TextSize::Note)
                             .text_color(look.muted)
                             .child(prose(hint)),
                     ),

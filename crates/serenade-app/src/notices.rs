@@ -172,6 +172,8 @@ fn notice_for(message: &Message, is_signed_in: bool) -> Option<Notice> {
         Message::AsksConsent => Notice::news(texts::asks_consent()),
         Message::NoConsent(song) => Notice::problem(texts::no_consent(song.title.clone())),
         Message::CannotOpenVideo => Notice::problem(texts::cannot_open_video()),
+        Message::VideoNeedsOwnWindow => Notice::news(texts::video_needs_own_window()),
+        Message::VideoBroke => Notice::problem(texts::video_broke()),
         Message::NewRules(_) | Message::OpenLink(_) => return None,
     })
 }

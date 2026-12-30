@@ -5,7 +5,8 @@ use std::{
 
 use serenade_core::{
     Cookie,
-    helper::{Consent, FromHelper, PROTOCOL, ToHelper, VideoNews},
+    helper::{Consent, FromHelper, PROTOCOL, ToHelper, VideoNews, VideoPlace},
+    stream::LoadId,
 };
 use tao::{
     event::WindowEvent,
@@ -20,7 +21,7 @@ use crate::{
     room::{Guest, Member},
     say,
     sign_in::{Progress, SignInWindow},
-    video::VideoWindow,
+    video::{Film, VideoWindow},
 };
 
 const CHECK_SIGN_IN_EVERY: Duration = Duration::from_millis(500);
@@ -110,8 +111,11 @@ impl Windows {
                 }
             }
             News::VideoFillsScreen(is_full) => {
-                if let Some(window) = &self.video {
-                    window.fill_screen(is_full);
+                self.with_video(|window| window.fill_screen(is_full));
+            }
+            News::PlaceVideo(newest) => {
+                if let Some((load, place)) = newest.take() {
+                    self.place_video(load, place);
                 }
             }
             News::OpenLink(url) => say(&FromHelper::OpenLink(url)),
@@ -260,22 +264,37 @@ impl Windows {
                 video,
                 start_ms,
                 title,
+                volume,
+                place,
             } => {
+                let film = Film {
+                    load,
+                    video,
+                    start_ms,
+                    title,
+                    volume,
+                    place,
+                };
                 if let Some(window) = &mut self.video {
-                    window.show(load, video, start_ms, &title);
+                    window.show(film);
                 } else {
                     let news = &self.news;
-                    let opened = self.guest.room(target).and_then(|room| {
-                        VideoWindow::open(target, news, room, load, video, start_ms, &title)
-                    });
+                    let room = self.guest.room(target);
+                    let opened = room.and_then(|room| VideoWindow::open(target, news, room, film));
                     self.video = usable(opened)?;
                 }
             }
-            ToHelper::PauseVideo => {
-                if let Some(window) = &self.video {
-                    window.pause();
-                }
+            ToHelper::PlaceVideo { load, place } => self.place_video(load, place),
+            ToHelper::PlayVideo => self.with_video(VideoWindow::play),
+            ToHelper::PauseVideo => self.with_video(VideoWindow::pause),
+            ToHelper::SeekVideo { to_ms } => self.with_video(|window| window.seek(to_ms)),
+            ToHelper::VideoVolume(volume) => self.with_video(|window| window.set_volume(volume)),
+            ToHelper::LeaveVideoKeyboard => self.with_video(|window| window.leave_keyboard()),
+            ToHelper::CloseVideo => {
+                self.with_video(|window| window.leave_keyboard());
+                self.video = None;
             }
+            ToHelper::Ping(number) => say(&FromHelper::Pong(number)),
             ToHelper::Quit => return Ok(self.quit()),
         }
         Ok(ControlFlow::Wait)
@@ -284,6 +303,20 @@ impl Windows {
     fn with_player(&mut self, act: impl FnOnce(&mut BackupPlayer)) {
         if let Some(player) = &mut self.player {
             act(player);
+        }
+    }
+
+    fn place_video(&mut self, load: LoadId, place: VideoPlace) {
+        self.with_video(|window| {
+            if window.load() == load {
+                window.place(place);
+            }
+        });
+    }
+
+    fn with_video(&mut self, act: impl FnOnce(&mut VideoWindow)) {
+        if let Some(window) = &mut self.video {
+            act(window);
         }
     }
 }

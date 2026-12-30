@@ -6,6 +6,7 @@ mod player;
 mod queue;
 mod text;
 mod ties;
+mod youtube;
 
 use serde_json::Value;
 
@@ -15,6 +16,7 @@ pub use page::{has_videos, page, prefer_songs, resolved_page, search, suggestion
 pub use player::{AudioFormat, LockedUrl, PlayerAnswer};
 pub use queue::up_next;
 pub use ties::opinion_of;
+pub use youtube::{is_music, youtube_search};
 
 pub(crate) fn find_all<'a>(value: &'a Value, key: &str) -> Vec<&'a Value> {
     let mut found = Vec::new();

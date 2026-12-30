@@ -3,6 +3,7 @@ mod cover;
 mod flowing;
 mod glide;
 mod icon;
+mod measure;
 mod reach;
 mod scroll;
 mod spoken;
@@ -10,8 +11,8 @@ mod text;
 mod track;
 
 use gpui_kit::{
-    AnyView, App, Empty, Hsla, Rems, SharedString, StyleRefinement, Styled, Window,
-    component::tooltip::Tooltip, point, prelude::*, px, rems,
+    AnyView, App, Div, Empty, Hsla, Rems, SharedString, StyleRefinement, Styled, Window,
+    component::tooltip::Tooltip, div, point, prelude::*, px, rems,
 };
 
 pub use self::{
@@ -20,6 +21,7 @@ pub use self::{
     flowing::{Flowing, in_reading_order},
     glide::glide,
     icon::{Assets, Icon, icon},
+    measure::{Space, TextSize},
     reach::{PressExt, under_the_mouse},
     scroll::{ControlExt, scrolling, scrolling_sideways},
     spoken::SpokenExt,
@@ -63,6 +65,16 @@ pub trait EdgeExt: Styled + Sized {
 }
 
 impl<E: Styled> EdgeExt for E {}
+
+/// The ground that the library, the page and the queue each lie on.
+pub fn panel(look: &Look) -> Div {
+    let strength = if look.is_high_contrast { 1.0 } else { 0.62 };
+    div()
+        .overflow_hidden()
+        .rounded(u(look.corners(12.0)))
+        .bg(look.panel.opacity(strength))
+        .edged(look)
+}
 
 pub fn tip(text: SharedString) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     move |window, cx| {

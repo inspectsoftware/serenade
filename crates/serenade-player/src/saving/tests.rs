@@ -103,6 +103,7 @@ fn silent_player() -> View {
     View {
         queue: Arc::new(Queue::default()),
         now: Now {
+            watched: None,
             state: PlayState::Idle,
             duration: None,
             cuts: Default::default(),

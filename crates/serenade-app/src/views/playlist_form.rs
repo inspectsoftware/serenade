@@ -8,7 +8,7 @@ use gpui_kit::{
 use serenade_core::{
     PlaylistId, VideoId,
     account::{Tie, Visibility},
-    catalogue::Header,
+    catalogue::{Header, Song},
 };
 use serenade_innertube::{NewPlaylist, PlaylistEdit};
 
@@ -19,7 +19,7 @@ use crate::{
     playing::describe,
     texts,
     theme::Look,
-    ui::{Button, EdgeExt, SpokenExt, chip, heading, u},
+    ui::{Button, EdgeExt, Space, SpokenExt, TextSize, chip, heading, u},
 };
 
 const WIDTH: f32 = 420.0;
@@ -53,6 +53,19 @@ pub fn create(at: Point<Pixels>, songs: Vec<VideoId>, window: &mut Window, cx: &
         ..Details::default()
     };
     open(at, Purpose::Create { songs }, details, window, cx);
+}
+
+/// Makes a playlist that begins with this song, if YouTube Music can keep it there.
+pub fn create_with(at: Point<Pixels>, song: &Song, window: &mut Window, cx: &mut App) {
+    let songs = vec![song.id.clone()];
+    let window = window.window_handle();
+    let open = move |cx: &mut App| {
+        let _ = window.update(cx, |_, window, cx| create(at, songs, window, cx));
+    };
+    let title = texts::new_playlist().to_string();
+    household::with(cx, |household, cx| {
+        household.with_music(song, title, open, cx)
+    });
 }
 
 pub fn edit(at: Point<Pixels>, header: &Header, window: &mut Window, cx: &mut App) {
@@ -232,7 +245,7 @@ impl Render for PlaylistForm {
         let (corners, field_corners) = (look.corners(12.0), look.corners(8.0));
         let field = || {
             div()
-                .px(u(4.0))
+                .px(Space::Tight)
                 .rounded(u(field_corners))
                 .bg(raised.opacity(0.7))
                 .edged(look)
@@ -245,10 +258,10 @@ impl Render for PlaylistForm {
             .test_support()
             .occlude()
             .w(u(WIDTH))
-            .p(u(16.0))
+            .p(Space::Block)
             .flex()
             .flex_col()
-            .gap(u(12.0))
+            .gap(Space::Part)
             .rounded(u(corners))
             .bg(panel)
             .border_1()
@@ -256,7 +269,7 @@ impl Render for PlaylistForm {
             .shadow_lg()
             .child(
                 div()
-                    .text_size(u(17.0))
+                    .text_size(TextSize::Head)
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(heading(title)),
             )
@@ -268,7 +281,7 @@ impl Render for PlaylistForm {
                 ),
             )
             .child(
-                field().py(u(4.0)).child(
+                field().py(Space::Tight).child(
                     Textarea::new(&self.description)
                         .appearance(false)
                         .aria_label(texts::playlist_description()),
@@ -278,10 +291,10 @@ impl Render for PlaylistForm {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(u(6.0))
+                    .gap(Space::Close)
                     .child(
                         div()
-                            .text_size(u(13.0))
+                            .text_size(TextSize::Note)
                             .text_color(muted)
                             .child(texts::playlist_visibility()),
                     )
@@ -292,7 +305,7 @@ impl Render for PlaylistForm {
                             .aria_label(texts::playlist_visibility())
                             .flex()
                             .flex_wrap()
-                            .gap(u(8.0))
+                            .gap(Space::Near)
                             .children(self.audience(cx)),
                     ),
             )
@@ -309,7 +322,7 @@ impl Render for PlaylistForm {
                 div()
                     .flex()
                     .justify_end()
-                    .gap(u(8.0))
+                    .gap(Space::Near)
                     .child(
                         Button::new("cancel-form", texts::cancel())
                             .press(|_, window, cx| close(window, cx)),

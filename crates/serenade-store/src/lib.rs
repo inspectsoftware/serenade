@@ -39,4 +39,4 @@ pub use settings_file::SettingsFile;
 pub use song_file::{Lost, SLOT, SongFile};
 pub use songs::SongStore;
 pub use store::Store;
-pub use taste::Play;
+pub use taste::{Play, SavedVideo};

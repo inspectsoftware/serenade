@@ -23,8 +23,8 @@ use crate::{
     texts,
     theme::Look,
     ui::{
-        Button, EdgeExt, Flowing, Icon, IconButton, PressExt, focus_ring, glide, icon, prose,
-        text_button, u,
+        Button, EdgeExt, Flowing, Icon, IconButton, PressExt, Space, TextSize, focus_ring, glide,
+        icon, prose, text_button, u,
     },
 };
 
@@ -256,7 +256,7 @@ impl LyricsView {
             .when(is_chosen, |line| line.aria_active_descendant())
             .test_support()
             .mx(u(self.sizes.edge - 8.0))
-            .px(u(8.0))
+            .px(Space::Near)
             .pb(u(self.sizes.gap))
             .child(
                 div()
@@ -310,8 +310,8 @@ impl LyricsView {
             .pt(u(self.sizes.edge))
             .child(
                 div()
-                    .mb(u(14.0))
-                    .text_size(u(13.0))
+                    .mb(Space::Part)
+                    .text_size(TextSize::Note)
                     .text_color(muted)
                     .child(prose(texts::lyrics_have_no_times())),
             )
@@ -338,8 +338,8 @@ impl LyricsView {
             } else {
                 0.0
             }))
-            .py(u(12.0))
-            .text_size(u(12.0))
+            .py(Space::Part)
+            .text_size(TextSize::Small)
             .text_color(Look::of(cx).muted)
             .child(prose(from))
             .into_any_element()
@@ -365,7 +365,7 @@ impl LyricsView {
                 self.sizes.centres_messages && self.search.is_none(),
                 |message| message.h_full().justify_center(),
             )
-            .gap(u(8.0))
+            .gap(Space::Near)
             .child(
                 div()
                     .text_size(u(self.sizes.plain))
@@ -375,10 +375,10 @@ impl LyricsView {
             .children(hint.map(|hint| div().text_color(muted).child(prose(hint))))
             .child(
                 div()
-                    .mt(u(8.0))
+                    .mt(Space::Near)
                     .flex()
                     .flex_wrap()
-                    .gap(u(8.0))
+                    .gap(Space::Near)
                     .children(buttons),
             )
             .into_any_element()
@@ -479,9 +479,9 @@ impl LyricsView {
         let edge = self.sizes.edge;
         let field = div()
             .mx(u(edge - 6.0))
-            .mb(u(8.0))
+            .mb(Space::Near)
             .h(u(36.0))
-            .px(u(4.0))
+            .px(Space::Tight)
             .flex()
             .flex_none()
             .items_center()
@@ -516,7 +516,7 @@ impl LyricsView {
         };
         div()
             .size_full()
-            .pt(u(10.0))
+            .pt(Space::Near)
             .flex()
             .flex_col()
             .child(field)
@@ -551,8 +551,8 @@ impl LyricsView {
                     .tab_index(0)
                     .focus_visible(&ring)
                     .rounded(u(corners))
-                    .px(u(8.0))
-                    .py(u(7.0))
+                    .px(Space::Near)
+                    .py(Space::Near)
                     .cursor_pointer()
                     .hover(move |row| row.bg(raised.opacity(0.6)))
                     .on_press(cx.listener(move |view, _, window, cx| {
@@ -570,11 +570,16 @@ impl LyricsView {
                     .child(
                         div()
                             .truncate()
-                            .text_size(u(13.0))
+                            .text_size(TextSize::Note)
                             .text_color(muted)
                             .child(about),
                     )
-                    .child(div().text_size(u(12.0)).text_color(muted).child(kind))
+                    .child(
+                        div()
+                            .text_size(TextSize::Small)
+                            .text_color(muted)
+                            .child(kind),
+                    )
                     .test_support()
             })
             .collect();
@@ -584,10 +589,10 @@ impl LyricsView {
             .size_full()
             .overflow_y_scroll()
             .px(u(self.sizes.edge - 8.0))
-            .pb(u(12.0))
+            .pb(Space::Part)
             .flex()
             .flex_col()
-            .gap(u(2.0))
+            .gap(Space::Hair)
             .children(rows)
             .into_any_element()
     }
@@ -626,7 +631,7 @@ impl LyricsView {
                         .min_w(u(58.0))
                         .flex()
                         .justify_center()
-                        .text_size(u(13.0))
+                        .text_size(TextSize::Note)
                         .text_color(muted)
                         .child(text_button(
                             texts::reset_lyrics_shift(shift_label(known.shift).to_string()),

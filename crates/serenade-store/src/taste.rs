@@ -19,7 +19,52 @@ pub struct Play {
     pub at: u64,
 }
 
+/// A video that YouTube Music does not have, so no playlist of an account can hold it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SavedVideo {
+    pub song: Song,
+    pub at: u64,
+}
+
 impl Store {
+    pub async fn saved_from_youtube(&self) -> Result<Vec<SavedVideo>, StoreError> {
+        self.ask(|database| {
+            let question = format!(
+                "SELECT {SONG_COLUMNS}, added_at FROM youtube_songs JOIN songs USING (video_id)
+                 ORDER BY added_at DESC, video_id"
+            );
+            let mut statement = database.prepare(&question)?;
+            let rows = statement.query_map([], |row| {
+                Ok(SavedVideo {
+                    song: song(row)?,
+                    at: row.get(SONG_COLUMN_COUNT)?,
+                })
+            })?;
+            rows.collect()
+        })
+        .await
+    }
+
+    pub fn save_from_youtube(&self, video: SavedVideo) {
+        self.tell("video", move |database| {
+            let change = database.transaction()?;
+            save_song(&change, &video.song)?;
+            change.execute(
+                "INSERT OR REPLACE INTO youtube_songs (video_id, added_at) VALUES (?, ?)",
+                (video.song.id.as_str(), video.at),
+            )?;
+            change.commit()
+        });
+    }
+
+    pub fn forget_from_youtube(&self, video: &VideoId) {
+        let video = video.clone();
+        self.tell("video", move |database| {
+            let change = "DELETE FROM youtube_songs WHERE video_id = ?";
+            database.execute(change, [video.as_str()]).map(drop)
+        });
+    }
+
     pub async fn opinions_of(
         &self,
         account: AccountId,
@@ -206,6 +251,22 @@ mod tests {
         assert_eq!(store.local_history().await.unwrap().len(), 3);
         store.forget_all_plays();
         assert_eq!(store.local_history().await.unwrap(), []);
+    }
+
+    #[tokio::test]
+    async fn videos_saved_from_youtube_outlive_the_queue() {
+        let (_folder, store) = store();
+        let video = |number, at| SavedVideo {
+            song: a_song(number),
+            at,
+        };
+        for saved in [video(1, 10), video(2, 20), video(1, 30), video(3, 5)] {
+            store.save_from_youtube(saved);
+        }
+        store.forget_from_youtube(&a_song(3).id);
+        store.save_queue(SavedQueue::default());
+        let saved = store.saved_from_youtube().await.unwrap();
+        assert_eq!(saved, [video(1, 30), video(2, 20)]);
     }
 
     #[tokio::test]

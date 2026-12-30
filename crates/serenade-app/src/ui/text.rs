@@ -3,7 +3,7 @@ use gpui_kit::{
     Text, Toggled, Window, div, prelude::*,
 };
 
-use super::{ControlExt, EdgeExt, PressExt, focus_ring, u};
+use super::{ControlExt, EdgeExt, PressExt, Space, TextSize, focus_ring, u};
 use crate::theme::Look;
 
 /// Text that a screen reader can find, which plain strings are not.
@@ -102,14 +102,14 @@ pub fn chip(
         .tab_index(0)
         .flex_none()
         .h(u(32.0))
-        .px(u(14.0))
+        .px(Space::Part)
         .flex()
         .items_center()
         .rounded(u(look.corners(8.0)))
         .bg(ground)
         .when(!is_on, |chip| chip.edged(look))
         .text_color(colour)
-        .text_size(u(13.0))
+        .text_size(TextSize::Note)
         .whitespace_nowrap()
         .cursor_pointer()
         .hover(move |chip| chip.bg(ground.opacity(0.85)))

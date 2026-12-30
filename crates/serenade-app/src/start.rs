@@ -31,7 +31,7 @@ use tokio::{
 use crate::{
     arrangement::{Arrangement, Presence},
     catalogue::Online,
-    connections::{Lines, OnlineExchange},
+    connections::{self, Lines, OnlineExchange},
     crash::{self, Reports},
     desk::{Backstage, Desk, Shown},
     downloads::SaverLine,
@@ -258,6 +258,7 @@ fn open(
             file: None,
             hues: memory.hues,
             windows: WindowsLook::ask(cx),
+            growth: 1.0,
         },
         cx,
     );
@@ -288,7 +289,7 @@ fn open(
                 work.clone(),
                 courier_line(sources, folders),
             )),
-            arrangement: Arrangement::new(memory.side, memory.mini_place),
+            arrangement: Arrangement::new(memory.panel(), memory.mini_place),
             start_entry,
         },
         cx,
@@ -303,7 +304,8 @@ fn open(
         let _ = outside.requests.0.send(Request::Open(address));
     }
     main_window::watch(cx);
-    let window = if outside.is_quiet {
+    let outside_is_quiet = outside.is_quiet;
+    let window = if outside_is_quiet {
         Desk::arrange(cx, |arrangement| arrangement.presence = Presence::Hidden);
         Task::ready(Ok(()))
     } else {
@@ -325,6 +327,9 @@ fn open(
     }
     if was_moved {
         Notice::problem(texts::came_from_another_pc(brand::NAME)).show(cx);
+    }
+    if !outside_is_quiet {
+        connections::offer_discord(cx);
     }
     start_music(stage, runtime, cx);
     Ok(window)

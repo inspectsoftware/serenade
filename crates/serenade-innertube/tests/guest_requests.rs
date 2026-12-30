@@ -7,7 +7,7 @@ use serenade_core::{
     provider::Purpose,
     rules::Rules,
 };
-use serenade_innertube::{Place, Tube, TubeError, covers};
+use serenade_innertube::{Place, Tube, TubeError, covers, request::catalogue::SearchFilter};
 use serenade_net::{Net, NetError};
 use serenade_store::CoverStore;
 use serenade_testkit::fixture;
@@ -178,6 +178,117 @@ async fn an_unknown_channel_name_is_not_found() {
         tube.channel(&address).await,
         Err(TubeError::NotFound)
     ));
+}
+
+fn found_video(id: &str, channel: &str, length: Option<&str>) -> Value {
+    let mut row = json!({
+        "videoId": id,
+        "title": {"runs": [{"text": "A song"}]},
+        "ownerText": {"runs": [{"text": channel}]},
+    });
+    if let Some(length) = length {
+        row["lengthText"] = json!({"simpleText": length});
+    }
+    json!({"videoRenderer": row})
+}
+
+async fn serve_videos(server: &MockServer, asked: Value, body: Value) {
+    Mock::given(path("/www.youtube.com/youtubei/v1/search"))
+        .and(header("x-youtube-client-name", "1"))
+        .and(header("origin", "https://www.youtube.com"))
+        .and(body_partial_json(asked))
+        .respond_with(answer(body))
+        .expect(1)
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn youtube_is_searched_page_after_page() {
+    let server = MockServer::start().await;
+    let net = Net::with_stand_in(*server.address()).unwrap();
+    let tube = Tube::new(net, Place::default(), None);
+    let chip = json!({"chipCloudChipRenderer": {"navigationEndpoint": {
+        "continuationCommand": {"token": "chip"},
+    }}});
+    let rows = [
+        found_video("aaaaaaaaaaa", "Somebody", Some("3:20")),
+        found_video("bbbbbbbbbbb", "A radio", None),
+        found_video("not an id", "Somebody", Some("3:20")),
+        found_video("ccccccccccc", "A Band - Topic", Some("1:00:01")),
+    ];
+    let first = json!({
+        "header": [chip],
+        "contents": [{"itemSectionRenderer": {"contents": rows}}, more("second")],
+    });
+    let wanted = json!({"query": "a song", "params": "EgIQAQ%3D%3D"});
+    serve_videos(&server, wanted, first).await;
+    let nothing = json!({"itemSectionRenderer": {"contents": [{"messageRenderer": {}}]}});
+    let last = json!({
+        "header": [chip],
+        "onResponseReceivedCommands": [
+            {"appendContinuationItemsAction": {"continuationItems": [nothing]}},
+        ],
+    });
+    serve_videos(&server, json!({"continuation": "second"}), last).await;
+
+    let filter = Some(SearchFilter::YouTube);
+    let mut found = tube.search("a song", filter).await.unwrap();
+    let songs: Vec<_> = found.shelves[0]
+        .items
+        .iter()
+        .map(|item| match item {
+            Item::Song(song) => (song.id.as_str(), &*song.artists[0].name, song.kind),
+            other => panic!("{other:?} is no song"),
+        })
+        .collect();
+    assert_eq!(
+        songs,
+        [
+            ("aaaaaaaaaaa", "Somebody", SongKind::Video),
+            ("ccccccccccc", "A Band", SongKind::Song),
+        ]
+    );
+    assert!(found.skipped.is_empty());
+    let next = found.shelves.remove(0).next.unwrap();
+    let last = tube.more_from_youtube(next).await.unwrap();
+    assert!(last.shelves[0].items.is_empty() && last.shelves[0].next.is_none());
+}
+
+#[tokio::test]
+async fn a_page_of_live_streams_leads_to_the_next() {
+    let server = MockServer::start().await;
+    let net = Net::with_stand_in(*server.address()).unwrap();
+    let tube = Tube::new(net, Place::default(), None);
+    let page = |row: Value| json!({"itemSectionRenderer": {"contents": [row]}});
+    let live = page(found_video("bbbbbbbbbbb", "A radio", None));
+    let first = json!({"contents": [live, more("second")]});
+    serve_videos(&server, json!({"query": "radio"}), first).await;
+    let second = json!({"contents": [page(found_video("aaaaaaaaaaa", "A radio", Some("3:20")))]});
+    serve_videos(&server, json!({"continuation": "second"}), second).await;
+    let filter = Some(SearchFilter::YouTube);
+    let found = tube.search("radio", filter).await.unwrap();
+    assert_eq!(found.shelves[0].items.len(), 1);
+}
+
+#[tokio::test]
+async fn youtube_music_knows_which_videos_are_music() {
+    let official = json!({"videoDetails": {"musicVideoType": "MUSIC_VIDEO_TYPE_OMV"}});
+    let cooking = json!({"videoDetails": {"title": "Soup"}});
+    for (body, expected) in [
+        (official, Some(true)),
+        (cooking, Some(false)),
+        (json!({"playabilityStatus": {}}), None),
+    ] {
+        let (server, tube) = guest(Place::default()).await;
+        Mock::given(path("/music.youtube.com/youtubei/v1/player"))
+            .and(body_partial_json(json!({"videoId": "gAjR4_CbPpQ"})))
+            .respond_with(answer(body))
+            .mount(&server)
+            .await;
+        let video = VideoId::parse("gAjR4_CbPpQ").unwrap();
+        assert_eq!(tube.is_music(&video).await.ok(), expected);
+    }
 }
 
 #[tokio::test]

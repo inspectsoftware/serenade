@@ -6,7 +6,7 @@ use url::Url;
 
 use crate::{Cookie, VideoId, stream::LoadId};
 
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -43,9 +43,39 @@ pub enum ToHelper {
         video: VideoId,
         start_ms: u64,
         title: String,
+        volume: u8,
+        place: VideoPlace,
     },
+    PlaceVideo {
+        load: LoadId,
+        place: VideoPlace,
+    },
+    PlayVideo,
     PauseVideo,
+    SeekVideo {
+        to_ms: u64,
+    },
+    VideoVolume(u8),
+    /// The listener clicked beside the video, so its page no longer gets the keys.
+    LeaveVideoKeyboard,
+    CloseVideo,
+    /// Asks whether the helper still answers.
+    Ping(u32),
     Quit,
+}
+
+/// Where the video stands. All numbers are real pixels of the app's window, as
+/// `[left, top, right, bottom]`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VideoPlace {
+    Inside {
+        window: isize,
+        at: [i32; 4],
+        holes: Vec<[i32; 4]>,
+    },
+    Hidden,
+    OwnWindow,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +90,7 @@ pub enum FromHelper {
         news: VideoNews,
     },
     OpenLink(Url),
+    Pong(u32),
     SignedIn {
         cookies: Vec<Cookie>,
     },
@@ -115,6 +146,16 @@ pub enum Consent {
 pub enum VideoNews {
     Playing,
     Paused,
+    At {
+        at_ms: u64,
+        length_ms: u64,
+    },
+    Ad {
+        left_ms: u64,
+    },
+    Ended,
+    /// The video may only be shown on YouTube's own page, which now has its own window.
+    NeedsOwnWindow,
     Closed,
 }
 
@@ -146,8 +187,8 @@ mod tests {
 
     #[test]
     fn the_first_line_is_the_protocol_number() {
-        assert_eq!(to_line(&ToHelper::Hello(PROTOCOL)), "{\"hello\":2}\n");
-        assert_eq!(from_line("{\"hello\":2}"), Ok(FromHelper::Hello(2)));
+        assert_eq!(to_line(&ToHelper::Hello(PROTOCOL)), "{\"hello\":3}\n");
+        assert_eq!(from_line("{\"hello\":3}"), Ok(FromHelper::Hello(3)));
     }
 
     #[test]

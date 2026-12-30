@@ -22,8 +22,8 @@ use serenade_core::{
     PageId, PlaylistId, VideoId,
     account::{Marks, Tier},
     catalogue::{
-        Continuation, Cover, Found, Header, Item, Page, PageLink, Shelf, Song, SongKind,
-        Suggestions, UpNext,
+        Collection, CollectionKind, Continuation, Cover, Found, Header, Item, Page, PageLink,
+        Shelf, Song, SongKind, Suggestions, UpNext,
     },
     lyrics::{Lyrics, LyricsSource, LyricsText, Shift, Sung, TimedLine, TimedWord},
     provider::{Advice, Failed, ResolveError, Resolved, SimilarTo, StreamProvider, Want},
@@ -40,7 +40,7 @@ use url::Url;
 use crate::{
     catalogue::{Answer, Catalogue},
     desk::Desk,
-    main_window,
+    household, main_window,
     router::{self, Shown},
     songbook::{OnlineSongbook, Songbook},
     texts,
@@ -50,6 +50,7 @@ use crate::{
 const DATA_VARIABLE: &str = "SERENADE_DATA";
 const DRAWN_COVERS_VARIABLE: &str = "SERENADE_DRAWN_COVERS";
 const LONG_TEXTS_VARIABLE: &str = "SERENADE_LONG_TEXTS";
+const SAMPLE_PLAYLISTS_VARIABLE: &str = "SERENADE_SAMPLE_PLAYLISTS";
 const TEST_LYRICS_VARIABLE: &str = "SERENADE_TEST_LYRICS";
 const DISCORD_VARIABLE: &str = "SERENADE_DISCORD";
 const CRASH_VARIABLE: &str = "SERENADE_CRASH";
@@ -64,6 +65,18 @@ const TEST_LINES: u32 = 100;
 const WORD_MS: u32 = 300;
 const WORDS: [&str; 8] = [
     "One ", "word ", "after ", "another ", "for ", "every ", "line ", "here",
+];
+const SAMPLE_PLAYLISTS: [&str; 10] = [
+    "Late night drive",
+    "Rainy Sunday",
+    "Songs from the car",
+    "Focus",
+    "Old favourites",
+    "Party",
+    "Acoustic",
+    "To sort out",
+    "Summer",
+    "Sleep",
 ];
 const LONG_LIST: &str = "VLPLserenade-long-test-list";
 const SONGS_IN_LONG_LIST: usize = 5_000;
@@ -137,6 +150,11 @@ pub fn pretended(mut look: WindowsLook) -> WindowsLook {
 pub fn start(cx: &mut App) {
     if env::var_os(LONG_TEXTS_VARIABLE).is_some() {
         texts::use_long_test_language();
+    }
+    if env::var_os(SAMPLE_PLAYLISTS_VARIABLE).is_some() {
+        household::with(cx, |household, _| {
+            household.borrow_playlists(sample_playlists())
+        });
     }
     cx.bind_keys([
         KeyBinding::new("ctrl-alt-f5", OpenLongList, None),
@@ -456,6 +474,30 @@ fn tell_frames(window: &Window) {
     println!("{}", json!({ "event": "frames", "times": told }));
 }
 
+fn sample_playlists() -> Vec<Collection> {
+    let playlist = |(number, name): (usize, &str)| {
+        let cover = format!("https://lh3.googleusercontent.com/sample-{number}");
+        Collection {
+            kind: CollectionKind::Playlist,
+            link: PageLink {
+                id: PageId::fixed(LONG_LIST),
+                params: None,
+            },
+            title: name.to_owned(),
+            note: Some(format!("{} songs", 12 + 17 * number)),
+            cover: Url::parse(&cover).ok().map(Cover::new),
+            explicit: false,
+            plays: None,
+            tie: None,
+        }
+    };
+    SAMPLE_PLAYLISTS
+        .into_iter()
+        .enumerate()
+        .map(playlist)
+        .collect()
+}
+
 fn long_list() -> Page {
     let songs = (0..SONGS_IN_LONG_LIST).map(|number| {
         Item::Song(Song {
@@ -520,6 +562,14 @@ impl Catalogue for Stage {
 
     fn more_of_search(&self, next: &Continuation) -> Answer<Found> {
         self.0.more_of_search(next)
+    }
+
+    fn more_from_youtube(&self, next: &Continuation) -> Answer<Found> {
+        self.0.more_from_youtube(next)
+    }
+
+    fn is_music(&self, video: &VideoId) -> Answer<bool> {
+        self.0.is_music(video)
     }
 
     fn suggestions(&self, text: &str) -> Answer<Suggestions> {

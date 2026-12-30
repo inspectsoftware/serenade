@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, time::Duration};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use gpui_kit::{
     MouseButton, TestAppContext,
@@ -12,7 +12,7 @@ use serenade_core::{
     listen::ListenService,
     settings::{LOCAL_PORT, Settings},
 };
-use serenade_player::Command;
+use serenade_player::{Command, Position, Stands, Watched};
 use serenade_services::{DiscordState, ListenAccount, ListenAccounts, LocalCommand, LocalState};
 
 use super::{
@@ -23,7 +23,7 @@ use super::{
 };
 use crate::{connections, desk::Desk, router::Route};
 
-const TALL: [f32; 2] = [1200.0, 5200.0];
+const TALL: [f32; 2] = [1200.0, 5800.0];
 const OTHER: &str = "UCaaaaaaaaaaaaaaaaaaaaaa";
 const IDS: [&str; 3] = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"];
 
@@ -48,7 +48,7 @@ impl Stand {
         stand
     }
 
-    fn click_on(&self, id: &'static str, cx: &mut TestAppContext) {
+    pub(super) fn click_on(&self, id: &'static str, cx: &mut TestAppContext) {
         self.act(cx, |window, cx| window.click(id, cx));
     }
 
@@ -198,6 +198,79 @@ async fn what_plays_is_told_and_private_mode_tells_nothing(cx: &mut TestAppConte
     let told = stand.switchboard.broadcast.borrow().clone();
     assert!(!told.is_playing && told.place.rate.abs() < f64::EPSILON);
     assert!(told.song.is_some());
+}
+
+#[gpui_kit::test]
+async fn a_video_that_plays_is_shown_instead_of_the_song(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    change(cx, |settings| settings.discord.is_on = true);
+    stand.queue(&IDS, cx);
+    let length = Duration::from_secs(90);
+    let at = Duration::from_secs(30);
+    let told = |cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        let told = stand.switchboard.broadcast.borrow().clone();
+        let id = told.song.unwrap().id.to_string();
+        (id, told.is_playing, told.length, told.place)
+    };
+    stand.position.send_replace(Position {
+        entry: None,
+        at,
+        rate: 1.0,
+    });
+    for stands in [Stands::Inside, Stands::OwnWindow] {
+        stand.view.send_modify(|view| {
+            view.now.state = PlayState::Playing;
+            view.now.duration = Some(length);
+            view.now.ad = None;
+            view.now.watched = Some(Watched {
+                song: Arc::new(song("vvvvvvvvvvv")),
+                stands,
+            });
+        });
+        let (id, is_playing, told_length, place) = told(cx);
+        assert_eq!((id.as_str(), is_playing), ("vvvvvvvvvvv", true));
+        assert_eq!((told_length, place.at), (Some(length), at));
+    }
+    let ad = Some(Duration::from_secs(9));
+    stand.view.send_modify(|view| view.now.ad = ad);
+    let (_, _, told_length, place) = told(cx);
+    assert_eq!(told_length, None);
+    assert!(place.rate.abs() < f64::EPSILON);
+    stand.view.send_modify(|view| {
+        view.now.state = PlayState::Paused;
+        view.now.watched = None;
+    });
+    let (id, is_playing, ..) = told(cx);
+    assert_eq!((id.as_str(), is_playing), (IDS[0], false));
+}
+
+#[gpui_kit::test]
+async fn the_status_on_discord_is_offered_once(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    let offer = |cx: &mut TestAppContext| {
+        cx.update(connections::offer_discord);
+        stand.has("notice", cx)
+    };
+    change(cx, |settings| settings.is_private = true);
+    assert!(!offer(cx));
+    change(cx, |settings| settings.is_private = false);
+    assert!(offer(cx));
+    stand.click_on("notice-button", cx);
+    assert!(settings(cx).discord.is_on);
+    change(cx, |settings| settings.discord.is_on = false);
+    assert!(!offer(cx));
+}
+
+#[gpui_kit::test]
+async fn a_status_that_was_chosen_is_not_offered(cx: &mut TestAppContext) {
+    let stand = Stand::at_settings(cx).await;
+    stand.click_on("discord", cx);
+    cx.update(connections::offer_discord);
+    assert!(!stand.has("notice", cx));
+    stand.click_on("discord", cx);
+    cx.update(connections::offer_discord);
+    assert!(!stand.has("notice", cx));
 }
 
 #[gpui_kit::test]

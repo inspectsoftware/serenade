@@ -14,10 +14,14 @@ use std::{
     io::{BufRead, Write},
     path::PathBuf,
     process::ExitCode,
+    sync::{Arc, Mutex, PoisonError},
     thread,
 };
 
-use serenade_core::helper::{FromHelper, PROTOCOL, ToHelper, from_line, to_line};
+use serenade_core::{
+    helper::{FromHelper, PROTOCOL, ToHelper, VideoPlace, from_line, to_line},
+    stream::LoadId,
+};
 use tao::{
     event::Event,
     event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy},
@@ -37,7 +41,23 @@ pub enum News {
     FromPlayerPage(FromPage),
     FromVideoPage(FromVideo),
     VideoFillsScreen(bool),
+    PlaceVideo(NewestPlace),
     OpenLink(Url),
+}
+
+/// The place the app last wished for. Wishes that were not fulfilled yet are left out.
+#[derive(Clone, Default)]
+pub struct NewestPlace(Arc<Mutex<Option<(LoadId, VideoPlace)>>>);
+
+impl NewestPlace {
+    pub fn take(&self) -> Option<(LoadId, VideoPlace)> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+
+    fn put(&self, load: LoadId, place: VideoPlace) -> bool {
+        let mut newest = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        newest.replace((load, place)).is_none()
+    }
 }
 
 fn main() -> ExitCode {
@@ -54,8 +74,14 @@ fn main() -> ExitCode {
 
 fn listen(news: EventLoopProxy<News>) {
     thread::spawn(move || {
+        let newest = NewestPlace::default();
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
             match from_line(&line) {
+                Ok(ToHelper::PlaceVideo { load, place }) => {
+                    if newest.put(load, place) {
+                        let _ = news.send_event(News::PlaceVideo(newest.clone()));
+                    }
+                }
                 Ok(message) => drop(news.send_event(News::Message(message))),
                 Err(error) => eprintln!("{error}"),
             }

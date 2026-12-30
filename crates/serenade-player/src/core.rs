@@ -25,11 +25,11 @@ use tokio::{
 
 use crate::{
     Command, Message, Now, Parts, Position, View,
-    backup::{Backup, BackupNews, Patience},
+    backup::{Backup, BackupNews, End, Patience},
     decks::Decks,
     finder::{Finder, Found, Search},
     listener::{Listener, Reporter},
-    player::{Input, Outputs},
+    player::{Input, Outputs, Stands},
     sleep::{SleepRule, SleepTimer},
     slot::{Hearing, Play, Slot, Stage, Task},
 };
@@ -102,7 +102,15 @@ pub struct Core<P> {
     similar: Similar,
     asks: u64,
     has_told_full_folder: bool,
+    aside: Option<Aside>,
     now: Now,
+}
+
+/// The song that waits until a video is closed.
+struct Aside {
+    entry: Option<EntryId>,
+    plays_on: bool,
+    is_its_video: bool,
 }
 
 #[derive(Default)]
@@ -170,6 +178,7 @@ impl<P: StreamProvider> Core<P> {
             similar: Similar::default(),
             asks: 0,
             has_told_full_folder: false,
+            aside: None,
             now,
         }
     }
@@ -259,12 +268,22 @@ impl<P: StreamProvider> Core<P> {
                     self.edit(|queue| queue.undo_clear(cleared));
                 }
             }
-            Command::Toggle if self.wants_to_play => self.pause(),
+            Command::Toggle if self.is_sounding() => self.pause(),
             Command::Toggle | Command::Play => self.play(),
             Command::Pause => self.pause(),
             Command::Seek(to) => self.seek(to),
-            Command::Next => self.go_forward(),
-            Command::Previous => self.go_back(),
+            Command::Next => {
+                self.leave_video();
+                self.go_forward();
+            }
+            Command::Previous => {
+                let sounded = self.is_sounding();
+                self.leave_video();
+                self.go_back();
+                if sounded {
+                    self.play();
+                }
+            }
             Command::Shuffle(true) => self.edit(|queue| queue.shuffle(seed())),
             Command::Shuffle(false) => self.edit(Queue::unshuffle),
             Command::Repeat(repeat) => self.edit(|queue| queue.set_repeat(repeat)),
@@ -283,10 +302,18 @@ impl<P: StreamProvider> Core<P> {
             Command::ReviewQueue => self.look_ahead(),
             Command::ListDevices => self.decks.engine().send(audio::Command::ListDevices),
             Command::LookForFixes => self.ask_feed(Cause::Trouble),
-            Command::OpenVideo { video, from, title } => {
-                self.pause();
-                let load = self.new_load();
-                self.decks.backup.open_video(load, video, from, title);
+            Command::OpenVideo {
+                video,
+                of,
+                from,
+                stands,
+            } => self.open_video(video, &of, from, stands),
+            Command::StandVideo(stands) => self.decks.backup.stand_video(stands),
+            Command::PlaceVideo(place) => self.decks.backup.place_video(place),
+            Command::LeaveVideoKeyboard => self.decks.backup.leave_video_keyboard(),
+            Command::CloseVideo => {
+                self.decks.backup.close_video();
+                self.come_back(End::Closed);
             }
         }
     }
@@ -361,9 +388,10 @@ impl<P: StreamProvider> Core<P> {
                     self.fail(Message::NoConsent(song));
                 }
             }
-            BackupNews::VideoPlays if self.wants_to_play => self.pause(),
-            BackupNews::VideoPlays => {}
             BackupNews::CannotOpenVideo => self.tell(Message::CannotOpenVideo),
+            BackupNews::VideoNeedsOwnWindow => self.tell(Message::VideoNeedsOwnWindow),
+            BackupNews::VideoOver(_) if self.decks.backup.has_video() => {}
+            BackupNews::VideoOver(end) => self.come_back(end),
             BackupNews::OpenLink(url) => self.tell(Message::OpenLink(url)),
         }
     }
@@ -420,11 +448,70 @@ impl<P: StreamProvider> Core<P> {
         }
     }
 
+    fn open_video(&mut self, video: Arc<Song>, of: &VideoId, from: Duration, stands: Stands) {
+        let current = self.current.as_ref();
+        let is_its_video = current.is_some_and(|slot| slot.song.id == *of);
+        let entry = current.map(|slot| slot.entry);
+        let plays_on = match &self.aside {
+            Some(aside) => aside.plays_on && aside.entry == entry,
+            None => self.wants_to_play,
+        };
+        if self.wants_to_play {
+            self.pause();
+        }
+        self.wake_up();
+        self.aside = Some(Aside {
+            entry,
+            plays_on,
+            is_its_video,
+        });
+        let load = self.new_load();
+        if !self.decks.backup.open_video(load, video, from, stands) {
+            self.come_back(End::Closed);
+        }
+    }
+
+    /// Closes the video because something else is about to play.
+    fn leave_video(&mut self) {
+        self.aside = None;
+        self.decks.backup.close_video();
+    }
+
+    /// Goes on with the song that stepped aside for a video.
+    fn come_back(&mut self, end: End) {
+        if end == End::Broke {
+            self.tell(Message::VideoBroke);
+        }
+        let Some(aside) = self.aside.take() else {
+            return;
+        };
+        let current = self.current.as_mut();
+        let Some(slot) = current.filter(|slot| Some(slot.entry) == aside.entry) else {
+            return;
+        };
+        if end == End::Ran && aside.is_its_video {
+            slot.is_over = true;
+            self.expect_to_play();
+            self.advance(self.step_after_song());
+        } else if aside.plays_on {
+            self.play();
+        }
+    }
+
+    /// Whether the song plays, or the video that is open instead.
+    fn is_sounding(&self) -> bool {
+        let clock = self.decks.backup.video_clock();
+        clock.map_or(self.wants_to_play, |clock| clock.state != PlayState::Paused)
+    }
+
     fn play(&mut self) {
         if self.wants_to_play {
             return;
         }
         self.wake_up();
+        if self.decks.backup.has_video() {
+            return self.decks.backup.play_video();
+        }
         let after = self.upcoming(self.step_after_song());
         let position = self.position;
         let Some(slot) = &mut self.current else {
@@ -432,7 +519,6 @@ impl<P: StreamProvider> Core<P> {
         };
         self.wants_to_play = true;
         self.failed_in_a_row = 0;
-        self.decks.backup.pause_video();
         if mem::take(&mut slot.is_over)
             && let Some(entry) = after
         {
@@ -454,12 +540,18 @@ impl<P: StreamProvider> Core<P> {
     }
 
     fn pause(&mut self) {
+        if self.decks.backup.has_video() {
+            return self.decks.backup.pause_video();
+        }
         self.wants_to_play = false;
         self.decks.pause();
         self.save_position();
     }
 
     fn seek(&mut self, to: Duration) {
+        if self.decks.backup.has_video() {
+            return self.decks.backup.seek_video(to);
+        }
         let Some(slot) = &mut self.current else {
             return;
         };
@@ -636,13 +728,16 @@ impl<P: StreamProvider> Core<P> {
         let Some(timer) = self.sleep_timer else {
             return;
         };
-        if self.wants_to_play {
+        if self.is_sounding() {
             self.loudness = timer.loudness(now);
             self.apply_volume();
         }
         if timer.is_over(now) {
             self.sleep_timer = None;
-            if self.wants_to_play {
+            if let Some(aside) = &mut self.aside {
+                aside.plays_on = false;
+            }
+            if self.is_sounding() {
                 self.pause();
             }
         }
@@ -1280,7 +1375,7 @@ impl<P: StreamProvider> Core<P> {
         self.wake_up();
         self.wants_to_play = true;
         self.failed_in_a_row = 0;
-        self.decks.backup.pause_video();
+        self.leave_video();
     }
 
     fn wait_before_a_jump(&mut self) -> Duration {
@@ -1362,6 +1457,7 @@ impl<P: StreamProvider> Core<P> {
             self.store.save_queue(self.queue.saved());
         }
         self.now.state = self.state();
+        self.now.watched = self.decks.backup.watched();
         self.now.can_undo_clear = self.cleared.is_some();
         self.now.is_finding_similar = self.similar.asking.is_some();
         self.now.sleep = self.sleep_timer.map(|timer| timer.view(Moment::now()));
@@ -1380,6 +1476,14 @@ impl<P: StreamProvider> Core<P> {
         self.now.cuts = self.cuts();
         let tried = self.current.as_ref().map(|slot| slot.tried.clone());
         self.now.tried = tried.unwrap_or_default();
+        let video = self.decks.backup.video_clock();
+        if let Some(clock) = video {
+            self.now.state = clock.state;
+            self.now.duration = clock.length;
+            self.now.ad = clock.ad.map(whole_seconds);
+            self.now.cuts = Cuts::default();
+            self.now.way = None;
+        }
         self.outputs.view.send_if_modified(|view| {
             let is_new = !Arc::ptr_eq(&view.queue, &self.queue) || view.now != self.now;
             if is_new {
@@ -1388,10 +1492,17 @@ impl<P: StreamProvider> Core<P> {
             }
             is_new
         });
-        let position = Position {
-            entry: self.current.as_ref().map(|slot| slot.entry),
-            at: self.position,
-            rate: self.rate,
+        let position = match video {
+            Some(clock) => Position {
+                entry: None,
+                at: clock.at,
+                rate: 1.0,
+            },
+            None => Position {
+                entry: self.current.as_ref().map(|slot| slot.entry),
+                at: self.position,
+                rate: self.rate,
+            },
         };
         self.outputs
             .position

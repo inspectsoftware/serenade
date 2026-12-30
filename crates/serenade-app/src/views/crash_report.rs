@@ -9,7 +9,7 @@ use crate::{
     notices::Notice,
     texts,
     theme::Look,
-    ui::{Button, Icon, focus_ring, scrolling, u},
+    ui::{Button, Icon, Space, TextSize, focus_ring, scrolling, u},
 };
 
 const MONOSPACED: &str = "Consolas";
@@ -81,13 +81,13 @@ pub fn content(report: &Report, window: &mut Window, cx: &mut App) -> Content {
         .test_support()
         .max_h(u(360.0))
         .min_h(u(60.0))
-        .p(u(12.0))
+        .p(Space::Part)
         .rounded(u(corners))
         .bg(ground)
         .border_1()
         .border_color(line)
         .font_family(MONOSPACED)
-        .text_size(u(12.0))
+        .text_size(TextSize::Small)
         .child(report.text.clone());
     let copied = report.text.clone();
     let copy = Button::new("copy-report", texts::copy_report()).press(move |_, _, cx| {

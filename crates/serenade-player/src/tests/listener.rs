@@ -17,10 +17,10 @@ use serenade_core::{
     stream::WayId,
 };
 use serenade_innertube::{CookieJar, Loan, Login};
-use serenade_testkit::{FakeDevices, FakeProvider};
+use serenade_testkit::{FakeDevices, FakeProvider, song};
 
 use super::{LONGEST, Rig, songs, without_similar};
-use crate::{Command, Listener, Message, Pass, Reporter};
+use crate::{Command, Listener, Message, Pass, Reporter, Stands};
 
 const ANNA: AccountId = AccountId(1);
 const BEN: AccountId = AccountId(2);
@@ -415,9 +415,9 @@ fn a_video_that_opens_in_a_new_helper_lets_the_song_go_on_later() {
     rig.helper.sound(load, Doing::Playing, 8_000);
     rig.until_at(Duration::from_secs(8));
     rig.use_settings(privately());
-    rig.open_video();
+    rig.watch(&song("K0HSD_i2DvA"), Stands::Inside);
     assert_eq!(rig.helper.starts(), 2);
-    rig.send(Command::Play);
+    rig.send(Command::CloseVideo);
     let (again, _, start) = rig.helper.loaded();
     assert_eq!((again, start), (load, 8_000));
 }

@@ -31,6 +31,7 @@ pub enum Route {
     Library(Part),
     Liked,
     Downloads,
+    SavedFromYouTube,
     SignIn,
     Settings,
 }
@@ -120,6 +121,7 @@ impl Route {
             Self::Charts
             | Self::Search { .. }
             | Self::Downloads
+            | Self::SavedFromYouTube
             | Self::SignIn
             | Self::Settings => None,
         }

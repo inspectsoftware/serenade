@@ -5,8 +5,7 @@ use serenade_audio::PlayState;
 use serenade_core::{
     PlaylistId, VideoId, Volume,
     account::Opinion,
-    brand,
-    catalogue::{Continuation, Cover, Item, Named, Song, SongKind},
+    catalogue::{Continuation, Cover, Found, Item, Named, Song, SongKind},
     cuts::Cuts,
     effects::Tune,
     provider::{SimilarTo, Tried},
@@ -14,7 +13,7 @@ use serenade_core::{
     stream::WayId,
 };
 use serenade_innertube::request::catalogue::SearchFilter;
-use serenade_player::{Command, Message, Now, Player, Position, View};
+use serenade_player::{Command, Message, Now, Player, Position, Stands, View};
 use tokio::sync::{mpsc::UnboundedReceiver, watch};
 
 use crate::{
@@ -25,6 +24,7 @@ use crate::{
     notices::{Notice, why_official},
     texts,
     theme::{Hues, Look, hues_of},
+    views::page::all_names,
 };
 
 const MOST_SONGS: usize = 5_000;
@@ -167,8 +167,11 @@ impl Playing {
         &self.view.now
     }
 
+    /// The song that plays, or the video that is open instead of it.
     pub fn song(&self) -> Option<&Arc<Song>> {
-        self.view.queue.current().map(|entry| &entry.song)
+        let watched = self.view.now.watched.as_ref();
+        let watched = watched.map(|watched| &watched.song);
+        watched.or_else(|| self.view.queue.current().map(|entry| &entry.song))
     }
 
     pub fn why_official(&self) -> Option<SharedString> {
@@ -324,40 +327,49 @@ impl Playing {
             let is_playing = self.song().is_some_and(|playing| playing.id == song.id);
             let at = self.position.read(cx).at;
             let from = if is_playing { at } else { Duration::ZERO };
-            return self.open_video(song.id.clone(), from, title);
+            return self.open_video(song, song.id.clone(), from, cx);
         }
         if let Some(video) = song.counterpart.clone() {
-            return self.open_video(video, Duration::ZERO, title);
+            return self.open_video(song, video, Duration::ZERO, cx);
         }
-        let song = song.clone();
-        let artist = song.artists.first().map_or("", |artist| &artist.name);
-        let text = format!("{title} {artist}");
-        let answer = self.catalogue.search(&text, Some(SearchFilter::Videos));
+        let (song, catalogue) = (song.clone(), self.catalogue.clone());
         self.looking_for_video = Some(cx.spawn(async move |playing, cx| {
-            let answer = answer.await;
+            let answer = video_of(&song, &catalogue).await;
             let _ = playing.update(cx, |playing, cx| {
                 playing.looking_for_video = None;
-                let found = match answer {
-                    Ok(found) => found,
+                match answer {
+                    Ok(Some(video)) => playing.open_video(&song, video, Duration::ZERO, cx),
+                    Ok(None) => Notice::news(texts::has_no_video(title)).show(cx),
                     Err(trouble) => {
                         let why = describe(&trouble).to_string();
                         Notice::problem(texts::cannot_find_video(why)).show(cx);
-                        return;
                     }
-                };
-                match found.video_of(&song) {
-                    Some(video) => playing.open_video(video.id.clone(), Duration::ZERO, title),
-                    None => Notice::news(texts::has_no_video(title)).show(cx),
                 }
             });
         }));
     }
 
-    fn open_video(&mut self, video: VideoId, from: Duration, title: String) {
+    fn open_video(&mut self, song: &Song, video: VideoId, from: Duration, cx: &App) {
+        let desk = Desk::of(cx);
+        let prefers_own = desk.preferences.read(cx).settings().videos_in_own_window;
+        let has_window = desk.arrangement.read(cx).main.is_some();
+        let stands = if prefers_own || !has_window {
+            Stands::OwnWindow
+        } else {
+            Stands::Inside
+        };
+        let video = Song {
+            id: video,
+            kind: SongKind::Video,
+            counterpart: None,
+            ..song.clone()
+        };
+        let video = Arc::new(video);
         self.pass_on(Command::OpenVideo {
             video,
+            of: song.id.clone(),
             from,
-            title: format!("{title} - {}", brand::NAME),
+            stands,
         });
     }
 
@@ -402,6 +414,13 @@ impl Playing {
 
     pub fn radio(&mut self, list: PlaylistId, cx: &mut Context<Self>) {
         self.send(Command::PlaySimilar(SimilarTo::List(list)), cx);
+    }
+
+    /// Passes on something that only a running player can do.
+    pub fn tell(&self, command: Command) {
+        if let Some(send) = &self.player {
+            send(command);
+        }
     }
 
     fn pass_on(&mut self, command: Command) {
@@ -493,6 +512,16 @@ fn without_internet(trouble: &Trouble, list: &PlaylistId, cx: &App) -> Option<Ve
     Some(songs).filter(|songs| !songs.is_empty())
 }
 
+/// A song and its artists in one line.
+pub fn in_words(song: &Song) -> String {
+    let artists = all_names(&song.artists);
+    if artists.is_empty() {
+        song.title.clone()
+    } else {
+        format!("{} · {artists}", song.title)
+    }
+}
+
 fn tell_about_list(trouble: &Trouble, cx: &mut App) {
     let why = describe(trouble).to_string();
     Notice::problem(texts::cannot_open_list(why)).show(cx);
@@ -503,6 +532,7 @@ fn nothing_yet() -> View {
         queue: Arc::default(),
         now: Now {
             state: PlayState::Idle,
+            watched: None,
             duration: None,
             cuts: Cuts::default(),
             way: None,
@@ -547,6 +577,22 @@ fn ask_more(catalogue: &Arc<dyn Catalogue>, rest: &Rest) -> Option<More> {
                 Ok((songs, rest))
             }))
         }
+    }
+}
+
+async fn video_of(song: &Song, catalogue: &Arc<dyn Catalogue>) -> Result<Option<VideoId>, Trouble> {
+    let artist = song.artists.first().map_or("", |artist| &artist.name);
+    let text = format!("{} {artist}", song.title);
+    let chosen = |found: Found| found.video_of(song).map(|video| video.id.clone());
+    let music_videos = catalogue.search(&text, Some(SearchFilter::Videos));
+    let known_as_music = music_videos.await.map(chosen);
+    if let Ok(Some(video)) = known_as_music {
+        return Ok(Some(video));
+    }
+    let videos = catalogue.search(&text, Some(SearchFilter::YouTube));
+    match videos.await.map(chosen)? {
+        Some(video) => Ok(Some(video)),
+        None => known_as_music,
     }
 }
 

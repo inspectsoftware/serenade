@@ -7,11 +7,13 @@ use serenade_innertube::PlaylistEdit;
 
 use super::{
     PageView, State,
-    content::{Layout, Section},
+    content::{Content, Layout, Section},
     items::as_song,
+    library::plain_header,
     plan::At,
 };
 use crate::{
+    from_youtube,
     household::{self, owned, tell_failure},
     menus,
     router::{Part, Route},
@@ -24,6 +26,7 @@ use crate::{
 pub(super) enum Removal {
     FromPlaylist,
     FromHistory,
+    SavedVideo,
 }
 
 #[derive(Clone, Copy)]
@@ -34,6 +37,7 @@ impl Removal {
         match self {
             Self::FromPlaylist => texts::remove_from_playlist(),
             Self::FromHistory => texts::remove_from_history(),
+            Self::SavedVideo => texts::remove_from_saved_videos(),
         }
     }
 }
@@ -54,6 +58,9 @@ impl PageView {
 
     pub(super) fn removal(&self, at: At, cx: &App) -> Option<Removal> {
         let song = as_song(self.item(at)?)?;
+        if self.route == Route::SavedFromYouTube {
+            return Some(Removal::SavedVideo);
+        }
         if self.route == Route::Library(Part::History) {
             song.marks.history_entry.as_ref()?;
             return Some(Removal::FromHistory);
@@ -76,11 +83,11 @@ impl PageView {
         menus::show(told, place, window, cx, |menu, window, cx| {
             let menu = match removal {
                 Some(removal) => {
-                    let marks = song.marks.clone();
+                    let (id, marks) = (song.id.clone(), song.marks.clone());
                     let remove = move |_: &mut Window, cx: &mut App| {
                         page.update(cx, |page, cx| {
                             let now = page.item(at).and_then(as_song);
-                            if now.is_some_and(|now| now.marks == marks) {
+                            if now.is_some_and(|now| now.id == id && now.marks == marks) {
                                 page.remove_row(at, cx);
                             }
                         });
@@ -170,6 +177,7 @@ impl PageView {
         }
         self.planned_for = None;
         match removal {
+            Removal::SavedVideo => from_youtube::remove(&song.id, cx),
             Removal::FromHistory => self.forget_play(song, cx),
             Removal::FromPlaylist => {
                 if let (Some(list), Some(entry)) = (list, song.marks.playlist_entry) {
@@ -182,6 +190,25 @@ impl PageView {
             }
         }
         cx.notify();
+    }
+
+    pub(super) fn show_saved_videos(&mut self, cx: &mut Context<Self>) {
+        let songs = from_youtube::of(cx).songs().cloned();
+        let songs: Vec<_> = songs.map(Item::Song).collect();
+        let mut sections = Vec::new();
+        if !songs.is_empty() {
+            let mut section = Section::untitled(songs);
+            let before = self.content().and_then(|content| content.sections.first());
+            let sorted = before.and_then(|before| before.sorted.as_ref());
+            section.sort(sorted.map(|sorted| sorted.sort));
+            sections.push(section);
+        }
+        self.state = State::Ready(Box::new(Content {
+            header: Some(plain_header(self.own_title(cx))),
+            sections,
+            ..Content::default()
+        }));
+        self.planned_for = None;
     }
 
     fn forget_play(&self, song: Song, cx: &mut Context<Self>) {

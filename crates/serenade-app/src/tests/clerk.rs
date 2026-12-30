@@ -7,7 +7,7 @@ use serenade_core::{
 };
 use serenade_innertube::{Added, NewPlaylist, PlaylistEdit};
 use serenade_services::{Account, AccountsView, Standing};
-use serenade_store::Play;
+use serenade_store::{Play, SavedVideo};
 use tokio::sync::watch;
 
 use crate::{
@@ -33,6 +33,8 @@ pub enum Asked {
     ForgetPlay(String),
     ForgetLocalPlay(u64),
     ForgetLocalPlays,
+    SaveVideo(VideoId),
+    ForgetVideo(VideoId),
     BePrivate(bool),
 }
 
@@ -43,6 +45,7 @@ pub struct Clerk {
     pub sign_in_end: Mutex<Option<SignInEnd>>,
     pub likes: Mutex<Vec<Song>>,
     pub plays: Mutex<Vec<Play>>,
+    pub videos: Mutex<Vec<SavedVideo>>,
     pub refuses: AtomicBool,
     pub has_songs_already: AtomicBool,
     asked: Mutex<Vec<Asked>>,
@@ -199,6 +202,18 @@ impl Registry for Clerk {
 
     fn forget_local_plays(&self) {
         self.note(Asked::ForgetLocalPlays);
+    }
+
+    fn saved_from_youtube(&self) -> Answer<Vec<SavedVideo>> {
+        self.answer(self.videos.lock().unwrap().clone())
+    }
+
+    fn save_from_youtube(&self, video: SavedVideo) {
+        self.note(Asked::SaveVideo(video.song.id));
+    }
+
+    fn forget_from_youtube(&self, video: &VideoId) {
+        self.note(Asked::ForgetVideo(video.clone()));
     }
 
     fn be_private(&self, is_private: bool) {

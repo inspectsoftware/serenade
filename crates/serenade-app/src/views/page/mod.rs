@@ -38,7 +38,7 @@ pub use self::{
 use crate::{
     catalogue::Trouble,
     desk::Desk,
-    frame::{Frame, PAGE_PADDING},
+    frame::{Frame, PAGE_EDGE},
     keys::{MoveDown, MoveUp, PAGE, RemoveSong},
     menus,
     playing::Rest,
@@ -61,6 +61,8 @@ pub struct PageView {
     chip: Option<PageLink>,
     loading: Option<Task<()>>,
     adding: Option<Task<()>>,
+    asking_youtube: Option<Task<()>>,
+    from_youtube: Vec<Item>,
     trouble_with_more: Option<Trouble>,
     sort_when_complete: Option<(usize, Sort)>,
     shows_all_about: bool,
@@ -108,6 +110,14 @@ impl PageView {
         let downloads = Desk::of(cx).downloads.clone();
         cx.observe(&downloads, |page, _, cx| page.follow_downloads(cx))
             .detach();
+        let from_youtube = Desk::of(cx).from_youtube.clone();
+        cx.observe(&from_youtube, |page, _, cx| {
+            if page.route == Route::SavedFromYouTube {
+                page.show_saved_videos(cx);
+                cx.notify();
+            }
+        })
+        .detach();
         let playing = playing.read(cx);
         let playing = playing
             .song()
@@ -119,6 +129,8 @@ impl PageView {
             chip: None,
             loading: None,
             adding: None,
+            asking_youtube: None,
+            from_youtube: Vec::new(),
             trouble_with_more: None,
             sort_when_complete: None,
             shows_all_about: false,
@@ -165,7 +177,9 @@ impl PageView {
             Route::Home => texts::home(),
             Route::Explore => texts::explore(),
             Route::Search { text, .. } => texts::results_for(text.clone()),
-            Route::Library(_) | Route::Liked | Route::Downloads => self.own_title(cx),
+            Route::Library(_) | Route::Liked | Route::Downloads | Route::SavedFromYouTube => {
+                self.own_title(cx)
+            }
             _ => texts::page(),
         };
         self.title().unwrap_or(route)
@@ -503,7 +517,7 @@ impl PageView {
             .map(|number| {
                 let line = &plan.lines[number];
                 div()
-                    .px(u(PAGE_PADDING[1]))
+                    .px(u(PAGE_EDGE))
                     .w_full()
                     .h(u(plan.heights[number]))
                     .child(self.line(line, window, cx))
@@ -574,6 +588,9 @@ impl Render for PageView {
             State::Failed(trouble) => {
                 let trouble = trouble.clone();
                 self.failure(&trouble, cx)
+            }
+            State::Ready(_) if is_empty && self.asking_youtube.is_some() => {
+                self.shapes(true, width, cx)
             }
             State::Ready(_) if is_empty => self.nothing_here(cx),
             State::Ready(_) => {

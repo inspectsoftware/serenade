@@ -17,6 +17,8 @@ Serenade's network code refuses every host that is not on the list in [`hosts.rs
 | `raw.githubusercontent.com` | Once a day, and when nothing plays any more: asks for a file with fixes, unless "Fetch fixes when YouTube changes" is off |
 | `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | Once a day: asks which version is the newest, and downloads it, unless "Update automatically" is off. A portable copy only asks and downloads nothing |
 
+A search asks YouTube Music and, for videos that YouTube Music does not have, `www.youtube.com`. So does "Watch the music video" when YouTube Music has none. `www.youtube.com` is always searched without your account.
+
 These services see your IP address, as they do when you open their websites. Google's own privacy policy applies to everything on YouTube.
 
 On the first start, Serenade contacts nobody until you choose "Sign in" or "Continue without account".
@@ -29,6 +31,7 @@ Serenade keeps these in `%LOCALAPPDATA%\Serenade` and `%APPDATA%\Serenade`, and 
 - the queue, the volume, the last 50 searches and the last Home page
 - the lyrics you opened, and the lyrics and times you chose yourself
 - songs you like and play without an account; they are not copied to an account later
+- the videos in "Saved from YouTube"
 - covers, and songs you played or downloaded, encrypted for your Windows account
 - which songs, albums, playlists and episodes you downloaded
 - for each account: its name and picture, the session cookies, encrypted for your Windows account, the pages of its library, and changes that YouTube has not received yet
@@ -45,15 +48,15 @@ The portable copy keeps all of this in the folder `data` beside the program inst
 
 ## What Windows shows
 
-Serenade tells Windows the title, artist, album and cover of the song that plays, for media keys, the volume flyout and the lock screen. Other programs on your PC can read this, as with every music player. The icon next to the clock names the song as well, but not in private mode, because Windows remembers the names of these icons.
+Serenade tells Windows the title, artist, album and cover of the song that plays, for media keys, the volume flyout and the lock screen. Other programs on your PC can read this, as with every music player. The icon next to the clock and the name of the window, which Windows shows above the taskbar, name the song as well, but not in private mode.
 
 A second start of Serenade hands its link over to the first one. Only programs of your own Windows account can use this way, and nothing of it leaves your PC.
 
 ## Discord, Last.fm, ListenBrainz and other programs
 
-All of these are off until you turn them on in Settings, under "Connections", and none of them hears anything in private mode.
+All of these are off until you turn them on in Settings, under "Connections". Serenade asks once about the status on Discord, on the first start or in a notice. None of them hears anything in private mode.
 
-- **Discord:** Serenade tells the Discord app on your PC what plays, and Discord shows it to others by its own rules. You choose whether the artist, the cover, the time, a link to the song and a "Try Serenade" button are part of it. Discord loads the cover and the artist's picture from Google's servers. For the picture, Serenade asks YouTube Music for the artist's page once. The status disappears when the music pauses or Serenade closes.
+- **Discord:** Serenade tells the Discord app on your PC which song or music video plays, and Discord shows it to others by its own rules. You choose whether the artist, the cover, the time, a link to the song and a "Try Serenade" button are part of it. Discord loads the cover and the artist's picture from Google's servers. For the picture, Serenade asks YouTube Music for the artist's page once. The status disappears when the music pauses or Serenade closes.
 - **Last.fm and ListenBrainz:** these websites keep what you hear and like. ListenBrainz profiles are public. "Disconnect" deletes the sign-in and everything that still waits to be sent from your PC. What the websites already have stays there until you delete it there.
 - **Local connection:** programs on your PC that know its token can see what plays and control it. It can't be reached from other devices, and websites are refused. See [docs/local-connection.md](docs/local-connection.md).
 
@@ -75,7 +78,7 @@ Nothing sends this file. After a crash Serenade offers to show it to you. If you
 
 Signing in, the backup player and music videos use Microsoft's WebView2, the browser part of Windows, in a separate program called `serenade-web.exe`. It opens the pages of Google and YouTube, and of your company if your account signs in there. Serenade tells WebView2 not to send crash dumps to Microsoft. WebView2's required diagnostic data can't be turned off by an app.
 
-The backup player starts only when Serenade can't get a song directly, and the video window only when you open a video. Then YouTube's own page runs as it would in a browser: it shows ads and does its own measuring, and Serenade's host list does not apply to it. YouTube may ask about cookies first. Serenade shows you that question and does not answer it for you.
+The backup player starts only when Serenade can't get a song directly, and YouTube's video player only when you open a video. Then YouTube's own page runs as it would in a browser: it shows ads and does its own measuring, and Serenade's host list does not apply to it. YouTube may ask about cookies first. Serenade shows you that question and does not answer it for you.
 
 The page's cookies and your answer stay in `%LOCALAPPDATA%\Serenade\web\guest`. That profile knows nothing about your account. Delete the folder to be asked again.
 

@@ -11,18 +11,25 @@ use serenade_core::settings::Place;
 use crate::{
     desk::Desk,
     downloads,
-    frame::Frame,
-    household,
+    frame::{Frame, MARGIN},
+    from_youtube, household,
     router::{self, Part, Route},
     texts,
     theme::Look,
-    ui::{EdgeExt, Icon, PressExt, SpokenExt, focus_ring, heading, icon, scrolling, tip, u},
+    ui::{
+        Button, EdgeExt, Icon, IconButton, PressExt, Space, SpokenExt, TextSize, cover, focus_ring,
+        heading, icon, panel, prose, scrolling, tip, u,
+    },
     updates,
+    views::playlist_form,
 };
 
-const ENTRY: f32 = 37.0;
-const PLAYLIST: f32 = 33.0;
-const EDGE: f32 = 10.0;
+const ENTRY: f32 = 38.0;
+const PLAYLIST: f32 = 52.0;
+const PLAYLIST_COVER: f32 = 40.0;
+const EDGE: f32 = 8.0;
+const FOLDED_EDGE: f32 = 6.0;
+const LEAST_PLAYLISTS: f32 = 120.0;
 
 pub struct Sidebar {
     scroll: UniformListScrollHandle,
@@ -41,6 +48,8 @@ impl Sidebar {
         cx.observe(&downloads, |_, _, cx| cx.notify()).detach();
         let preferences = Desk::of(cx).preferences.clone();
         cx.observe(&preferences, |_, _, cx| cx.notify()).detach();
+        let from_youtube = Desk::of(cx).from_youtube.clone();
+        cx.observe(&from_youtube, |_, _, cx| cx.notify()).detach();
         let updates = Desk::of(cx).updates.clone();
         cx.observe(&updates, |_, _, cx| cx.notify()).detach();
         Self {
@@ -87,21 +96,48 @@ impl Sidebar {
     fn playlists(
         &mut self,
         range: Range<usize>,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let now = Desk::of(cx).router.read(cx).route();
+        let is_wide = Frame::of(window, cx).has_wide_library;
+        let now = Desk::of(cx).router.read(cx).route().cloned();
         let playlists = household::of(cx).playlists().get(range.clone());
-        let playlists = range.zip(playlists.unwrap_or_default());
+        let playlists: Vec<_> = range
+            .zip(playlists.unwrap_or_default().iter().cloned())
+            .collect();
         playlists
+            .into_iter()
             .map(|(number, playlist)| {
-                let route = Route::from(playlist.link.clone());
-                let is_on = now == Some(&route);
-                let title = playlist.title.clone().into();
-                let label: SharedString = title;
-                let line = line(("playlist", number), label.clone(), route, is_on, cx);
-                line.h(u(PLAYLIST))
-                    .child(div().truncate().child(label))
+                let route = Route::from(playlist.link);
+                let is_on = now.as_ref() == Some(&route);
+                let label: SharedString = playlist.title.into();
+                let look = Look::of(cx);
+                let (muted, corners) = (look.muted, look.corners(6.0));
+                let picture = playlist.cover.as_ref();
+                let picture = cover(picture, PLAYLIST_COVER, corners, window, cx);
+                let words = div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().truncate().child(label.clone()))
+                    .children(playlist.note.map(|note| {
+                        div()
+                            .truncate()
+                            .text_size(TextSize::Small)
+                            .text_color(muted)
+                            .child(note)
+                    }));
+                line(("playlist", number), label.clone(), route, is_on, cx)
+                    .h(u(PLAYLIST))
+                    .px(Space::Close)
+                    .gap(Space::Part)
+                    .child(picture)
+                    .map(|line| {
+                        if is_wide {
+                            line.child(words)
+                        } else {
+                            line.tooltip(tip(label))
+                        }
+                    })
                     .test_support()
                     .when(number == self.cursor, |line| {
                         line.track_focus(&self.cursor_focus)
@@ -113,10 +149,71 @@ impl Sidebar {
     }
 }
 
+fn without_playlists(cx: &App) -> impl IntoElement + use<> {
+    let household = household::of(cx);
+    let (needs_account, can_sign_in) = (
+        household.active().is_none(),
+        household.accounts().is_empty(),
+    );
+    panel(Look::of(cx))
+        .id("no-playlists")
+        .test_support()
+        .flex_1()
+        .min_h_0()
+        .p(u(EDGE))
+        .flex()
+        .flex_col()
+        .child(playlists_head(cx))
+        .when(needs_account, |panel| {
+            panel.child(
+                div()
+                    .px(Space::Near)
+                    .pb(Space::Part)
+                    .text_size(TextSize::Note)
+                    .text_color(Look::of(cx).muted)
+                    .child(prose(texts::playlists_need_account())),
+            )
+        })
+        .when(can_sign_in, |panel| {
+            let sign_in = Button::new("sign-in-beside", texts::sign_in())
+                .icon(Icon::SignIn)
+                .press(|_, _, cx| router::open(Route::SignIn, cx));
+            panel.child(div().px(Space::Near).flex().child(sign_in))
+        })
+}
+
+fn playlists_head(cx: &App) -> impl IntoElement + use<> {
+    let can_make = household::of(cx).active().is_some();
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(u(36.0))
+        .pl(Space::Near)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(Look::of(cx).muted)
+                .child(heading(texts::playlists())),
+        )
+        .when(can_make, |head| {
+            head.child(
+                IconButton::new("add-playlist", Icon::Plus, texts::new_playlist())
+                    .size(17.0, 30.0)
+                    .press(|event, window, cx| {
+                        playlist_form::create(event.position(), Vec::new(), window, cx);
+                    }),
+            )
+        })
+}
+
 impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = Frame::of(window, cx);
-        let is_wide = frame.has_wide_sidebar;
+        let is_wide = frame.has_wide_library;
         let now = Desk::of(cx).router.read(cx).route().cloned();
         let entry = |name, picture, label, route: Route, cx: &App| {
             let is_on = match (&now, &route) {
@@ -133,28 +230,22 @@ impl Render for Sidebar {
         let hidden = hidden.hidden_places.clone();
         let shows = |place: Place| !hidden.contains(&place);
         self.keep_cursor_in_sight(count, window);
-        let playlists = (is_wide && count > 0 && shows(Place::Playlists)).then(|| {
-            div()
+        let edge = if is_wide { EDGE } else { FOLDED_EDGE };
+        let shows_playlists = shows(Place::Playlists);
+        let playlists = (count > 0 && shows_playlists).then(|| {
+            panel(Look::of(cx))
                 .id("own-playlists")
+                .test_support()
                 .on_key_down(cx.listener(Self::key))
                 .flex_1()
-                .min_h_0()
+                .min_h(u(LEAST_PLAYLISTS))
+                .p(u(edge))
                 .flex()
                 .flex_col()
-                .child(
-                    div()
-                        .mt(u(16.0))
-                        .mx(u(EDGE + 12.0))
-                        .mb(u(6.0))
-                        .text_size(u(13.0))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(muted)
-                        .child(heading(texts::playlists())),
-                )
+                .when(is_wide, |panel| panel.child(playlists_head(cx)))
                 .child(
                     uniform_list("playlists", count, cx.processor(Self::playlists))
                         .track_scroll(&self.scroll)
-                        .px(u(EDGE))
                         .flex_1()
                         .min_h_0(),
                 )
@@ -163,9 +254,7 @@ impl Render for Sidebar {
         let places = scrolling(places, "places-scroll", window, cx)
             .flex()
             .flex_col()
-            .gap(u(2.0))
-            .px(u(EDGE))
-            .pt(u(6.0))
+            .gap(Space::Hair)
             .child(entry("home", Icon::Home, texts::home(), Route::Home, cx))
             .children(shows(Place::Explore).then(|| {
                 let label = texts::explore();
@@ -195,43 +284,51 @@ impl Render for Sidebar {
                                 .right(u(12.0))
                                 .flex()
                                 .items_center()
-                                .text_size(u(12.0))
+                                .text_size(TextSize::Small)
                                 .text_color(muted)
                                 .child(left.to_string()),
                         )
                     })
             }));
-        let has_playlists = playlists.is_some();
+        let has_videos = from_youtube::of(cx).songs().len() > 0;
+        let places = places.children((has_videos && shows(Place::Videos)).then(|| {
+            let label = texts::saved_from_youtube();
+            entry("videos", Icon::Video, label, Route::SavedFromYouTube, cx)
+        }));
+        let settings = entry(
+            "settings",
+            Icon::Settings,
+            texts::settings(),
+            Route::Settings,
+            cx,
+        );
+        let places = panel(Look::of(cx))
+            .p(u(edge))
+            .flex()
+            .flex_col()
+            .gap(Space::Hair)
+            .child(places.test_support())
+            .children(update_entry(is_wide, cx))
+            .child(settings);
         div()
             .id("sidebar")
             .role(Role::Navigation)
             .aria_label(texts::sidebar())
-            .w(u(frame.sidebar()))
+            .w(u(frame.library()))
             .h_full()
             .flex_none()
             .flex()
             .flex_col()
-            .child(places)
-            .children(playlists)
-            .when(!has_playlists, |sidebar| sidebar.child(div().flex_1()))
-            .child(
-                div()
-                    .flex_none()
-                    .px(u(EDGE))
-                    .pt(u(2.0))
-                    .pb(u(10.0))
-                    .flex()
-                    .flex_col()
-                    .gap(u(2.0))
-                    .children(update_entry(is_wide, cx))
-                    .child(entry(
-                        "settings",
-                        Icon::Settings,
-                        texts::settings(),
-                        Route::Settings,
-                        cx,
-                    )),
-            )
+            .gap(u(MARGIN))
+            .map(|library| match playlists {
+                Some(playlists) => library
+                    .child(places.flex_initial().min_h_0())
+                    .child(playlists),
+                None if is_wide && shows_playlists => library
+                    .child(places.flex_initial().min_h_0())
+                    .child(without_playlists(cx)),
+                None => library.child(places.flex_1().min_h_0()),
+            })
     }
 }
 
@@ -254,7 +351,7 @@ fn update_entry(is_wide: bool, cx: &App) -> Option<AnyElement> {
         let line = line.child(div().truncate().child(label));
         line.test_support().into_any_element()
     } else {
-        let line = line.px(u(10.0)).tooltip(tip(label));
+        let line = line.px_0().justify_center().tooltip(tip(label));
         line.test_support().into_any_element()
     })
 }
@@ -279,7 +376,8 @@ fn entry(
         let line = line.child(div().truncate().child(label));
         return line.test_support().told_here(is_on).into_any_element();
     }
-    line.px(u(10.0))
+    line.px_0()
+        .justify_center()
         .tooltip(tip(label))
         .test_support()
         .told_here(is_on)
@@ -305,10 +403,10 @@ fn place(id: impl Into<ElementId>, label: SharedString, is_on: bool, cx: &App) -
         .id(id)
         .aria_label(label)
         .flex_none()
-        .px(u(12.0))
+        .px(Space::Part)
         .flex()
         .items_center()
-        .gap(u(14.0))
+        .gap(Space::Part)
         .rounded(u(look.corners(8.0)))
         .cursor_pointer()
         .when(is_on, |entry| {

@@ -16,7 +16,7 @@ use crate::{
     household,
     router::{self, Part, Route},
     texts,
-    ui::{Button, Icon, chip, heading, u},
+    ui::{Button, Icon, Space, TextSize, chip, heading, u},
     views::playlist_form,
 };
 
@@ -86,6 +86,7 @@ impl PageView {
         match self.route {
             Route::Liked => texts::liked_songs(),
             Route::Downloads => texts::downloads(),
+            Route::SavedFromYouTube => texts::saved_from_youtube(),
             Route::Library(Part::History) if !self.has_library_chips(cx) => texts::part_history(),
             _ => texts::library(),
         }
@@ -104,7 +105,7 @@ impl PageView {
                     .justify_between()
                     .child(
                         div()
-                            .text_size(u(30.0))
+                            .text_size(TextSize::Page)
                             .line_height(u(36.0))
                             .font_weight(FontWeight::BOLD)
                             .child(heading(self.own_title(cx))),
@@ -135,8 +136,8 @@ impl PageView {
             .size_full()
             .flex()
             .flex_col()
-            .pt(u(22.0))
-            .px(u(24.0))
+            .pt(Space::Wide)
+            .px(Space::Wide)
             .child(self.own_top(cx))
             .child(message(part.picture(), title, hint, cx))
             .into_any_element()
@@ -164,15 +165,15 @@ impl PageView {
             .flex()
             .flex_wrap()
             .justify_center()
-            .gap(u(8.0))
+            .gap(Space::Near)
             .children(ways_to_sign_in(cx))
             .when(is_library, |buttons| buttons.child(liked).child(history));
         div()
             .size_full()
             .flex()
             .flex_col()
-            .pt(u(22.0))
-            .px(u(24.0))
+            .pt(Space::Wide)
+            .px(Space::Wide)
             .when(is_library, |page| page.child(self.own_top(cx)))
             .child(message(picture, title, hint, cx).child(buttons))
             .into_any_element()

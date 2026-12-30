@@ -30,17 +30,18 @@ use crate::{
     texts,
     theme::Look,
     ui::{
-        Button, ControlExt, EdgeExt, Edges, Icon, IconButton, PressExt, cover, focus_ring, icon,
-        link_told_as, prose, scrolling_sideways, text_button, u, under_the_mouse, wide_cover,
+        Button, ControlExt, EdgeExt, Edges, Icon, IconButton, PressExt, Space, TextSize, cover,
+        focus_ring, icon, link_told_as, prose, scrolling_sideways, text_button, u, under_the_mouse,
+        wide_cover,
     },
-    views::heart::heart,
+    views::{heart::heart, playlist_button::playlist_button},
 };
 
 const NUMBER: f32 = 36.0;
-const PLAYS: f32 = 110.0;
-const LENGTH: f32 = 56.0;
-const MORE: f32 = 32.0;
-const HEART: f32 = 30.0;
+pub(super) const PLAYS: f32 = 110.0;
+pub(super) const LENGTH: f32 = 56.0;
+pub(super) const MORE: f32 = 32.0;
+pub(super) const HEART: f32 = 30.0;
 const SMALL_HEART: f32 = 24.0;
 const SHELF: &str = "shelf";
 
@@ -71,13 +72,13 @@ impl PageView {
             .group(SHELF)
             .flex()
             .items_center()
-            .gap(u(4.0))
+            .gap(Space::Tight)
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(u(21.0))
+                    .text_size(TextSize::Section)
                     .font_weight(FontWeight::SEMIBOLD)
                     .id(("title", number))
                     .role(Role::Heading)
@@ -85,18 +86,18 @@ impl PageView {
                     .test_support()
                     .child(title.clone()),
             )
-            .when_some(more, |line, link| {
+            .when_some(more, |line, route| {
                 let look = Look::of(cx);
                 line.child(
                     div()
-                        .text_size(u(13.0))
+                        .text_size(TextSize::Note)
                         .text_color(look.muted)
-                        .mr(u(6.0))
+                        .mr(Space::Close)
                         .child(link_told_as(
                             texts::show_all_of(title.to_string()),
                             ("all", number),
                             texts::show_all(),
-                            move |_, _, cx| router::open(Route::from(link.clone()), cx),
+                            move |_, _, cx| router::open(route.clone(), cx),
                             cx,
                         )),
                 )
@@ -108,7 +109,12 @@ impl PageView {
                 };
                 let label = texts::try_again();
                 let retry = text_button(label.clone(), "retry-missing", label, retry, cx);
-                line.child(div().text_size(u(13.0)).text_color(muted).child(retry))
+                line.child(
+                    div()
+                        .text_size(TextSize::Note)
+                        .text_color(muted)
+                        .child(retry),
+                )
             })
             .when_some(hides, |line, title| {
                 let hide = IconButton::new(("hide", number), Icon::Hide, texts::hide_shelf())
@@ -382,6 +388,14 @@ impl PageView {
         }
     }
 
+    fn playlist_cell(at: At, song: Option<&Song>, [picture, room]: [f32; 2]) -> Div {
+        let button = song.map(|song| {
+            let button = playlist_button(id_of("playlist", at), song);
+            button.size(picture, room).without_tab_stop()
+        });
+        div().flex_none().w(u(room)).children(button)
+    }
+
     fn card(
         &mut self,
         at: At,
@@ -423,7 +437,7 @@ impl PageView {
             }))
             .child(
                 div()
-                    .mt(u(9.0))
+                    .mt(Space::Near)
                     .when(is_round, |text| text.text_center())
                     .child(
                         div()
@@ -435,7 +449,7 @@ impl PageView {
                     .child(
                         div()
                             .truncate()
-                            .text_size(u(13.0))
+                            .text_size(TextSize::Note)
                             .text_color(muted)
                             .child(words.second),
                     ),
@@ -482,7 +496,7 @@ impl PageView {
             .flex_none()
             .w(u(size))
             .h(u(TILE))
-            .px(u(14.0))
+            .px(Space::Part)
             .flex()
             .items_center()
             .rounded(u(look.corners(8.0)))
@@ -514,10 +528,10 @@ impl PageView {
         let corners = if is_round(&item) { 44.0 } else { cover_corners };
         let element = div()
             .h(u(112.0))
-            .p(u(12.0))
+            .p(Space::Part)
             .flex()
             .items_center()
-            .gap(u(16.0))
+            .gap(Space::Block)
             .rounded(u(own_corners))
             .bg(raised.opacity(0.6))
             .edged(look)
@@ -529,7 +543,7 @@ impl PageView {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(u(19.0))
+                            .text_size(TextSize::Head)
                             .font_weight(FontWeight::SEMIBOLD)
                             .truncate()
                             .child(words.title),
@@ -589,13 +603,14 @@ impl PageView {
         let second = why_missing.unwrap_or_else(|| second_line(&item, columns));
         let mark = song.and_then(|song| self.mark(song, cx));
         let group = SharedString::from(format!("row-{}-{}", at.section, at.item));
+        let playlist = Self::playlist_cell(at, song, [16.0, HEART]);
         let element = div()
             .group(group.clone())
             .h(u(ROW))
-            .px(u(8.0))
+            .px(Space::Near)
             .flex()
             .items_center()
-            .gap(u(12.0))
+            .gap(Space::Part)
             .rounded(u(corners))
             .when(is_now, |row| row.bg(raised.opacity(0.85)).marked(edges))
             .hover(move |row| row.bg(raised.opacity(0.6)))
@@ -620,8 +635,8 @@ impl PageView {
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap(u(6.0))
-                                    .text_size(u(13.0))
+                                    .gap(Space::Close)
+                                    .text_size(TextSize::Note)
                                     .text_color(muted)
                                     .children(mark)
                                     .when(is_explicit, |line| line.child(explicit(cx)))
@@ -640,7 +655,7 @@ impl PageView {
                             .flex_1()
                             .flex_basis(relative(0.28))
                             .min_w_0()
-                            .text_size(u(13.0))
+                            .text_size(TextSize::Note)
                             .text_color(muted)
                             .children(album.map(|album| names("album", &[album]))),
                     )
@@ -655,6 +670,7 @@ impl PageView {
                 })
                 .child(heart)
             })
+            .child(playlist)
             .child(
                 div()
                     .w(u(MORE))
@@ -681,15 +697,16 @@ impl PageView {
         let group = SharedString::from(format!("row-{}-{}", at.section, at.item));
         let mark = song.as_ref().and_then(|song| self.mark(song, cx));
         let heart = self.heart_cell(at, song.as_ref(), [13.0, SMALL_HEART], &group, cx);
+        let playlist = Self::playlist_cell(at, song.as_ref(), [13.0, SMALL_HEART]);
         let element = div()
             .group(group)
             .h(u(super::plan::COMPACT_ROW))
-            .px(u(8.0))
+            .px(Space::Near)
             .flex()
             .items_center()
-            .gap(u(12.0))
+            .gap(Space::Part)
             .rounded(u(look.corners(5.0)))
-            .text_size(u(13.0))
+            .text_size(TextSize::Note)
             .when(is_now, |row| row.bg(raised.opacity(0.85)).marked(look))
             .hover(move |row| row.bg(raised.opacity(0.6)))
             .when(!can_play, |row| row.opacity(0.5))
@@ -698,7 +715,7 @@ impl PageView {
                 stretch(0.4)
                     .flex()
                     .items_center()
-                    .gap(u(6.0))
+                    .gap(Space::Close)
                     .font_weight(FontWeight::MEDIUM)
                     .when(is_now, |title| title.text_color(accent))
                     .child(div().truncate().child(words.title.clone()))
@@ -718,7 +735,8 @@ impl PageView {
                 let length = length_of(song.as_ref()).unwrap_or_else(dash);
                 row.child(end_cell(LENGTH, length).text_color(muted))
             })
-            .child(heart);
+            .child(heart)
+            .child(playlist);
         self.pressable(element, "row", at, words.label, cx)
     }
 
@@ -737,13 +755,13 @@ impl PageView {
             |column, label, cx: &mut Context<Self>| self.head(number, column, label, sort, cx);
         div()
             .h(u(super::plan::TABLE_HEAD))
-            .px(u(8.0))
+            .px(Space::Near)
             .flex()
             .items_center()
-            .gap(u(12.0))
+            .gap(Space::Part)
             .border_b_1()
             .border_color(line)
-            .text_size(u(12.0))
+            .text_size(TextSize::Small)
             .text_color(look.muted)
             .child(end_cell(NUMBER, "#".into()))
             .child(stretch(0.4).child(head(Column::Title, texts::column_title(), cx)))
@@ -761,6 +779,7 @@ impl PageView {
                 let head = head(Column::Length, texts::column_length(), cx);
                 row.child(fixed(LENGTH).justify_end().child(head))
             })
+            .child(fixed(SMALL_HEART))
             .child(fixed(SMALL_HEART))
             .into_any_element()
     }
@@ -795,7 +814,7 @@ impl PageView {
         div()
             .flex()
             .items_center()
-            .gap(u(4.0))
+            .gap(Space::Tight)
             .child(text_button(told, (name, number), label, sort, cx))
             .children(direction.map(|is_descending| {
                 icon(
@@ -848,7 +867,7 @@ impl PageView {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(u(12.0))
+            .gap(Space::Part)
             .text_color(Look::of(cx).muted)
             .child(prose(texts::all_shelves_hidden()))
             .child(settings.press(|_, _, cx| router::open(Route::Settings, cx)))
@@ -862,7 +881,7 @@ impl PageView {
             .flex()
             .items_center()
             .justify_center()
-            .gap(u(12.0))
+            .gap(Space::Part)
             .text_color(muted);
         if let Some(trouble) = &self.trouble_with_more {
             return line
@@ -888,8 +907,8 @@ impl PageView {
             .aria_label(texts::loading())
             .size_full()
             .overflow_hidden()
-            .pt(u(22.0))
-            .px(u(24.0));
+            .pt(Space::Wide)
+            .px(Space::Wide);
         if !is_slow {
             return page.into_any_element();
         }
@@ -909,13 +928,13 @@ impl PageView {
                     .h(u(ROW))
                     .flex()
                     .items_center()
-                    .gap(u(12.0))
+                    .gap(Space::Part)
                     .child(shape(44.0, 44.0, 7.0))
                     .child(
                         div()
                             .flex()
                             .flex_col()
-                            .gap(u(6.0))
+                            .gap(Space::Close)
                             .child(shape(width * 0.35, 12.0, 4.0))
                             .child(shape(width * 0.2, 10.0, 4.0)),
                     )
@@ -923,7 +942,7 @@ impl PageView {
         };
         if matches!(self.kind, Some(ListKind::Search | ListKind::Library)) {
             return page
-                .child(shape(width, 32.0, 8.0).mb(u(20.0)))
+                .child(shape(width, 32.0, 8.0).mb(Space::Block))
                 .children(rows(12))
                 .into_any_element();
         }
@@ -934,14 +953,14 @@ impl PageView {
                 .flex()
                 .items_center()
                 .gap(u(header.gap))
-                .mb(u(24.0))
+                .mb(Space::Wide)
                 .child(shape(header.cover, header.cover, 12.0))
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .justify_center()
-                        .gap(u(12.0))
+                        .gap(Space::Part)
                         .child(shape(width * 0.4, 28.0, 6.0))
                         .child(shape(width * 0.25, 14.0, 4.0)),
                 );
@@ -951,8 +970,8 @@ impl PageView {
         let card = cell(width, columns, GAP);
         let shelves = (0..4).map(|_| {
             div()
-                .mb(u(30.0))
-                .child(shape(180.0, 20.0, 5.0).mb(u(18.0)))
+                .mb(Space::Vast)
+                .child(shape(180.0, 20.0, 5.0).mb(Space::Block))
                 .child(
                     div()
                         .flex()
@@ -1080,7 +1099,7 @@ fn text_cell(part: f32, text: SharedString) -> Div {
 fn end_cell(width: f32, text: SharedString) -> Div {
     fixed(width)
         .justify_end()
-        .text_size(u(13.0))
+        .text_size(TextSize::Note)
         .child(div().truncate().child(text))
 }
 
@@ -1090,10 +1109,10 @@ fn explicit(cx: &Context<PageView>) -> impl IntoElement + use<> {
         .id("explicit")
         .aria_label(texts::explicit())
         .flex_none()
-        .px(u(4.0))
+        .px(Space::Tight)
         .rounded(u(3.0))
         .bg(look.muted.opacity(0.25))
-        .text_size(u(10.0))
+        .text_size(TextSize::Tiny)
         .line_height(u(16.0))
         .child("E")
 }

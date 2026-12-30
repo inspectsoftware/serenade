@@ -1,6 +1,6 @@
 use gpui_kit::{
-    AccessibleAction, App, IntoElement, MouseButton, Role, SharedString, TestSupportExt, Window,
-    WindowControlArea,
+    AccessibleAction, App, IntoElement, MouseButton, Pixels, Role, SharedString, TestSupportExt,
+    Window, WindowControlArea,
     component::{ActiveTheme, Icon, IconName, Sizable},
     div,
     prelude::*,
@@ -9,7 +9,9 @@ use gpui_kit::{
 
 use crate::{main_window, texts};
 
-const WIDTH: f32 = 34.0;
+const WIDTH: Pixels = px(34.0);
+/// The room that all three take, which does not follow the interface size.
+pub const WINDOW_BUTTONS: Pixels = px(3.0 * 34.0);
 
 type Act = fn(&mut Window, &mut App);
 
@@ -78,7 +80,7 @@ fn draw(button: WindowButton, cx: &App) -> impl IntoElement + use<> {
         .test_support()
         .flex_none()
         .flex()
-        .w(px(WIDTH))
+        .w(WIDTH)
         .h_full()
         .items_center()
         .justify_center()

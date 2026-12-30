@@ -6,7 +6,7 @@ use serenade_core::{
     catalogue::{Continuation, PageLink},
 };
 use serenade_innertube::{
-    Place, Tube,
+    Place, Tube, parse,
     request::catalogue::{CHARTS, EXPLORE, HOME, MOODS, NEW_RELEASES, Question, SearchFilter},
 };
 use serenade_net::Net;
@@ -91,6 +91,10 @@ fn questions() -> Vec<(&'static str, Question)> {
             search("qzxwvkjhqzxwvkjh", Some(SearchFilter::Albums)),
         ),
         (
+            "search_youtube",
+            search("daft punk", Some(SearchFilter::YouTube)),
+        ),
+        (
             "suggestions",
             Question::Suggestions {
                 text: "daft".to_owned(),
@@ -154,10 +158,20 @@ fn follow_ups(
             Question::MoreOfSearch(more(&answers["search_songs"])?),
         ),
         (
+            "search_youtube_more",
+            Question::MoreFromYouTube(more_from_youtube(&answers["search_youtube"])?),
+        ),
+        (
             "up_next_more",
             Question::MoreUpNext(more(&answers["up_next"])?),
         ),
     ])
+}
+
+fn more_from_youtube(answer: &Value) -> Result<Continuation, Failure> {
+    let mut found = parse::youtube_search(answer)?;
+    let next = found.shelves.remove(0).next;
+    Ok(next.ok_or("the answer has no next page")?)
 }
 
 fn more(answer: &Value) -> Result<Continuation, Failure> {

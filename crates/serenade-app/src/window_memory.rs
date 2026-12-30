@@ -5,13 +5,13 @@ use serde::{Deserialize, Serialize};
 use serenade_store::whole_file;
 
 use crate::{
-    arrangement::{Arrangement, Side},
+    arrangement::{Arrangement, Panel, Side},
     frame::SMALLEST_WINDOW,
     theme::Hues,
 };
 
 const HANDLE: Pixels = px(24.0);
-const FIRST_SIZE: [f32; 2] = [1096.0, 690.0];
+const FIRST_SIZE: [f32; 2] = [1360.0, 850.0];
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -19,7 +19,8 @@ pub struct WindowMemory {
     pub place: Option<[f32; 2]>,
     pub size: [f32; 2],
     pub is_maximized: bool,
-    pub side: Option<Side>,
+    side: Option<Side>,
+    is_side_closed: bool,
     pub mini_place: Option<[f32; 2]>,
     pub hues: Hues,
 }
@@ -31,6 +32,7 @@ impl Default for WindowMemory {
             size: FIRST_SIZE,
             is_maximized: false,
             side: None,
+            is_side_closed: false,
             mini_place: None,
             hues: Hues::SERENADE,
         }
@@ -67,10 +69,22 @@ impl WindowMemory {
     /// Takes what is known without a window, and keeps the place of the last one.
     pub fn without_window(self, arrangement: &Arrangement, hues: Hues) -> Self {
         Self {
-            side: arrangement.side_behind(),
+            side: match arrangement.panel() {
+                Panel::Open(side) => Some(side),
+                Panel::Usual | Panel::Closed => None,
+            },
+            is_side_closed: arrangement.panel() == Panel::Closed,
             mini_place: arrangement.mini_place,
             hues,
             ..self
+        }
+    }
+
+    pub fn panel(&self) -> Panel {
+        match self.side {
+            Some(side) => Panel::Open(side),
+            None if self.is_side_closed => Panel::Closed,
+            None => Panel::Usual,
         }
     }
 
@@ -149,6 +163,15 @@ mod tests {
         assert_eq!(at([1800.0, 20.0], &screens[..1]), None);
         assert_eq!(at([100.0, -200.0], &screens), None);
         assert_eq!(place_on_screen(None, small, &screens), None);
+    }
+
+    #[test]
+    fn a_file_of_an_older_version_keeps_its_size_and_panel() {
+        let read = |text| serde_json::from_str::<WindowMemory>(text).unwrap();
+        let memory = read(r#"{"size": [1096.0, 690.0], "side": "Lyrics"}"#);
+        assert_eq!(memory.size, [1096.0, 690.0]);
+        assert_eq!(memory.panel(), Panel::Open(Side::Lyrics));
+        assert_eq!(read(r#"{"side": null}"#).panel(), Panel::Usual);
     }
 
     #[test]

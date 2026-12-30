@@ -12,7 +12,7 @@ use crate::{
     views::crash_report,
 };
 
-const TALL: [f32; 2] = [1200.0, 5200.0];
+const TALL: [f32; 2] = [1200.0, 5800.0];
 
 impl Stand {
     fn after_a_crash(&self, cx: &mut TestAppContext) -> Reports {

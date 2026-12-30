@@ -1,19 +1,23 @@
 mod accounts;
+mod adding;
 mod clerk;
 mod connections;
 mod crash;
 mod downloads;
 mod keyboard;
+mod panels;
 mod scaling;
+mod searching;
 mod sound;
 mod switchboard;
 mod system;
 mod tweaks;
 mod updates;
+mod watching;
 
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, atomic::AtomicBool, atomic::Ordering::Relaxed},
+    sync::{Arc, Mutex, atomic::AtomicBool, atomic::AtomicUsize, atomic::Ordering::Relaxed},
     time::Duration,
 };
 
@@ -49,7 +53,7 @@ use serenade_testkit::{fixture, song};
 use tempfile::TempDir;
 use tokio::sync::{
     mpsc::{UnboundedSender, unbounded_channel},
-    watch,
+    oneshot, watch,
 };
 use url::Url;
 
@@ -66,6 +70,7 @@ use crate::{
     registry::Reception,
     router::{self, Part, Route},
     songbook::Songbook,
+    texts,
     theme::{Hues, Look, WindowsLook, Wishes},
     views::{mini, shell::Shell},
 };
@@ -84,9 +89,34 @@ struct Recorded {
     asked_for_more: Mutex<usize>,
     pages: Mutex<HashMap<String, Page>>,
     asked_pages: Mutex<Vec<String>>,
+    is_youtube_down: AtomicBool,
+    youtube: Mutex<Vec<Song>>,
+    youtube_waits_for: Mutex<Option<oneshot::Receiver<()>>>,
+    asked_youtube_for_more: AtomicUsize,
+    is_music: Mutex<Option<bool>>,
+    music_waits_for: Mutex<Option<oneshot::Receiver<()>>>,
 }
 
 impl Recorded {
+    fn videos_of_youtube(&self) -> Answer<Found> {
+        if self.is_youtube_down.load(Relaxed) {
+            return Box::pin(async { Err(Trouble::Offline) });
+        }
+        let videos = self.youtube.lock().unwrap().clone();
+        let waits_for = self.youtube_waits_for.lock().unwrap().take();
+        let answer = self.answer(|| {
+            let mut found = parse::youtube_search(&fixture("search_youtube")).unwrap();
+            found.shelves[0].items = videos.into_iter().map(Item::Song).collect();
+            found
+        });
+        Box::pin(async move {
+            if let Some(waits_for) = waits_for {
+                let _ = waits_for.await;
+            }
+            answer.await
+        })
+    }
+
     fn answer<T: Send + 'static>(&self, read: impl FnOnce() -> T + Send + 'static) -> Answer<T> {
         let has_changed = self.has_changed.load(Relaxed);
         let is_offline = self.is_offline.load(Relaxed);
@@ -147,6 +177,9 @@ impl Catalogue for Recorded {
     }
 
     fn search(&self, text: &str, filter: Option<SearchFilter>) -> Answer<Found> {
+        if filter == Some(SearchFilter::YouTube) {
+            return self.videos_of_youtube();
+        }
         let name = match (text, filter) {
             ("nothing", _) => "search_nothing",
             (_, Some(SearchFilter::Videos)) => "search_videos",
@@ -158,6 +191,22 @@ impl Catalogue for Recorded {
 
     fn more_of_search(&self, _: &Continuation) -> Answer<Found> {
         self.answer(|| parse::search(&fixture("search_nothing")).unwrap())
+    }
+
+    fn more_from_youtube(&self, _: &Continuation) -> Answer<Found> {
+        self.asked_youtube_for_more.fetch_add(1, Relaxed);
+        self.answer(|| parse::youtube_search(&fixture("search_youtube_more")).unwrap())
+    }
+
+    fn is_music(&self, _: &VideoId) -> Answer<bool> {
+        let is_music = *self.is_music.lock().unwrap();
+        let waits_for = self.music_waits_for.lock().unwrap().take();
+        Box::pin(async move {
+            if let Some(waits_for) = waits_for {
+                let _ = waits_for.await;
+            }
+            is_music.ok_or(Trouble::Offline)
+        })
     }
 
     fn suggestions(&self, _: &str) -> Answer<Suggestions> {
@@ -295,6 +344,7 @@ impl Stand {
                     file: None,
                     hues: Hues::NEUTRAL,
                     windows: WindowsLook::ask(cx),
+                    growth: 1.0,
                 },
                 cx,
             );
@@ -510,6 +560,7 @@ fn playing_nothing() -> View {
         queue: Arc::default(),
         now: Now {
             state: PlayState::Idle,
+            watched: None,
             duration: None,
             cuts: Cuts::default(),
             way: None,
@@ -686,6 +737,8 @@ async fn the_queue_opens_plays_moves_and_removes(cx: &mut TestAppContext) {
         view.queue.entries().map(|entry| entry.id).collect()
     };
     stand.press(&["q"], cx);
+    assert!(!stand.has("queue-panel", cx));
+    stand.press(&["q"], cx);
     stand.act(cx, |window, cx| {
         window.click(("entry", entry_number(entries[1])), cx)
     });
@@ -859,10 +912,16 @@ async fn the_music_video_of_a_song_opens(cx: &mut TestAppContext) {
         stand.sent();
         cx.update(|cx| Desk::watch(&song, cx));
         cx.run_until_parked();
-        stand.sent().into_iter().find_map(|command| match command {
-            Command::OpenVideo { video, from, .. } => Some((video, from)),
-            _ => None,
-        })
+        let opened = stand
+            .sent()
+            .into_iter()
+            .filter_map(|command| match command {
+                Command::OpenVideo { video, from, .. } => Some((video.id.clone(), from)),
+                _ => None,
+            });
+        let opened: Vec<_> = opened.collect();
+        assert!(opened.len() < 2, "{opened:?}");
+        opened.into_iter().next()
     };
     let with_video = Song {
         counterpart: Some(video.clone()),
@@ -880,9 +939,31 @@ async fn the_music_video_of_a_song_opens(cx: &mut TestAppContext) {
     };
     let found = opened(by_daft_punk("One More Time (Official Audio)"), cx);
     assert_eq!(found, Some((VideoId::parse("FGBhQbmPwH8").unwrap(), start)));
-    let unknown = by_daft_punk("Get Lucky");
-    assert_eq!(opened(unknown, cx), None);
-    stand.see("notice", cx).await;
+    let said = |cx: &mut TestAppContext| {
+        let notice = cx.update(|cx| Desk::of(cx).notices.read(cx).shown().cloned());
+        notice.unwrap().text
+    };
+    let only_on_youtube = by_daft_punk("Get Lucky");
+    assert_eq!(opened(only_on_youtube.clone(), cx), None);
+    assert_eq!(said(cx), texts::has_no_video("Get Lucky"));
+    stand.catalogue.is_youtube_down.store(true, Relaxed);
+    assert_eq!(opened(only_on_youtube.clone(), cx), None);
+    assert!(said(cx).contains("could not be looked up"));
+    stand.catalogue.is_youtube_down.store(false, Relaxed);
+
+    let on_youtube = VideoId::parse("yyyyyyyyyyy").unwrap();
+    *stand.catalogue.youtube.lock().unwrap() = vec![Song {
+        id: on_youtube.clone(),
+        kind: SongKind::Video,
+        ..only_on_youtube.clone()
+    }];
+    assert_eq!(
+        opened(only_on_youtube.clone(), cx),
+        Some((on_youtube, start))
+    );
+    cx.update(|cx| Desk::watch(&only_on_youtube, cx));
+    let newer = by_daft_punk("One More Time");
+    assert_eq!(opened(newer, cx), found);
 
     stand.queue(&["vvvvvvvvvvv"], cx);
     let at = Duration::from_secs(70);
@@ -907,6 +988,8 @@ async fn problems_with_the_helper_offer_a_way_on(cx: &mut TestAppContext) {
         (Message::AsksConsent, false),
         (Message::NoConsent(live.clone()), false),
         (Message::CannotOpenVideo, false),
+        (Message::VideoNeedsOwnWindow, false),
+        (Message::VideoBroke, false),
         (
             Message::CannotPlay {
                 song: live,

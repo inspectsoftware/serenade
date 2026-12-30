@@ -7,7 +7,7 @@ use gpui_kit::{
 use serenade_core::catalogue::{Collection, Item, Page};
 
 use super::{Stand, accounts, page_link};
-use crate::{desk::Desk, router::Route};
+use crate::router::Route;
 
 const MOST_STOPS: usize = 20;
 const PLAYLISTS: usize = 80;
@@ -75,12 +75,12 @@ async fn arrow_keys_reach_every_playlist_in_the_sidebar(cx: &mut TestAppContext)
     }
     stand.press(&["home"], cx);
     assert!(is_on(&stand, &name(0), cx));
-    stand.press(&["tab", "enter"], cx);
-    let route = cx.update(|cx| Desk::of(cx).router.read(cx).route().cloned());
-    assert_eq!(route, Some(Route::Settings), "Tab leaves the playlists");
+    stand.press(&["tab"], cx);
+    let is_on_one = (0..PLAYLISTS).any(|number| is_on(&stand, &name(number), cx));
+    assert!(!is_on_one, "Tab leaves the playlists");
 }
 
-fn many_playlists() -> Page {
+pub(super) fn many_playlists() -> Page {
     let first = accounts::own_playlists();
     let Some(Item::Collection(sample)) = first.shelves.first().and_then(|all| all.items.last())
     else {

@@ -1,11 +1,14 @@
 use gpui_kit::{
-    App, ClipboardItem, Context, DismissEvent, Entity, FocusHandle, Focusable, Pixels, Point,
-    SharedString, Subscription, Window,
+    App, Bounds, ClipboardItem, Context, DismissEvent, Entity, FocusHandle, Focusable, Pixels,
+    Point, SharedString, Subscription, Window,
+    base::ElementExt,
     component::menu::{PopupMenu, PopupMenuItem},
+    div, point,
+    prelude::*,
     px,
 };
 use serenade_core::{
-    PlaylistId, VideoId,
+    PlaylistId,
     account::{Opinion, Tie, Wish},
     bans::Ban,
     catalogue::{Collection, CollectionKind, Header, Named, PageLink, Song, SongKind},
@@ -16,16 +19,21 @@ use serenade_store::Pin;
 
 use crate::{
     desk::Desk,
-    downloads, household,
+    downloads, from_youtube, household,
     notices::Notice,
     playing::{How, describe},
     router::{self, Route},
     texts,
     ui::Icon,
-    views::playlist_form::{self, PlaylistForm},
+    views::{
+        over_video::lies_over_video,
+        playlist_form::{self, PlaylistForm},
+    },
 };
 
 const LONGEST_SUBMENU: f32 = 360.0;
+const LEFT_OF_SUBMENU_ENTRY: f32 = 2.2;
+const RIGHT_OF_SUBMENU_ENTRY: f32 = 1.0;
 
 #[derive(Default)]
 pub struct OpenMenu {
@@ -85,6 +93,7 @@ pub fn show(
             open.close(window, cx);
         });
         window.focus(&menu.focus_handle(cx), cx);
+        window.prevent_default();
         open.shown = Some((menu, at));
         open.closing = Some(closing);
         cx.notify();
@@ -104,6 +113,34 @@ pub fn entry(
     PopupMenuItem::new(label)
         .icon(icon.for_kit())
         .on_click(move |_, window, cx| act(window, cx))
+}
+
+/// The kit does not tell where a submenu lies, so its first entry does. That one is cut off
+/// where the submenu ends, and as wide as the submenu without its edges.
+fn first_of_submenu(
+    label: SharedString,
+    act: impl Fn(&mut Window, &mut App) + 'static,
+) -> PopupMenuItem {
+    let told = label.clone();
+    PopupMenuItem::element(move |_, _| {
+        div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .child(label.clone())
+            .on_prepaint(|row, window, cx| {
+                let submenu = window.content_mask().bounds;
+                let left = row.left() - window.rem_size() * LEFT_OF_SUBMENU_ENTRY;
+                let right = row.right() + window.rem_size() * RIGHT_OF_SUBMENU_ENTRY;
+                let cover = Bounds::from_corners(
+                    point(left, submenu.top()),
+                    point(right, submenu.bottom()),
+                );
+                lies_over_video(cover, cx);
+            })
+    })
+    .accessibility_label(told)
+    .on_click(move |_, window, cx| act(window, cx))
 }
 
 pub fn choice(
@@ -142,7 +179,7 @@ pub fn for_song(
             }));
     }
     menu = with_opinion(menu.separator(), song, cx);
-    menu = with_playlists(menu, &song.id, window, cx);
+    menu = with_playlists(menu, song, window, cx);
     menu = with_library(menu, song, cx);
     menu = with_bans(menu, song, window, cx);
     if song.playable || downloads::of(cx).has(&Pin::of_song(song)) {
@@ -190,45 +227,96 @@ fn with_opinion(menu: PopupMenu, song: &Song, cx: &App) -> PopupMenu {
     }
 }
 
+/// Opens the choice of playlists for a song at the button that was pressed.
+pub fn for_adding(song: &Song, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    if !can_choose_playlist(song, cx) {
+        return ask_to_sign_in(cx);
+    }
+    let told = texts::add_it_to_playlist(song.title.clone());
+    show(told, at, window, cx, |menu, window, cx| {
+        playlist_choices(menu, song, window, cx)
+    });
+}
+
+fn can_choose_playlist(song: &Song, cx: &App) -> bool {
+    song.kind == SongKind::Video || household::of(cx).signed_in().is_some()
+}
+
+fn ask_to_sign_in(cx: &mut App) {
+    Notice::news(texts::playlists_need_account())
+        .offering_sign_in()
+        .show(cx);
+}
+
 fn with_playlists(
     menu: PopupMenu,
-    song: &VideoId,
+    song: &Song,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let label = texts::add_to_playlist();
+    if !can_choose_playlist(song, cx) {
+        return menu.item(entry(Icon::Playlist, label, |_, cx| ask_to_sign_in(cx)));
+    }
+    let song = song.clone();
+    let fill = move |menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>| {
+        playlist_choices(menu, &song, window, cx)
+    };
+    menu.submenu_with_icon(Some(Icon::Playlist.for_kit()), label, window, cx, fill)
+}
+
+fn playlist_choices(
+    menu: PopupMenu,
+    song: &Song,
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
     if household::of(cx).signed_in().is_none() {
-        return menu;
+        let video = song.clone();
+        let save = texts::saved_from_youtube();
+        return menu
+            .item(
+                first_of_submenu(save, move |_, cx| from_youtube::save(&video, cx))
+                    .icon(Icon::Video.for_kit()),
+            )
+            .item(entry(Icon::SignIn, texts::sign_in(), |_, cx| {
+                router::open(Route::SignIn, cx);
+            }));
     }
-    let songs = vec![song.clone()];
-    let fill = move |menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>| {
-        let new = songs.clone();
-        let at = window.mouse_position();
-        let menu = menu
-            .scrollable(true)
-            .max_h(px(LONGEST_SUBMENU))
-            .item(entry(
-                Icon::Plus,
-                texts::new_playlist(),
-                move |window, cx| playlist_form::create(at, new.clone(), window, cx),
-            ))
-            .separator();
-        let lists = household::of(cx).own_playlists();
-        let lists: Vec<_> = lists
-            .map(|(list, title)| (list.clone(), title.to_owned()))
-            .collect();
-        lists.into_iter().fold(menu, |menu, (list, title)| {
-            let songs = songs.clone();
-            let label = title.clone().into();
-            menu.item(entry(Icon::Queue, label, move |_, cx| {
-                let (list, title, songs) = (list.clone(), title.clone(), songs.clone());
-                household::with(cx, |household, cx| {
-                    household.add_to_playlist(list, title, songs, false, cx);
-                });
-            }))
-        })
-    };
-    let icon = Some(Icon::Playlist.for_kit());
-    menu.submenu_with_icon(icon, texts::add_to_playlist(), window, cx, fill)
+    let new = song.clone();
+    let at = window.mouse_position();
+    let menu = menu
+        .scrollable(true)
+        .max_h(px(LONGEST_SUBMENU))
+        .item(
+            first_of_submenu(texts::new_playlist(), move |window, cx| {
+                playlist_form::create_with(at, &new, window, cx);
+            })
+            .icon(Icon::Plus.for_kit()),
+        )
+        .separator();
+    let lists = household::of(cx).own_playlists();
+    let lists: Vec<_> = lists
+        .map(|(list, title)| (list.clone(), title.to_owned()))
+        .collect();
+    lists.into_iter().fold(menu, |menu, (list, title)| {
+        let song = song.clone();
+        let label = title.clone().into();
+        menu.item(entry(Icon::Queue, label, move |_, cx| {
+            let (list, title, songs) = (list.clone(), title.clone(), vec![song.id.clone()]);
+            household::with(cx, |household, cx| {
+                let add = {
+                    let title = title.clone();
+                    move |cx: &mut App| {
+                        household::with(cx, |household, cx| {
+                            household.add_to_playlist(list, title, songs, false, cx);
+                        });
+                    }
+                };
+                household.with_music(&song, title, add, cx);
+            });
+        }))
+    })
 }
 
 fn with_library(menu: PopupMenu, song: &Song, cx: &App) -> PopupMenu {
@@ -263,11 +351,14 @@ fn with_bans(
     let this_song = (texts::this_song(), Ban::of_song(song));
     let choices: Vec<_> = [this_song].into_iter().chain(labelled).collect();
     let fill = move |menu: PopupMenu, _: &mut Window, cx: &mut Context<PopupMenu>| {
-        choices.iter().fold(menu, |menu, (label, ban)| {
-            let (is_banned, ban) = (is_banned(ban, cx), ban.clone());
-            menu.item(choice(label.clone(), is_banned, move |_, cx| {
-                set_ban(ban.clone(), !is_banned, cx);
-            }))
+        choices.iter().enumerate().fold(menu, |menu, (at, choice)| {
+            let (label, ban) = choice.clone();
+            let is_banned = is_banned(&ban, cx);
+            let act = move |_: &mut Window, cx: &mut App| set_ban(ban.clone(), !is_banned, cx);
+            menu.item(match at {
+                0 => first_of_submenu(label, act).checked(is_banned),
+                _ => self::choice(label, is_banned, act),
+            })
         })
     };
     let icon = Some(Icon::Ban.for_kit());

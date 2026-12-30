@@ -2,8 +2,9 @@ use gpui_kit::Context;
 use jiff::ZonedDateTime;
 use serenade_core::{
     account::AccountId,
-    catalogue::{Continuation, Header, Item, Page, Shelf},
+    catalogue::{Continuation, Found, Header, Item, Page, Shelf},
 };
+use serenade_innertube::request::catalogue::SearchFilter;
 
 use super::{
     Content, PageView, SHAPES_AFTER, State,
@@ -61,11 +62,15 @@ impl PageView {
         if self.route == Route::Downloads {
             return self.show_downloads(cx);
         }
+        if self.route == Route::SavedFromYouTube {
+            return self.show_saved_videos(cx);
+        }
         if self.content().is_none()
             && let Some(copy) = self.saved_copy(cx)
         {
             self.show(copy, cx);
         }
+        self.ask_youtube(cx);
         let answer = self.ask(cx);
         let kept = (self.is_plain_home() && self.content().is_none())
             .then(|| Desk::of(cx).store.clone())
@@ -98,6 +103,44 @@ impl PageView {
             drop(slow);
             let _ = page.update(cx, |page, cx| page.take(answer, cx));
         }));
+    }
+
+    fn ask_youtube(&mut self, cx: &mut Context<Self>) {
+        self.from_youtube.clear();
+        self.asking_youtube = match &self.route {
+            Route::Search { text, filter: None } => {
+                let catalogue = &Desk::of(cx).catalogue;
+                let answer = catalogue.search(text, Some(SearchFilter::YouTube));
+                Some(cx.spawn(async move |page, cx| {
+                    let answer = answer.await;
+                    let _ = page.update(cx, |page, cx| page.take_from_youtube(answer, cx));
+                }))
+            }
+            _ => None,
+        };
+    }
+
+    fn take_from_youtube(&mut self, answer: Result<Found, Trouble>, cx: &mut Context<Self>) {
+        self.asking_youtube = None;
+        match answer {
+            Ok(found) => {
+                let shelves = found.shelves.into_iter();
+                self.from_youtube = shelves.flat_map(|shelf| shelf.items).collect();
+                self.end_with_youtube();
+            }
+            Err(trouble) => tracing::warn!(?trouble, "YouTube was not searched"),
+        }
+        cx.notify();
+    }
+
+    fn end_with_youtube(&mut self) {
+        if let Route::Search { text, filter: None } = &self.route
+            && let State::Ready(content) = &mut self.state
+            && !self.from_youtube.is_empty()
+        {
+            content.end_with_youtube(text, std::mem::take(&mut self.from_youtube));
+            self.planned_for = None;
+        }
     }
 
     fn is_plain_home(&self) -> bool {
@@ -237,6 +280,7 @@ impl PageView {
             content.chips.clone_from(&before.chips);
         }
         self.state = State::Ready(content.into());
+        self.end_with_youtube();
         self.planned_for = None;
         self.strips.clear();
         cx.notify();
@@ -281,11 +325,19 @@ impl PageView {
 
     fn ask_more(&self, next: Next, cx: &Context<Self>) -> Answer<More> {
         let catalogue = &Desk::of(cx).catalogue;
-        let is_search = matches!(self.route, Route::Search { .. });
+        let filter = match self.route {
+            Route::Search { filter, .. } => Some(filter),
+            _ => None,
+        };
+        let is_search = filter.is_some();
         let kind = list_kind(&self.route);
         match next {
             Next::ItemsOf(section, next) if is_search => {
-                let answer = catalogue.more_of_search(&next);
+                let answer = if filter == Some(Some(SearchFilter::YouTube)) {
+                    catalogue.more_from_youtube(&next)
+                } else {
+                    catalogue.more_of_search(&next)
+                };
                 Box::pin(async move { Ok(More::Items(section, answer.await?.shelves)) })
             }
             Next::ItemsOf(section, next) => {
@@ -313,13 +365,20 @@ impl PageView {
             return;
         };
         self.planned_for = None;
+        let is_search = matches!(self.route, Route::Search { .. });
         match more {
             More::Items(number, shelves) => {
                 let section = &mut content.sections[number];
                 section.next = None;
                 for shelf in shelves {
-                    section.items.extend(shelf.items);
-                    section.next = shelf.next;
+                    let before = section.items.len();
+                    if is_search {
+                        section.add_new(shelf.items);
+                    } else {
+                        section.items.extend(shelf.items);
+                    }
+                    let only_repeats = is_search && section.items.len() == before;
+                    section.next = shelf.next.filter(|_| !only_repeats);
                 }
                 let sort = section.sorted.as_ref().map(|sorted| sorted.sort);
                 section.sort(sort);

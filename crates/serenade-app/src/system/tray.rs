@@ -12,11 +12,9 @@ use tray_icon::{
 use super::Request;
 use crate::{
     desk::Desk,
+    playing::in_words,
     texts,
-    views::{
-        page::all_names,
-        sound::{MINUTES_TO_SLEEP, sleep_label},
-    },
+    views::sound::{MINUTES_TO_SLEEP, sleep_label},
 };
 
 const APP_ICON: u16 = 1;
@@ -70,16 +68,8 @@ impl TrayShown {
     pub fn of(cx: &App) -> Self {
         let desk = Desk::of(cx);
         let playing = desk.playing.read(cx);
-        let song = playing.song().map(|song| {
-            let artists = all_names(&song.artists);
-            if artists.is_empty() {
-                song.title.clone()
-            } else {
-                format!("{} · {artists}", song.title)
-            }
-        });
         Self {
-            song,
+            song: playing.song().map(|song| in_words(song)),
             is_playing: playing.is_playing(),
             is_private: desk.preferences.read(cx).settings().is_private,
             sleep: playing.now().sleep,

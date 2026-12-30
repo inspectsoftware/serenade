@@ -14,17 +14,21 @@ use super::{
     footer::Footer,
     mini,
     now_playing::NowPlaying,
-    page, playlist_form,
+    over_video::{self, LEAST_VIDEO, OverVideoExt, inside},
+    page,
+    panel_top::PanelTop,
+    playlist_form,
     side_panel::SidePanel,
     sidebar::Sidebar,
     title_bar::{TopBar, bar},
     transport,
+    video_frame::{VideoSize, video_frame},
     welcome::Welcome,
 };
 use crate::{
     arrangement::{Arrangement, Side},
     desk::Desk,
-    frame::{Frame, MARGIN, SIDE_PANEL},
+    frame::{FOOTER, Frame, MARGIN, PAGE_EDGE, SIDE_PANEL, VIDEO_STRIP},
     keys::{
         APP, CloseTop, FindMusic, GoBack, GoForward, LargerInterface, OpenSettings,
         SmallerInterface, ToggleLyrics, ToggleMini, ToggleNowPlaying, TogglePlay, ToggleQueue,
@@ -34,7 +38,7 @@ use crate::{
     router::{self, Moved, Route, Shown},
     texts,
     theme::{Look, WindowsLook},
-    ui::{EdgeExt, Icon, IconButton, SpokenExt, text_button, u},
+    ui::{EdgeExt, Icon, IconButton, Space, SpokenExt, TextSize, panel, text_button, u},
 };
 
 /// GPUI mixes the edge of a stretched picture with whatever lies beside it in graphics memory.
@@ -47,6 +51,7 @@ pub struct Shell {
     sidebar: Entity<Sidebar>,
     footer: Entity<Footer>,
     side: Entity<SidePanel>,
+    panel_top: Entity<PanelTop>,
     now_playing: Entity<NowPlaying>,
     welcome: Entity<Welcome>,
     dialog: Entity<DialogView>,
@@ -82,6 +87,7 @@ impl Shell {
                 let is_open = dialog::is_open(cx);
                 if is_open && !was_open {
                     dialog.update(cx, |dialog, cx| dialog.take_focus(window, cx));
+                    pause_video_inside(cx);
                 }
                 was_open = is_open;
                 cx.notify();
@@ -89,6 +95,17 @@ impl Shell {
         })
         .detach();
         cx.observe(&household, |_, _, cx| cx.notify()).detach();
+        let playing = Desk::of(cx).playing.clone();
+        let mut shown = None;
+        cx.observe(&playing, move |_, playing, cx| {
+            let now = inside(playing.read(cx).now().watched.as_ref()).cloned();
+            if shown != now {
+                follow_video(shown.is_some(), now.is_some(), cx);
+                shown = now;
+                cx.notify();
+            }
+        })
+        .detach();
         let mut was_set_up = is_set_up(cx);
         cx.observe(&preferences, move |_, _, cx| {
             if was_set_up != is_set_up(cx) {
@@ -103,6 +120,9 @@ impl Shell {
             }
         })
         .detach();
+        Look::grow_with(window, cx);
+        cx.observe_window_bounds(window, |_, window, cx| Look::grow_with(window, cx))
+            .detach();
         cx.observe_window_appearance(window, |_, _, cx| look_at_windows(cx))
             .detach();
         let main = window.window_handle();
@@ -117,6 +137,7 @@ impl Shell {
             sidebar: cx.new(Sidebar::new),
             footer: cx.new(Footer::new),
             side: cx.new(SidePanel::new),
+            panel_top: cx.new(PanelTop::new),
             now_playing: cx.new(NowPlaying::new),
             welcome: cx.new(Welcome::new),
             dialog,
@@ -186,12 +207,12 @@ impl Shell {
             .test_support()
             .occlude()
             .max_w(u(620.0))
-            .pl(u(16.0))
-            .pr(u(6.0))
-            .py(u(6.0))
+            .pl(Space::Block)
+            .pr(Space::Close)
+            .py(Space::Close)
             .flex()
             .items_center()
-            .gap(u(12.0))
+            .gap(Space::Part)
             .rounded(u(look.corners(10.0)))
             .bg(panel)
             .border_1()
@@ -222,10 +243,10 @@ impl Shell {
                 .absolute()
                 .left_0()
                 .right_0()
-                .bottom(u(102.0))
+                .bottom(u(FOOTER + MARGIN))
                 .flex()
                 .justify_center()
-                .child(pill)
+                .child(div().child(pill).over_video())
                 .into_any_element(),
         )
     }
@@ -237,7 +258,7 @@ impl Shell {
             .track_focus(&self.focus)
             .relative()
             .size_full()
-            .text_size(u(14.0))
+            .text_size(TextSize::Body)
             .line_height(relative(1.35))
             .text_color(Look::of(cx).text)
             .child(backdrop(cx))
@@ -256,7 +277,11 @@ impl Shell {
     fn menu(cx: &App) -> Option<AnyElement> {
         let (menu, at) = Desk::of(cx).menu.read(cx).shown()?.clone();
         let look = Look::of(cx);
-        let menu = div().rounded(u(look.corners(8.0))).edged(look).child(menu);
+        let menu = div()
+            .rounded(u(look.corners(8.0)))
+            .edged(look)
+            .child(menu)
+            .over_video();
         let menu = anchored()
             .position(at)
             .snap_to_window_with_margin(px(8.0))
@@ -264,12 +289,47 @@ impl Shell {
         Some(deferred(menu).with_priority(2).into_any_element())
     }
 
+    /// The video over a page, while there is no room for it above the queue.
+    fn small_video(window: &Window, cx: &App) -> Option<AnyElement> {
+        let arrangement = Desk::of(cx).arrangement.read(cx);
+        let (has_side, fills_window) = (arrangement.side().is_some(), arrangement.fills_window());
+        let playing = Desk::of(cx).playing.read(cx);
+        let watched = inside(playing.now().watched.as_ref()).filter(|_| !fills_window)?;
+        let look = Look::of(cx);
+        let least = LEAST_VIDEO / look.scale;
+        let frame = Frame::of(window, cx);
+        if has_side && frame.panel_video(least).is_some() {
+            return None;
+        }
+        let [width, height] = frame.video_corner(has_side, least);
+        let beside = if has_side {
+            SIDE_PANEL + MARGIN
+        } else {
+            MARGIN
+        };
+        Some(
+            div()
+                .id("small-video")
+                .occlude()
+                .absolute()
+                .right(u(beside + MARGIN))
+                .bottom(u(FOOTER + MARGIN))
+                .w(u(width))
+                .h(u(height + VIDEO_STRIP))
+                .bg(look.raised)
+                .edged(look)
+                .shadow_lg()
+                .child(video_frame(watched, VideoSize::Corner))
+                .into_any_element(),
+        )
+    }
+
     fn form(cx: &App) -> Option<AnyElement> {
         let (form, at) = Desk::of(cx).menu.read(cx).form()?.clone();
         let form = anchored()
             .position(at)
             .snap_to_window_with_margin(px(8.0))
-            .child(form);
+            .child(div().child(form).over_video());
         Some(deferred(form).with_priority(1).into_any_element())
     }
 }
@@ -284,7 +344,12 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let covers = Desk::of(cx).covers.clone();
         covers.update(cx, |covers, cx| covers.begin_draw(window, cx));
+        over_video::begin_draw(cx);
         let frame = Frame::of(window, cx);
+        let arrangement = Desk::of(cx).arrangement.clone();
+        arrangement.update(cx, |arrangement, _| {
+            arrangement.make_room_beside(!frame.side_panel_covers);
+        });
         if !is_set_up(cx) {
             return self.first_start(window, cx).into_any_element();
         }
@@ -292,75 +357,69 @@ impl Render for Shell {
         let (has_panel, fills_window) = (arrangement.side().is_some(), arrangement.fills_window());
         let shown = Desk::of(cx).router.read(cx).shown();
         let look = Look::of(cx);
-        let (panel, line) = (look.panel, look.line());
-        let (is_high_contrast, corners) = (look.is_high_contrast, look.corners(12.0));
         let kept = |view: gpui_kit::AnyView| {
             cached_unless_a11y(view, StyleRefinement::default().size_full(), window)
         };
-        let main = div()
+        let page = div()
+            .w(u(frame.page_width(has_panel) + 2.0 * PAGE_EDGE))
+            .max_w_full()
+            .h_full()
+            .children(shown.map(|shown| match shown {
+                Shown::Page(page) => kept(page.into()),
+                Shown::Settings(settings) => settings.into_any_element(),
+                Shown::SignIn(sign_in) => sign_in.into_any_element(),
+            }));
+        let main = panel(look)
             .id("main")
             .flex_1()
             .min_w_0()
             .h_full()
-            .pb(u(MARGIN))
-            .when(!has_panel || frame.side_panel_covers, |main| {
-                main.pr(u(MARGIN))
-            })
-            .child(
-                div()
-                    .size_full()
-                    .overflow_hidden()
-                    .rounded(u(corners))
-                    .bg(panel.opacity(if is_high_contrast { 1.0 } else { 0.62 }))
-                    .edged(look)
-                    .flex()
-                    .flex_col()
-                    .children(account::banner(cx))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_h_0()
-                            .children(shown.map(|shown| match shown {
-                                Shown::Page(page) => kept(page.into()),
-                                Shown::Settings(settings) => settings.into_any_element(),
-                                Shown::SignIn(sign_in) => sign_in.into_any_element(),
-                            })),
-                    ),
-            );
+            .flex()
+            .flex_col()
+            .children(account::banner(cx))
+            .child(div().flex_1().min_h_0().flex().justify_center().child(page));
         let side = has_panel.then(|| {
-            let panel_view = kept(self.side.clone().into());
-            let side = div().w(u(SIDE_PANEL)).h_full();
+            let content = div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(self.panel_top.clone())
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .child(kept(self.side.clone().into())),
+                );
+            let side = panel(look)
+                .id("side")
+                .w(u(SIDE_PANEL))
+                .h_full()
+                .child(content);
             if frame.side_panel_covers {
-                side.id("side")
-                    .occlude()
+                side.occlude()
                     .absolute()
                     .right(u(MARGIN))
                     .top_0()
-                    .pb(u(MARGIN))
-                    .child(
-                        div()
-                            .size_full()
-                            .rounded(u(corners))
-                            .bg(panel)
-                            .border_1()
-                            .border_color(line)
-                            .shadow_lg()
-                            .child(panel_view),
-                    )
-                    .into_any_element()
+                    .bg(look.panel)
+                    .border_1()
+                    .border_color(look.line())
+                    .shadow_lg()
             } else {
-                side.flex_none().child(panel_view).into_any_element()
+                side.flex_none()
             }
         });
-        let middle = div().relative().flex_1().min_h_0();
-        let middle = if fills_window {
-            middle.child(self.now_playing.clone())
-        } else {
-            middle
+        let middle = div().relative().flex_1().min_h_0().px(u(MARGIN));
+        let playing = Desk::of(cx).playing.read(cx);
+        let watched = inside(playing.now().watched.as_ref());
+        let middle = match watched {
+            Some(watched) if fills_window => middle.child(video_frame(watched, VideoSize::Large)),
+            None if fills_window => middle.child(self.now_playing.clone()),
+            _ => middle
                 .flex()
+                .gap(u(MARGIN))
                 .child(self.sidebar.clone())
                 .child(main)
-                .children(side)
+                .children(side),
         };
         let root = div()
             .id("serenade")
@@ -369,6 +428,7 @@ impl Render for Shell {
         transport::with_keys(root)
             .capture_any_mouse_down(cx.listener(|shell, _, _, cx| {
                 shell.is_using_keyboard = false;
+                take_keyboard_from_video(cx);
                 let shortcuts = Desk::of(cx).shortcuts.clone();
                 shortcuts.update(cx, |shortcuts, cx| shortcuts.stop_asking(cx));
             }))
@@ -420,7 +480,7 @@ impl Render for Shell {
             .on_action(cx.listener(|shell, _: &CloseTop, window, cx| shell.close_top(window, cx)))
             .relative()
             .size_full()
-            .text_size(u(14.0))
+            .text_size(TextSize::Body)
             .line_height(relative(1.35))
             .text_color(look.text)
             .child(backdrop(cx))
@@ -434,6 +494,7 @@ impl Render for Shell {
                     .child(middle)
                     .child(self.footer.clone()),
             )
+            .children(Self::small_video(window, cx))
             .children(Self::notice(cx))
             .children(Self::form(cx))
             .children(Self::menu(cx))
@@ -447,6 +508,35 @@ fn resize_interface(change: impl FnOnce(InterfaceSize) -> InterfaceSize, cx: &mu
     let size = change(before);
     Desk::change_settings(cx, |settings| settings.interface_size = size);
     Notice::news(texts::interface_size_is(size.percent())).show(cx);
+}
+
+fn has_video_inside(cx: &App) -> bool {
+    let playing = Desk::of(cx).playing.read(cx);
+    inside(playing.now().watched.as_ref()).is_some()
+}
+
+fn follow_video(was_inside: bool, is_inside: bool, cx: &mut App) {
+    match (was_inside, is_inside) {
+        (false, true) => Desk::arrange(cx, Arrangement::video_opens),
+        (true, false) => {
+            over_video::forget_place(cx);
+            Desk::arrange(cx, Arrangement::video_goes);
+        }
+        _ => {}
+    }
+}
+
+fn pause_video_inside(cx: &mut App) {
+    if has_video_inside(cx) {
+        Desk::play(cx, Command::Pause);
+    }
+}
+
+fn take_keyboard_from_video(cx: &App) {
+    if has_video_inside(cx) {
+        let playing = Desk::of(cx).playing.read(cx);
+        playing.tell(Command::LeaveVideoKeyboard);
+    }
 }
 
 fn is_set_up(cx: &App) -> bool {

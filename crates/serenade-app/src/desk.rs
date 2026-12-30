@@ -12,6 +12,7 @@ use crate::{
     covers::Covers,
     crash::Reports,
     downloads::{self, Downloads},
+    from_youtube::FromYouTube,
     household::{Household, ListenerChanged},
     menus::OpenMenu,
     notices::Notices,
@@ -25,6 +26,7 @@ use crate::{
     system::{Shortcuts, StartEntry},
     theme::{Look, ThemeFile},
     updates::{Courier, Updates},
+    views::over_video::OverVideo,
 };
 
 pub struct Desk {
@@ -38,6 +40,7 @@ pub struct Desk {
     pub playing_cover: Entity<PlayingCover>,
     pub connections: Entity<Connections>,
     pub downloads: Entity<Downloads>,
+    pub from_youtube: Entity<FromYouTube>,
     pub preferences: Entity<Preferences>,
     pub notices: Entity<Notices>,
     pub menu: Entity<OpenMenu>,
@@ -46,6 +49,7 @@ pub struct Desk {
     pub singing: Entity<Singing>,
     pub shortcuts: Entity<Shortcuts>,
     pub updates: Entity<Updates>,
+    pub over_video: OverVideo,
     pub start_entry: Option<StartEntry>,
     pub rest: FocusHandle,
 }
@@ -91,6 +95,8 @@ impl Desk {
             arrangement,
             start_entry,
         } = backstage;
+        let registry = reception.registry.clone();
+        let from_youtube = cx.new(|cx| FromYouTube::new(registry, cx));
         let covers = cx.new(|_| Covers::new(catalogue.clone()));
         let household = cx.new(|cx| Household::new(reception, catalogue.clone(), cx));
         let preferences = cx.new(|_| Preferences::new(settings));
@@ -192,6 +198,7 @@ impl Desk {
             playing_cover,
             connections: connections.clone(),
             downloads,
+            from_youtube,
             preferences,
             notices,
             menu,
@@ -200,6 +207,7 @@ impl Desk {
             singing,
             shortcuts,
             updates,
+            over_video: OverVideo::default(),
             start_entry,
             rest: cx.focus_handle(),
         });

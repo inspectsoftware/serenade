@@ -42,8 +42,8 @@ use crate::{
     texts,
     theme::{Look, ThemeFile},
     ui::{
-        Button, EdgeExt, Edges, Icon, IconButton, Track, TrackEvent, heading, icon, prose,
-        scrolling, u,
+        Button, EdgeExt, Edges, Icon, IconButton, Space, TextSize, Track, TrackEvent, heading,
+        icon, prose, scrolling, u,
     },
     updates::{self, Step},
 };
@@ -280,7 +280,7 @@ impl SettingsView {
         let folder = Desk::of(cx).folders.themes.clone();
         let file = div()
             .flex()
-            .gap(u(8.0))
+            .gap(Space::Near)
             .children(folder.map(|folder| {
                 Button::new("theme-folder", texts::open_folder()).press(move |_, _, cx| {
                     if std::fs::create_dir_all(&folder).is_ok() {
@@ -377,6 +377,16 @@ impl SettingsView {
                     texts::pause_on_unplug(),
                     settings.pause_on_unplug,
                     |settings, is_on| settings.pause_on_unplug = is_on,
+                ),
+            ),
+            row(
+                texts::videos_in_own_window(),
+                texts::videos_in_own_window_hint(brand::NAME),
+                switch(
+                    "videos-in-own-window",
+                    texts::videos_in_own_window(),
+                    settings.videos_in_own_window,
+                    |settings, is_on| settings.videos_in_own_window = is_on,
                 ),
             ),
             row(
@@ -514,7 +524,7 @@ impl SettingsView {
             let control = div()
                 .flex()
                 .items_center()
-                .gap(u(8.0))
+                .gap(Space::Near)
                 .children(keys.filter(|_| !is_asking).map(|_| remove))
                 .child(choose);
             row(label, hint, control)
@@ -547,6 +557,7 @@ impl SettingsView {
             (Place::Library, "show-library", texts::library()),
             (Place::Liked, "show-liked", texts::liked_songs()),
             (Place::Downloads, "show-downloads", texts::downloads()),
+            (Place::Videos, "show-videos", texts::saved_from_youtube()),
             (Place::Playlists, "show-playlists", texts::playlists()),
         ];
         let entries = entries.into_iter().map(|(place, id, label)| {
@@ -824,7 +835,7 @@ impl Render for SettingsView {
         let (muted, raised, line) = (look.muted, look.raised, look.line());
         let (corners, edges) = (look.corners(10.0), Edges::from(look));
         let mut found_any = false;
-        let mut page = div().flex().flex_col().gap(u(26.0)).max_w(u(760.0));
+        let mut page = div().flex().flex_col().gap(Space::Wide).max_w(u(760.0));
         for (title, rows) in groups {
             let is_match = |text: &SharedString| text.to_lowercase().contains(&wanted);
             let shows_all = wanted.is_empty() || is_match(&title);
@@ -842,11 +853,11 @@ impl Render for SettingsView {
                     .id(("row", number))
                     .role(Role::Group)
                     .aria_label(row.label.clone())
-                    .px(u(16.0))
-                    .py(u(12.0))
+                    .px(Space::Block)
+                    .py(Space::Part)
                     .flex()
                     .items_center()
-                    .gap(u(20.0))
+                    .gap(Space::Wide)
                     .when(number < last, |row| row.border_b_1().border_color(line))
                     .child(
                         div()
@@ -855,7 +866,7 @@ impl Render for SettingsView {
                             .child(div().font_weight(FontWeight::MEDIUM).child(row.label))
                             .child(
                                 div()
-                                    .text_size(u(13.0))
+                                    .text_size(TextSize::Note)
                                     .text_color(muted)
                                     .child(prose(row.hint)),
                             ),
@@ -872,8 +883,8 @@ impl Render for SettingsView {
                     .id(gpui_kit::ElementId::Name(title.clone()))
                     .child(
                         div()
-                            .mb(u(10.0))
-                            .text_size(u(17.0))
+                            .mb(Space::Near)
+                            .text_size(TextSize::Head)
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(heading(title)),
                     )
@@ -894,20 +905,20 @@ impl Render for SettingsView {
             .size_full();
         scrolling(area, "settings-scroll", window, cx)
             .test_support()
-            .px(u(24.0))
-            .pt(u(22.0))
-            .pb(u(24.0))
+            .px(Space::Wide)
+            .pt(Space::Wide)
+            .pb(Space::Wide)
             .child(
                 div()
                     .max_w(u(760.0))
-                    .mb(u(20.0))
+                    .mb(Space::Block)
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap(u(16.0))
+                    .gap(Space::Block)
                     .child(
                         div()
-                            .text_size(u(30.0))
+                            .text_size(TextSize::Page)
                             .font_weight(FontWeight::BOLD)
                             .child(heading(texts::settings())),
                     )
@@ -916,7 +927,7 @@ impl Render for SettingsView {
                             .on_action(cx.listener(Self::leave_search))
                             .w(u(260.0))
                             .h(u(34.0))
-                            .px(u(4.0))
+                            .px(Space::Tight)
                             .flex()
                             .items_center()
                             .rounded(u(corners - 2.0))
@@ -999,7 +1010,7 @@ fn crash_reports(cx: &App) -> Row {
             cx.reveal_path(reports.folder());
         }
     });
-    let buttons = div().flex().gap(u(8.0)).children(show).child(open);
+    let buttons = div().flex().gap(Space::Near).children(show).child(open);
     row(texts::crash_reports(), texts::crash_reports_hint(), buttons)
 }
 
@@ -1054,7 +1065,7 @@ fn slider(track: &Entity<Track>, value: SharedString) -> impl IntoElement {
     div()
         .flex()
         .items_center()
-        .gap(u(10.0))
+        .gap(Space::Near)
         .child(div().w(u(160.0)).child(track.clone()))
         .child(div().w(u(44.0)).text_right().child(value))
 }

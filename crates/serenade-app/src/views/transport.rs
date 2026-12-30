@@ -20,6 +20,7 @@ const VOLUME_STEP: i32 = 5;
 pub fn buttons(play_button: f32, cx: &App) -> [IconButton; 3] {
     let playing = Desk::of(cx).playing.read(cx);
     let nothing = playing.queue().is_empty().then(texts::nothing_playing);
+    let nothing_to_toggle = playing.song().is_none().then(texts::nothing_playing);
     let (play_icon, play_label) = if playing.is_playing() {
         (Icon::Pause, texts::pause())
     } else {
@@ -32,7 +33,7 @@ pub fn buttons(play_button: f32, cx: &App) -> [IconButton; 3] {
         IconButton::new("toggle-play", play_icon, play_label)
             .size(play_button * 0.47, play_button)
             .main()
-            .off_because(nothing.clone())
+            .off_because(nothing_to_toggle)
             .press(|_, _, cx| Desk::play(cx, Command::Toggle)),
         IconButton::new("next", Icon::Next, texts::next())
             .off_because(nothing)

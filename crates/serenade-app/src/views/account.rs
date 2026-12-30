@@ -13,7 +13,7 @@ use crate::{
     router::{self, Route},
     texts,
     theme::Look,
-    ui::{EdgeExt, Icon, PressExt, cover, focus_ring, icon, link_text, tip, u},
+    ui::{EdgeExt, Icon, PressExt, Space, TextSize, cover, focus_ring, icon, link_text, tip, u},
 };
 
 const PICTURE: f32 = 28.0;
@@ -153,14 +153,14 @@ pub fn private_chip(cx: &App) -> Option<AnyElement> {
         .tab_index(0)
         .flex_none()
         .h(u(26.0))
-        .px(u(10.0))
+        .px(Space::Part)
         .flex()
         .items_center()
-        .gap(u(6.0))
+        .gap(Space::Close)
         .rounded_full()
         .bg(raised)
         .edged(look)
-        .text_size(u(12.5))
+        .text_size(TextSize::Note)
         .cursor_pointer()
         .hover(move |chip| chip.bg(raised.opacity(0.85)))
         .focus_visible(focus_ring(cx))
@@ -181,12 +181,12 @@ pub fn banner(cx: &App) -> Option<AnyElement> {
         .aria_label(texts::sign_in_ended())
         .test_support()
         .flex_none()
-        .px(u(24.0))
-        .py(u(9.0))
+        .px(Space::Wide)
+        .py(Space::Near)
         .flex()
         .items_center()
         .justify_between()
-        .gap(u(16.0))
+        .gap(Space::Block)
         .bg(raised.opacity(0.8))
         .child(div().min_w_0().child(texts::sign_in_ended()))
         .child(

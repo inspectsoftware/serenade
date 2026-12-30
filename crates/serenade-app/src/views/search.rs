@@ -20,7 +20,11 @@ use crate::{
     router::{self, Moved, Route},
     texts,
     theme::Look,
-    ui::{EdgeExt, Edges, Icon, IconButton, PressExt, SpokenExt, cover, focus_ring, icon, u},
+    ui::{
+        EdgeExt, Edges, Icon, IconButton, PressExt, Space, SpokenExt, TextSize, cover, focus_ring,
+        icon, u,
+    },
+    views::over_video::OverVideoExt,
 };
 
 const BEFORE_ASKING: Duration = Duration::from_millis(150);
@@ -258,11 +262,11 @@ impl SearchBox {
             .aria_label(title.clone())
             .aria_selected(is_chosen)
             .test_support()
-            .px(u(8.0))
-            .py(u(5.0))
+            .px(Space::Near)
+            .py(Space::Tight)
             .flex()
             .items_center()
-            .gap(u(10.0))
+            .gap(Space::Near)
             .rounded(u(look.corners(7.0)))
             .cursor_pointer()
             .when(is_chosen, |row| row.bg(raised).marked(look))
@@ -279,7 +283,7 @@ impl SearchBox {
                     .children(note.map(|note| {
                         div()
                             .truncate()
-                            .text_size(u(12.0))
+                            .text_size(TextSize::Small)
                             .text_color(muted)
                             .child(note)
                     })),
@@ -317,8 +321,7 @@ impl Render for SearchBox {
         div()
             .key_context(SEARCH_BOX)
             .relative()
-            .w(u(400.0))
-            .min_w(u(160.0))
+            .w_full()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_action(cx.listener(|search, _: &ChooseNext, _, cx| search.choose(1, cx)))
             .on_action(cx.listener(|search, _: &ChoosePrevious, _, cx| search.choose(-1, cx)))
@@ -334,7 +337,7 @@ impl Render for SearchBox {
                     .id("search")
                     .test_support()
                     .h(u(34.0))
-                    .px(u(4.0))
+                    .px(Space::Tight)
                     .flex()
                     .items_center()
                     .rounded(u(corners))
@@ -359,27 +362,32 @@ impl Render for SearchBox {
                 search.child(
                     deferred(
                         div()
-                            .id("choices")
-                            .role(Role::ListBox)
-                            .aria_label(texts::suggestions())
-                            .occlude()
                             .absolute()
                             .top(u(40.0))
                             .left_0()
                             .right_0()
-                            .max_h(u(460.0))
-                            .overflow_y_scroll()
-                            .p(u(6.0))
-                            .rounded(u(corners + 3.0))
-                            .bg(panel)
-                            .border_1()
-                            .border_color(line)
-                            .shadow_lg()
-                            .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                                window.prevent_default();
-                                cx.stop_propagation();
-                            })
-                            .children(rows),
+                            .over_video()
+                            .child(
+                                div()
+                                    .id("choices")
+                                    .role(Role::ListBox)
+                                    .aria_label(texts::suggestions())
+                                    .test_support()
+                                    .occlude()
+                                    .max_h(u(460.0))
+                                    .overflow_y_scroll()
+                                    .p(Space::Close)
+                                    .rounded(u(corners + 3.0))
+                                    .bg(panel)
+                                    .border_1()
+                                    .border_color(line)
+                                    .shadow_lg()
+                                    .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                                        window.prevent_default();
+                                        cx.stop_propagation();
+                                    })
+                                    .children(rows),
+                            ),
                     )
                     .with_priority(1),
                 )

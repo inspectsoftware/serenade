@@ -1,0 +1,468 @@
+{
+  "estimatedResults": "11150560",
+  "header": {},
+  "isSafeSearchTriggered": true,
+  "onResponseReceivedCommands": [
+    {
+      "appendContinuationItemsAction": {
+        "continuationItems": [
+          {
+            "itemSectionRenderer": {
+              "contents": [
+                {
+                  "videoRenderer": {
+                    "lengthText": {
+                      "simpleText": "5:21"
+                    },
+                    "longBylineText": {
+                      "runs": [
+                        {
+                          "navigationEndpoint": {
+                            "browseEndpoint": {
+                              "browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+                              "canonicalBaseUrl": "/channel/UC_kRDKYrUlrbtrSiyu5Tflg"
+                            }
+                          },
+                          "text": "Daft Punk"
+                        }
+                      ]
+                    },
+                    "navigationEndpoint": {
+                      "watchEndpoint": {
+                        "params": "wAEBqgMJZGFmdCBwdW5rugMLCIW1u-TY24nnxwG6AwoIu-O0-fbIhNYougMKCOTLjbeT7c2XRboDCgio_8T438OWix66AwsIpNSB88nF98aVAboDCwjM1tPpqqO4qagBugMKCNu84PHyhemvNLoDCgjYvsS48duS6Du6AwoI24CtuMv425ByugMKCP355LHqt7COF7oDCgjQ9eqg54-cjA-6AwoI1v_a9ISLtaQyugMLCO3M3u3KyYqonAG6AwsIjO6Dl62B_MexAboDCwjqps-Sua7d8uQB8gMFDfluAz64BQE%3D",
+                        "playlistId": "RDA2VpR8HahKc",
+                        "videoId": "A2VpR8HahKc"
+                      }
+                    },
+                    "ownerBadges": [
+                      {
+                        "metadataBadgeRenderer": {
+                          "icon": {
+                            "iconType": "AUDIO_BADGE"
+                          },
+                          "style": "BADGE_STYLE_TYPE_VERIFIED_ARTIST",
+                          "tooltip": "Official Artist Channel"
+                        }
+                      }
+                    ],
+                    "ownerText": {
+                      "runs": [
+                        {
+                          "navigationEndpoint": {
+                            "browseEndpoint": {
+                              "browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+                              "canonicalBaseUrl": "/channel/UC_kRDKYrUlrbtrSiyu5Tflg"
+                            }
+                          },
+                          "text": "Daft Punk"
+                        }
+                      ]
+                    },
+                    "publishedTimeText": {
+                      "simpleText": "11 years ago"
+                    },
+                    "richThumbnail": {
+                      "movingThumbnailRenderer": {
+                        "enableHoveredLogging": true,
+                        "enableOverlay": true,
+                        "movingThumbnailDetails": {
+                          "logAsMovingThumbnail": true,
+                          "thumbnails": [
+                            {
+                              "height": 180,
+                              "url": "https://i.ytimg.com/an_webp/A2VpR8HahKc/mqdefault_6s.webp",
+                              "width": 320
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "shortBylineText": {
+                      "runs": [
+                        {
+                          "navigationEndpoint": {
+                            "browseEndpoint": {
+                              "browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+                              "canonicalBaseUrl": "/channel/UC_kRDKYrUlrbtrSiyu5Tflg"
+                            }
+                          },
+                          "text": "Daft Punk"
+                        }
+                      ]
+                    },
+                    "shortViewCountText": {
+                      "simpleText": "39M views"
+                    },
+                    "showActionMenu": false,
+                    "thumbnail": {
+                      "thumbnails": [
+                        {
+                          "height": 202,
+                          "url": "https://i.ytimg.com/vi/A2VpR8HahKc/hq720.jpg",
+                          "width": 360
+                        },
+                        {
+                          "height": 404,
+                          "url": "https://i.ytimg.com/vi/A2VpR8HahKc/hq720.jpg",
+                          "width": 720
+                        }
+                      ]
+                    },
+                    "title": {
+                      "runs": [
+                        {
+                          "text": "Daft Punk - One More Time (Official Audio)"
+                        }
+                      ]
+                    },
+                    "videoId": "A2VpR8HahKc",
+                    "viewCountText": {
+                      "simpleText": "39,262,775 views"
+                    }
+                  }
+                },
+                {
+                  "videoRenderer": {
+                    "lengthText": {
+                      "simpleText": "3:27"
+                    },
+                    "longBylineText": {
+                      "runs": [
+                        {
+                          "navigationEndpoint": {
+                            "browseEndpoint": {
+                              "browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+                              "canonicalBaseUrl": "/channel/UC_kRDKYrUlrbtrSiyu5Tflg"
+                            }
+                          },
+                          "text": "Daft Punk"
+                        }
+                      ]
+                    },
+                    "navigationEndpoint": {
+                      "watchEndpoint": {
+                        "params": "wAEBqgMJZGFmdCBwdW5rugMKCKeJ6o78qNqyA7oDCgi747T59siE1ii6AwoI5MuNt5PtzZdFugMKCKj_xPjfw5aLHroDCwik1IHzycX3xpUBugMLCMzW0-mqo7ipqAG6AwoI27zg8fKF6a80ugMKCNi-xLjx25LoO7oDCgjbgK24y_jbkHK6AwoI_fnkseq3sI4XugMKCND16qDnj5yMD7oDCgjW_9r0hIu1pDK6AwsI7cze7crJiqicAboDCwiM7oOXrYH8x7EBugMLCOqmz5K5rt3y5AHyAwUN-W4DPrgFAQ%3D%3D",
+                        "playlistId": "RDx84m3YyO2oU",
+                        "videoId": "x84m3YyO2oU"
+                      }
+                    },
+                    "ownerBadges": [
+                      {
+                        "metadataBadgeRenderer": {
+                          "icon": {
+                            "iconType": "AUDIO_BADGE"
+                          },
+                          "style": "BADGE_STYLE_TYPE_VERIFIED_ARTIST",
+                          "tooltip": "Official Artist Channel"
+                        }
+                      }
+                    ],
+                    "ownerText": {
+                      "runs": [
+                        {
+                          "navigationEndpoint": {
+                            "browseEndpoint": {
+                              "browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+                              "canonicalBaseUrl": "/channel/UC_kRDKYrUlrbtrSiyu5Tflg"
+                            }
+                          },
+                          "text": "Daft Punk"
+                        }
+                      ]
+                    },
+                    "publishedTimeText": {
+                      "simpleText": "17 years ago"
+                    },
+                    "richThumbnail": {
+                      "movingThumbnailRenderer": {
+                        "enableHoveredLogging": true,
+                        "enableOverlay": true,
+                        "movingThumbnailDetails": {
+                          "logAsMovingThumbnail": true,
+                          "thumbnails": [
+                            {
+                              "height": 180,
+                              "url": "https://i.ytimg.com/an_webp/x84m3YyO2oU/mqdefault_6s.webp",
+                              "width": 320
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "shortBylineText": {
+                      "runs": [
+                        {
+                          "navigationEndpoint": {
+                            "browseEndpoint": {
+                              "browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+                              "canonicalBaseUrl": "/channel/UC_kRDKYrUlrbtrSiyu5Tflg"
+                            }
+                          },
+                          "text": "Daft Punk"
+                        }
+                      ]
+                    },
+                    "shortViewCountText": {
+                      "simpleText": "36M views"
+                    },
+                    "showActionMenu": false,
+                    "thumbnail": {
+                      "thumbnails": [
+                        {
+                          "height": 202,
+                          "url": "https://i.ytimg.com/vi/x84m3YyO2oU/hq720.jpg",
+                          "width": 360
+                        },
+                        {
+                          "height": 404,
+                          "url": "https://i.ytimg.com/vi/x84m3YyO2oU/hq720.jpg",
+                          "width": 720
+                        }
+                      ]
+                    },
+                    "title": {
+                      "runs": [
+                        {
+                          "text": "Daft Punk - Around the World / Harder Better Faster Stronger (Official Live Video 2007)"
+                        }
+                      ]
+                    },
+                    "videoId": "x84m3YyO2oU",
+                    "viewCountText": {
+                      "simpleText": "36,345,253 views"
+                    }
+                  }
+                },
+                {
+                  "videoRenderer": {
+                    "lengthText": {
+                      "simpleText": "1:42:20"
+                    },
+                    "longBylineText": {
+                      "runs": [
+                        {
+                          "navigationEndpoint": {
+                            "browseEndpoint": {
+                              "browseId": "UCQDkYQaSNSTTCh3qq_hJQMQ",
+                              "canonicalBaseUrl": "/@DaftLoop-r9q"
+                            }
+                          },
+                          "text": "Daft Loop"
+                        }
+                      ]
+                    },
+                    "navigationEndpoint": {
+                      "watchEndpoint": {
+                        "params": "wAEBqgMJZGFmdCBwdW5rugMKCKeJ6o78qNqyA7oDCwiFtbvk2NuJ58cBugMKCOTLjbeT7c2XRboDCgio_8T438OWix66AwsIpNSB88nF98aVAboDCwjM1tPpqqO4qagBugMKCNu84PHyhemvNLoDCgjYvsS48duS6Du6AwoI24CtuMv425ByugMKCP355LHqt7COF7oDCgjQ9eqg54-cjA-6AwoI1v_a9ISLtaQyugMLCO3M3u3KyYqonAG6AwsIjO6Dl62B_MexAboDCwjqps-Sua7d8uQB8gMFDfluAz64BQE%3D",
+                        "playlistId": "RDKKwSR28tMbs",
+                        "videoId": "KKwSR28tMbs"
+                      }
+                    },
+                    "ownerText": {
+                      "runs": [
+                        {
+                          "navigationEndpoint": {
+                            "browseEndpoint": {
+                              "browseId": "UCQDkYQaSNSTTCh3qq_hJQMQ",
+                              "canonicalBaseUrl": "/@DaftLoop-r9q"
+                            }
+                          },
+                          "text": "Daft Loop"
+                        }
+                      ]
+                    },
+                    "publishedTimeText": {
+                      "simpleText": "1 year ago"
+                    },
+                    "richThumbnail": {
+                      "movingThumbnailRenderer": {
+                        "enableHoveredLogging": true,
+                        "enableOverlay": true,
+                        "movingThumbnailDetails": {
+                          "logAsMovingThumbnail": true,
+                          "thumbnails": [
+                            {
+                              "height": 180,
+                              "url": "https://i.ytimg.com/an_webp/KKwSR28tMbs/mqdefault_6s.webp",
+                              "width": 320
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "shortBylineText": {
+                      "runs": [
+                        {
+                          "navigationEndpoint": {
+                            "browseEndpoint": {
+                              "browseId": "UCQDkYQaSNSTTCh3qq_hJQMQ",
+                              "canonicalBaseUrl": "/@DaftLoop-r9q"
+                            }
+                          },
+                          "text": "Daft Loop"
+                        }
+                      ]
+                    },
+                    "shortViewCountText": {
+                      "simpleText": "1M views"
+                    },
+                    "showActionMenu": false,
+                    "thumbnail": {
+                      "thumbnails": [
+                        {
+                          "height": 202,
+                          "url": "https://i.ytimg.com/vi/KKwSR28tMbs/hq720.jpg",
+                          "width": 360
+                        },
+                        {
+                          "height": 404,
+                          "url": "https://i.ytimg.com/vi/KKwSR28tMbs/hq720.jpg",
+                          "width": 720
+                        }
+                      ]
+                    },
+                    "title": {
+                      "runs": [
+                        {
+                          "text": "Daft Punk Galactic Disco Voyage ✨ | Chillwave, Synthwave, Retro Funk, Nu Disco, Electronic Playlist"
+                        }
+                      ]
+                    },
+                    "videoId": "KKwSR28tMbs",
+                    "viewCountText": {
+                      "simpleText": "1,038,409 views"
+                    }
+                  }
+                },
+                {
+                  "videoRenderer": {
+                    "lengthText": {
+                      "simpleText": "5:38"
+                    },
+                    "longBylineText": {
+                      "runs": [
+                        {
+                          "navigationEndpoint": {
+                            "browseEndpoint": {
+                              "browseId": "UCnsFijU5x7IxZgIv5_P9JSg",
+                              "canonicalBaseUrl": "/@7cloudsDance"
+                            }
+                          },
+                          "text": "7clouds Dance"
+                        }
+                      ]
+                    },
+                    "navigationEndpoint": {
+                      "watchEndpoint": {
+                        "params": "wAEBqgMJZGFmdCBwdW5rugMKCKeJ6o78qNqyA7oDCwiFtbvk2NuJ58cBugMKCLvjtPn2yITWKLoDCgio_8T438OWix66AwsIpNSB88nF98aVAboDCwjM1tPpqqO4qagBugMKCNu84PHyhemvNLoDCgjYvsS48duS6Du6AwoI24CtuMv425ByugMKCP355LHqt7COF7oDCgjQ9eqg54-cjA-6AwoI1v_a9ISLtaQyugMLCO3M3u3KyYqonAG6AwsIjO6Dl62B_MexAboDCwjqps-Sua7d8uQB8gMFDfluAz64BQE%3D",
+                        "playlistId": "RDRS83aTbjZeQ",
+                        "videoId": "RS83aTbjZeQ"
+                      }
+                    },
+                    "ownerBadges": [
+                      {
+                        "metadataBadgeRenderer": {
+                          "icon": {
+                            "iconType": "CHECK_CIRCLE_THICK"
+                          },
+                          "style": "BADGE_STYLE_TYPE_VERIFIED",
+                          "tooltip": "Verified"
+                        }
+                      }
+                    ],
+                    "ownerText": {
+                      "runs": [
+                        {
+                          "navigationEndpoint": {
+                            "browseEndpoint": {
+                              "browseId": "UCnsFijU5x7IxZgIv5_P9JSg",
+                              "canonicalBaseUrl": "/@7cloudsDance"
+                            }
+                          },
+                          "text": "7clouds Dance"
+                        }
+                      ]
+                    },
+                    "publishedTimeText": {
+                      "simpleText": "3 years ago"
+                    },
+                    "richThumbnail": {
+                      "movingThumbnailRenderer": {
+                        "enableHoveredLogging": true,
+                        "enableOverlay": true,
+                        "movingThumbnailDetails": {
+                          "logAsMovingThumbnail": true,
+                          "thumbnails": [
+                            {
+                              "height": 180,
+                              "url": "https://i.ytimg.com/an_webp/RS83aTbjZeQ/mqdefault_6s.webp",
+                              "width": 320
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "shortBylineText": {
+                      "runs": [
+                        {
+                          "navigationEndpoint": {
+                            "browseEndpoint": {
+                              "browseId": "UCnsFijU5x7IxZgIv5_P9JSg",
+                              "canonicalBaseUrl": "/@7cloudsDance"
+                            }
+                          },
+                          "text": "7clouds Dance"
+                        }
+                      ]
+                    },
+                    "shortViewCountText": {
+                      "simpleText": "3.5M views"
+                    },
+                    "showActionMenu": false,
+                    "thumbnail": {
+                      "thumbnails": [
+                        {
+                          "height": 202,
+                          "url": "https://i.ytimg.com/vi/RS83aTbjZeQ/hq720.jpg",
+                          "width": 360
+                        },
+                        {
+                          "height": 404,
+                          "url": "https://i.ytimg.com/vi/RS83aTbjZeQ/hq720.jpg",
+                          "width": 720
+                        }
+                      ]
+                    },
+                    "title": {
+                      "runs": [
+                        {
+                          "text": "Daft Punk - Instant Crush (Lyrics) ft. Julian Casablancas"
+                        }
+                      ]
+                    },
+                    "videoId": "RS83aTbjZeQ",
+                    "viewCountText": {
+                      "simpleText": "3,572,182 views"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "continuationItemRenderer": {
+              "continuationEndpoint": {
+                "continuationCommand": {
+                  "request": "CONTINUATION_REQUEST_TYPE_SEARCH",
+                  "token": "token"
+                }
+              },
+              "trigger": "CONTINUATION_TRIGGER_ON_ITEM_SHOWN"
+            }
+          }
+        ],
+        "targetId": "search-feed"
+      }
+    }
+  ]
+}

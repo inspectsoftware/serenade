@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, FontWeight, LineFragment, SharedString, TestSupportExt,
-    Window, div, font, prelude::*, px,
+    Window, div, font, prelude::*, px, relative,
 };
 use serenade_core::{
     account::Wish,
@@ -28,8 +28,8 @@ use crate::{
     texts,
     theme::Look,
     ui::{
-        Button, Icon, IconButton, chip, cover, heading, icon, link_text, prose, scrolling_sideways,
-        text_button, u,
+        Button, Icon, IconButton, Space, TextSize, chip, cover, heading, icon, link_text, prose,
+        scrolling_sideways, text_button, u,
     },
     views::playlist_form,
 };
@@ -68,8 +68,8 @@ impl PageView {
         let is_artist = self.kind == Some(ListKind::Artist);
         let title = div()
             .min_w_0()
-            .text_size(u(shape.title))
-            .line_height(u(shape.title * 1.2))
+            .text_size(shape.title)
+            .line_height(relative(1.2))
             .font_weight(FontWeight::BOLD)
             .line_clamp(2)
             .child(heading(header.title.clone()));
@@ -82,7 +82,10 @@ impl PageView {
             let download = is_list.then(|| self.download_button(&header, cx)).flatten();
             let size = (self.route == Route::Downloads).then(|| {
                 let size = prose(downloads::of(cx).size());
-                div().text_size(u(13.0)).text_color(muted).child(size)
+                div()
+                    .text_size(TextSize::Note)
+                    .text_color(muted)
+                    .child(size)
             });
             let play = if is_list || is_of_songs {
                 self.play_buttons(&header, shape, cx)
@@ -96,13 +99,13 @@ impl PageView {
                 .flex()
                 .items_center()
                 .justify_between()
-                .gap(u(16.0))
+                .gap(Space::Block)
                 .child(title)
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(u(8.0))
+                        .gap(Space::Near)
                         .when(!countries.is_empty(), |tools| {
                             tools.child(self.country_button(countries, cx))
                         })
@@ -140,24 +143,24 @@ impl PageView {
                     .justify_center()
                     .child(title)
                     .when(!header.by.is_empty(), |text| {
-                        text.child(names("by", &header.by).mt(u(4.0)))
+                        text.child(names("by", &header.by).mt(Space::Tight))
                     })
                     .when(!notes.is_empty(), |text| {
                         text.child(
                             div()
-                                .mt(u(2.0))
+                                .mt(Space::Hair)
                                 .text_color(muted)
-                                .text_size(u(13.0))
+                                .text_size(TextSize::Note)
                                 .truncate()
                                 .child(prose(notes)),
                         )
                     })
                     .child(
                         div()
-                            .mt(u(14.0))
+                            .mt(Space::Part)
                             .flex()
                             .items_center()
-                            .gap(u(8.0))
+                            .gap(Space::Near)
                             .children(self.play_buttons(&header, shape, cx))
                             .children(self.tie_button(&header, shape, cx))
                             .children(self.download_button(&header, cx))
@@ -409,6 +412,7 @@ impl PageView {
                 (Some(SearchFilter::Playlists), texts::filter_playlists()),
                 (Some(SearchFilter::Podcasts), texts::filter_podcasts()),
                 (Some(SearchFilter::Episodes), texts::filter_episodes()),
+                (Some(SearchFilter::YouTube), texts::filter_youtube()),
             ];
             let own = own.into_iter().filter(|_| has_library);
             let kinds = kinds.into_iter().chain(own).enumerate();
@@ -440,7 +444,7 @@ impl PageView {
         div()
             .flex()
             .items_center()
-            .gap(u(8.0))
+            .gap(Space::Near)
             .child(
                 scrolling_sideways(div().id("chips"), &self.chips)
                     .test_support()
@@ -449,7 +453,7 @@ impl PageView {
                     .h(u(40.0))
                     .flex()
                     .items_center()
-                    .gap(u(8.0))
+                    .gap(Space::Near)
                     .children(chips),
             )
             .children(self.compact_button(cx))
@@ -468,7 +472,7 @@ impl PageView {
         div()
             .flex()
             .items_center()
-            .gap(u(6.0))
+            .gap(Space::Close)
             .text_color(Look::of(cx).muted)
             .child(prose(texts::did_you_mean()))
             .child(link_text(
@@ -490,6 +494,11 @@ impl PageView {
                 Icon::Like,
                 texts::no_liked_songs(),
                 texts::no_liked_songs_hint(),
+            ),
+            Route::SavedFromYouTube => (
+                Icon::Video,
+                texts::nothing_saved_here(),
+                texts::nothing_saved_here_hint(),
             ),
             Route::Downloads => (
                 Icon::Download,
@@ -516,15 +525,15 @@ impl PageView {
         );
         let top = match self.route {
             Route::Search { .. } => Some(self.chips(cx)),
-            Route::Liked | Route::Downloads => Some(self.own_top(cx)),
+            Route::Liked | Route::Downloads | Route::SavedFromYouTube => Some(self.own_top(cx)),
             _ => None,
         };
         div()
             .size_full()
             .flex()
             .flex_col()
-            .pt(u(22.0))
-            .px(u(24.0))
+            .pt(Space::Wide)
+            .px(Space::Wide)
             .children(top)
             .child(
                 message(picture, title, hint, cx).when(is_filtered, |message| {
@@ -560,7 +569,7 @@ impl PageView {
         let shows_details = self.shows_details;
         let buttons = div()
             .flex()
-            .gap(u(8.0))
+            .gap(Space::Near)
             .child(
                 Button::new("retry", texts::try_again())
                     .main()
@@ -590,7 +599,7 @@ impl PageView {
             .children(details.filter(|_| shows_details).map(|details| {
                 div()
                     .max_w(u(480.0))
-                    .text_size(u(12.0))
+                    .text_size(TextSize::Small)
                     .text_color(Look::of(cx).muted)
                     .child(prose(details))
             }))
@@ -611,13 +620,13 @@ pub(super) fn message(
         .flex_col()
         .items_center()
         .justify_center()
-        .gap(u(12.0))
-        .p(u(24.0))
+        .gap(Space::Part)
+        .p(Space::Wide)
         .text_center()
         .child(icon(icon_name, 34.0).text_color(muted))
         .child(
             div()
-                .text_size(u(17.0))
+                .text_size(TextSize::Head)
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(heading(title)),
         )

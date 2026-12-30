@@ -27,25 +27,31 @@ impl OnAir {
         let is_private = desk.preferences.read(cx).settings().is_private;
         let is_playing = playing.is_playing();
         let entry = playing.queue().current();
-        let id = entry.map(|entry| entry.id);
-        let at = if position.entry == id {
+        let queued = entry.map(|entry| entry.id);
+        let id = queued.filter(|_| now.watched.is_none());
+        let is_there = position.entry == id;
+        let at = if is_there {
             position.at
         } else {
             Duration::ZERO
         };
-        let rate = if is_playing { position.rate } else { 0.0 };
+        let has_ad = now.ad.is_some();
+        let moves = is_playing && !has_ad;
+        let rate = if moves { position.rate } else { 0.0 };
         let place = self.place(id, at, rate, cx.background_executor().now());
-        let song = entry.map(|entry| &entry.song).filter(|_| !is_private);
+        let song = playing.song().filter(|_| !is_private);
         let opinion = song.map(|song| household::of(cx).opinion(&song.id));
         let entries = playing.queue().entries();
         let next = entries
-            .skip_while(|entry| Some(entry.id) != id)
+            .skip_while(|entry| Some(entry.id) != queued)
             .skip(1)
             .filter(|_| !is_private)
             .take(NEXT_SONGS);
         Broadcast {
             song: song.cloned(),
-            length: song.and_then(|song| now.duration.or(song.duration)),
+            length: song
+                .filter(|_| !has_ad)
+                .and_then(|song| now.duration.or(song.duration)),
             place,
             is_playing,
             is_private,

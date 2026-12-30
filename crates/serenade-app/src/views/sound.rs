@@ -24,8 +24,8 @@ use crate::{
     menus, texts,
     theme::Look,
     ui::{
-        Button, EdgeExt, FADED, Icon, IconButton, Track, TrackEvent, heading, icon, scrolling,
-        text_button, u,
+        Button, EdgeExt, FADED, Icon, IconButton, Space, TextSize, Track, TrackEvent, heading,
+        icon, scrolling, text_button, u,
     },
 };
 
@@ -213,7 +213,7 @@ impl SoundPanel {
             .flex()
             .items_center()
             .justify_between()
-            .gap(u(8.0))
+            .gap(Space::Near)
             .child(div().min_w_0().child(choose))
             .children(beside.filter(|_| why_off.is_none()))
             .into_any_element()
@@ -227,7 +227,7 @@ impl SoundPanel {
             .flex_none()
             .flex()
             .items_center()
-            .gap(u(4.0))
+            .gap(Space::Tight)
             .on_action(cx.listener(|panel, _: &CloseTop, window, cx| {
                 panel.leave_naming(window, cx);
             }))
@@ -236,7 +236,7 @@ impl SoundPanel {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .px(u(4.0))
+                    .px(Space::Tight)
                     .flex()
                     .items_center()
                     .rounded(u(corners))
@@ -306,7 +306,7 @@ impl SoundPanel {
                 .flex()
                 .flex_col()
                 .items_center()
-                .gap(u(8.0))
+                .gap(Space::Near)
                 .child(short_text(short_decibels(value)))
                 .child(div().flex_1().min_h_0().child(track.clone()))
                 .child(short_text(short_frequency(frequency)))
@@ -346,14 +346,14 @@ impl Render for SoundPanel {
                 .aria_label(reason.clone())
                 .test_support()
                 .flex()
-                .gap(u(8.0))
-                .text_size(u(13.0))
+                .gap(Space::Near)
+                .text_size(TextSize::Note)
                 .text_color(muted)
                 .child(icon(Icon::Info, 16.0).text_color(muted))
                 .child(div().flex_1().min_w_0().child(reason))
         });
         let back = (!tune.is_normal() && why_off.is_none()).then(|| {
-            div().text_size(u(13.0)).child(text_button(
+            div().text_size(TextSize::Note).child(text_button(
                 texts::normal_tune(),
                 "normal-tune",
                 texts::normal_tune(),
@@ -375,13 +375,13 @@ impl Render for SoundPanel {
                 scrolling(div().id("sound-controls"), "sound-scroll", window, cx)
                     .flex_1()
                     .min_h_0()
-                    .pt(u(6.0))
-                    .pb(u(12.0))
-                    .pl(u(16.0))
-                    .pr(u(18.0))
+                    .pt(Space::Close)
+                    .pb(Space::Part)
+                    .pl(Space::Block)
+                    .pr(Space::Block)
                     .flex()
                     .flex_col()
-                    .gap(u(12.0))
+                    .gap(Space::Part)
                     .child(sleep_row(sleep))
                     .child(parting())
                     .children(reason)
@@ -481,7 +481,7 @@ fn with_presets(menu: PopupMenu, cx: &App) -> PopupMenu {
 }
 
 fn section() -> gpui_kit::Div {
-    div().flex().flex_col().gap(u(10.0))
+    div().flex().flex_col().gap(Space::Near)
 }
 
 fn section_head(title: SharedString) -> gpui_kit::Div {
@@ -491,7 +491,7 @@ fn section_head(title: SharedString) -> gpui_kit::Div {
         .flex()
         .items_center()
         .justify_between()
-        .gap(u(12.0))
+        .gap(Space::Part)
         .child(
             div()
                 .flex_none()
@@ -511,13 +511,13 @@ fn slider_row(
         .flex_none()
         .flex()
         .flex_col()
-        .gap(u(4.0))
+        .gap(Space::Tight)
         .child(
             div()
                 .flex()
                 .justify_between()
-                .gap(u(12.0))
-                .text_size(u(13.0))
+                .gap(Space::Part)
+                .text_size(TextSize::Note)
                 .child(div().min_w_0().truncate().text_color(muted).child(label))
                 .child(div().flex_none().child(value)),
         )
@@ -525,7 +525,10 @@ fn slider_row(
 }
 
 fn short_text(text: SharedString) -> impl IntoElement {
-    div().text_size(u(11.0)).whitespace_nowrap().child(text)
+    div()
+        .text_size(TextSize::Tiny)
+        .whitespace_nowrap()
+        .child(text)
 }
 
 fn when_moved(

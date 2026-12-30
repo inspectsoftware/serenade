@@ -11,7 +11,7 @@ use serenade_core::{
 use serenade_innertube::{Added, NewPlaylist, Pasted, PlaylistEdit, SolverState, Tube, TubeError};
 use serenade_player::{Link, StartHelper};
 use serenade_services::{AccountNews, Accounts, AccountsView, Scrobbler, SignInError};
-use serenade_store::{CoverStore, Play, Store, StoreError};
+use serenade_store::{CoverStore, Play, SavedVideo, Store, StoreError};
 use tokio::{
     runtime::Handle,
     sync::{mpsc::UnboundedReceiver, watch},
@@ -55,6 +55,9 @@ pub trait Registry: Send + Sync {
     fn local_plays(&self) -> Answer<Vec<Play>>;
     fn forget_local_play(&self, play: u64);
     fn forget_local_plays(&self);
+    fn saved_from_youtube(&self) -> Answer<Vec<SavedVideo>>;
+    fn save_from_youtube(&self, video: SavedVideo);
+    fn forget_from_youtube(&self, video: &VideoId);
     fn be_private(&self, is_private: bool);
 }
 
@@ -197,6 +200,18 @@ impl Registry for OnlineRegistry {
         self.store.forget_all_plays();
     }
 
+    fn saved_from_youtube(&self) -> Answer<Vec<SavedVideo>> {
+        self.recall(|store| async move { store.saved_from_youtube().await })
+    }
+
+    fn save_from_youtube(&self, video: SavedVideo) {
+        self.store.save_from_youtube(video);
+    }
+
+    fn forget_from_youtube(&self, video: &VideoId) {
+        self.store.forget_from_youtube(video);
+    }
+
     fn be_private(&self, is_private: bool) {
         self.tube.be_private(is_private);
         self.store.be_private(is_private);
@@ -214,7 +229,9 @@ async fn cookies_of_window(
     start: &StartHelper,
     title: String,
 ) -> Result<Result<Vec<Cookie>, SignInEnd>, Trouble> {
-    let Link { orders, mut news } = start().map_err(|error| Trouble::Other(error.to_string()))?;
+    let Link {
+        orders, mut news, ..
+    } = start().map_err(|error| Trouble::Other(error.to_string()))?;
     let _ = orders.send(ToHelper::SignIn { title });
     while let Some(said) = news.recv().await {
         return Ok(match said {

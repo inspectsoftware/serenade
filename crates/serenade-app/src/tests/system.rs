@@ -8,13 +8,14 @@ use global_hotkey::hotkey::HotKey;
 use gpui_kit::{Role, TestAppContext, test::TestWindowExt};
 use serenade_audio::PlayState;
 use serenade_core::{
-    Volume,
+    Volume, brand,
+    catalogue::Named,
     settings::{Settings, Shortcut, WhenClosed},
 };
 use serenade_player::{Command, Sleep, SleepRule};
 use serenade_win::TaskbarProgress;
 
-use super::Stand;
+use super::{Stand, song};
 use crate::{
     arrangement::{Mini, Presence, Side},
     desk::Desk,
@@ -23,7 +24,7 @@ use crate::{
     system::{Request, shortcuts::Keyboard, taskbar::TaskbarShown, tray::TrayShown},
 };
 
-const TALL: [f32; 2] = [1200.0, 5200.0];
+const TALL: [f32; 2] = [1200.0, 5800.0];
 
 #[derive(Default)]
 struct Keys {
@@ -140,6 +141,23 @@ async fn who_wants_to_quit_is_not_asked_again(cx: &mut TestAppContext) {
     stand.act(cx, |window, cx| window.click("quit-instead", cx));
     assert_eq!(settings(cx).when_closed, Some(WhenClosed::Quit));
     assert_eq!(cx.windows().len(), 0);
+}
+
+#[gpui_kit::test]
+async fn the_window_is_named_after_the_song(cx: &mut TestAppContext) {
+    let stand = Stand::new(cx).await;
+    let title = |cx: &mut TestAppContext| cx.update(|cx| crate::main_window::title(cx));
+    assert_eq!(title(cx), brand::NAME);
+    let mut playing = song("aaaaaaaaaaa");
+    playing.title = "Digital Love".to_owned();
+    playing.artists = vec![Named {
+        name: "Daft Punk".to_owned(),
+        page: None,
+    }];
+    stand.queue_songs(vec![playing], cx);
+    assert_eq!(title(cx), "Digital Love · Daft Punk");
+    cx.update(|cx| Desk::change_settings(cx, |settings| settings.is_private = true));
+    assert_eq!(title(cx), brand::NAME);
 }
 
 #[gpui_kit::test]

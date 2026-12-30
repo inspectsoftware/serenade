@@ -26,6 +26,7 @@ pub enum OpenError {
     Webview(webview2_com::Error),
     Wry(wry::Error),
     Window(tao::error::OsError),
+    NoHandle,
     Profile(io::Error),
 }
 
@@ -37,6 +38,7 @@ impl fmt::Display for OpenError {
             Self::Webview(error) => write!(f, "{error:?}"),
             Self::Wry(error) => error.fmt(f),
             Self::Window(error) => error.fmt(f),
+            Self::NoHandle => f.write_str("the window has no handle"),
             Self::Profile(error) => write!(f, "the browser profile could not be created: {error}"),
         }
     }

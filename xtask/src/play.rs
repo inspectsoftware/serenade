@@ -20,7 +20,8 @@ use serenade_core::{
 use serenade_innertube::{Place, Resolver, Tube};
 use serenade_net::Net;
 use serenade_player::{
-    Command, Message, Parts, Player, Reporter, View, helper_beside_this_app, windows_network,
+    Command, Message, Parts, Player, Reporter, Stands, View, helper_beside_this_app,
+    windows_network,
 };
 use serenade_services::{Accounts, Feed, Keys};
 use serenade_store::{Folders, Secrets, SettingsFile, SongStore, Store};
@@ -278,9 +279,10 @@ impl Screen {
             "b" => Command::Previous,
             "w" => match view.queue.current() {
                 Some(entry) => Command::OpenVideo {
-                    video: entry.song.id.clone(),
+                    video: entry.song.clone(),
+                    of: entry.song.id.clone(),
+                    stands: Stands::OwnWindow,
                     from: player.position().borrow().at,
-                    title: entry.song.title.clone(),
                 },
                 None => return,
             },

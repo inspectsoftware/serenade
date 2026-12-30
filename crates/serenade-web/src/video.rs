@@ -1,9 +1,14 @@
 use serde::Deserialize;
-use serenade_core::{VideoId, helper::VideoNews, stream::LoadId};
+use serenade_core::{
+    VideoId,
+    helper::{VideoNews, VideoPlace},
+    stream::LoadId,
+};
+use serenade_win::{OwnLook, WindowId as Handle};
 use tao::{
     dpi::LogicalSize,
     event_loop::{EventLoopProxy, EventLoopWindowTarget},
-    window::{Fullscreen, Theme, Window, WindowId},
+    window::{Theme, Window, WindowId},
 };
 use wry::{
     NewWindowResponse, WebView, WebViewBuilderExtWindows,
@@ -27,17 +32,35 @@ const WHOLE_PAGE: &str = "https://www.youtube.com/watch?v=";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FromVideo {
+    Ready,
     Playing,
     Paused,
+    At { at_ms: u64, length_ms: u64 },
+    Ad { left_ms: u64 },
+    Ended,
     Refused,
+    Escaped,
+}
+
+pub struct Film {
+    pub load: LoadId,
+    pub video: VideoId,
+    pub start_ms: u64,
+    pub title: String,
+    pub volume: u8,
+    pub place: VideoPlace,
 }
 
 pub struct VideoWindow {
     webview: WebView,
     window: Window,
-    load: LoadId,
-    video: VideoId,
+    handle: Handle,
+    film: Film,
+    own_look: OwnLook,
+    has_own_place: bool,
+    fills_screen: bool,
     is_whole_page: bool,
+    must_pause: bool,
 }
 
 impl VideoWindow {
@@ -45,21 +68,20 @@ impl VideoWindow {
         target: &EventLoopWindowTarget<News>,
         news: &EventLoopProxy<News>,
         room: &Room,
-        load: LoadId,
-        video: VideoId,
-        start_ms: u64,
-        title: &str,
+        film: Film,
     ) -> Result<Self, OpenError> {
+        let stands_alone = film.place == VideoPlace::OwnWindow;
         let window = looks::window()
-            .with_title(title)
+            .with_title(&film.title)
+            .with_visible(false)
+            .with_focused(stands_alone)
             .with_inner_size(LogicalSize::new(640.0, 360.0))
-            .with_min_inner_size(LogicalSize::new(320.0, 180.0))
             .with_theme(Some(Theme::Dark))
             .with_background_color((0, 0, 0, 255))
             .build(target)
             .map_err(OpenError::Window)?;
         let (reports, opens, fills) = (news.clone(), news.clone(), news.clone());
-        let address = embedded(&video, start_ms);
+        let address = embedded(&film.video, film.start_ms);
         let webview = room
             .builder(&address)
             .with_https_scheme(true)
@@ -67,6 +89,7 @@ impl VideoWindow {
                 Response::new(OWN_PAGE.as_bytes().into())
             })
             .with_autoplay(true)
+            .with_focused(stands_alone)
             .with_devtools(false)
             .with_background_color((0, 0, 0, 255))
             .with_initialization_script_for_main_only(PAGE, true)
@@ -89,14 +112,20 @@ impl VideoWindow {
             let _ = fills.send_event(News::VideoFillsScreen(is_full));
         })?;
         room.enter(&webview, &address)?;
-        window.set_focus();
-        Ok(Self {
+        let handle = Handle::of(&window).ok_or(OpenError::NoHandle)?;
+        let mut opened = Self {
+            own_look: handle.own_look()?,
             webview,
             window,
-            load,
-            video,
+            handle,
+            film,
+            has_own_place: false,
+            fills_screen: false,
             is_whole_page: false,
-        })
+            must_pause: false,
+        };
+        opened.settle();
+        Ok(opened)
     }
 
     pub fn window(&self) -> WindowId {
@@ -104,41 +133,136 @@ impl VideoWindow {
     }
 
     pub fn load(&self) -> LoadId {
-        self.load
+        self.film.load
     }
 
-    pub fn show(&mut self, load: LoadId, video: VideoId, start_ms: u64, title: &str) {
-        self.window.set_title(title);
+    pub fn show(&mut self, film: Film) {
+        self.window.set_title(&film.title);
         self.window.set_minimized(false);
-        self.window.set_focus();
-        self.go(&embedded(&video, start_ms));
-        self.load = load;
-        self.video = video;
+        self.go(&embedded(&film.video, film.start_ms));
+        self.film = film;
         self.is_whole_page = false;
+        self.must_pause = false;
+        self.settle();
     }
 
-    pub fn pause(&self) {
-        if let Err(error) = self.webview.evaluate_script("window.serenadePause?.()") {
-            eprintln!("the video did not pause: {error}");
+    pub fn play(&mut self) {
+        self.must_pause = false;
+        self.order("play", "null");
+    }
+
+    pub fn pause(&mut self) {
+        self.must_pause = true;
+        self.order("pause", "null");
+    }
+
+    pub fn seek(&self, to_ms: u64) {
+        self.order("seek", &format!("{{\"to_ms\":{to_ms}}}"));
+    }
+
+    pub fn set_volume(&mut self, volume: u8) {
+        self.film.volume = volume;
+        self.order("volume", &volume.to_string());
+    }
+
+    pub fn fill_screen(&mut self, is_full: bool) {
+        if is_full && !self.fills_screen {
+            self.remember_own_place();
+        }
+        self.fills_screen = is_full;
+        self.settle();
+    }
+
+    pub fn place(&mut self, place: VideoPlace) {
+        if !self.fills_screen && place != VideoPlace::OwnWindow {
+            self.remember_own_place();
+        }
+        self.film.place = place;
+        if !self.fills_screen {
+            self.settle();
         }
     }
 
-    pub fn fill_screen(&self, is_full: bool) {
-        self.window
-            .set_fullscreen(is_full.then_some(Fullscreen::Borderless(None)));
+    pub fn leave_keyboard(&self) {
+        self.handle.give_keyboard_to_parent();
     }
 
     pub fn hear(&mut self, message: FromVideo) -> Option<VideoNews> {
         match message {
-            FromVideo::Playing => Some(VideoNews::Playing),
-            FromVideo::Paused => Some(VideoNews::Paused),
-            FromVideo::Refused => {
-                if !self.is_whole_page {
-                    self.is_whole_page = true;
-                    self.go(&format!("{WHOLE_PAGE}{}", self.video));
+            FromVideo::Ready => {
+                self.set_volume(self.film.volume);
+                if self.must_pause {
+                    self.pause();
                 }
                 None
             }
+            FromVideo::Playing => {
+                self.must_pause = false;
+                Some(VideoNews::Playing)
+            }
+            FromVideo::Paused => {
+                self.must_pause = false;
+                Some(VideoNews::Paused)
+            }
+            FromVideo::At { at_ms, length_ms } => Some(VideoNews::At { at_ms, length_ms }),
+            FromVideo::Ad { left_ms } => Some(VideoNews::Ad { left_ms }),
+            FromVideo::Ended => Some(VideoNews::Ended),
+            FromVideo::Escaped => {
+                self.leave_keyboard();
+                None
+            }
+            FromVideo::Refused if self.is_whole_page => None,
+            FromVideo::Refused => {
+                self.is_whole_page = true;
+                self.go(&format!("{WHOLE_PAGE}{}", self.film.video));
+                let needs_own = self.film.place != VideoPlace::OwnWindow;
+                self.settle();
+                needs_own.then_some(VideoNews::NeedsOwnWindow)
+            }
+        }
+    }
+
+    fn settle(&mut self) {
+        let settled = if self.fills_screen {
+            self.handle.fill_screen()
+        } else {
+            match &self.film.place {
+                _ if self.is_whole_page => self.stand_alone(),
+                VideoPlace::OwnWindow => self.stand_alone(),
+                VideoPlace::Hidden => {
+                    self.handle.hide();
+                    Ok(())
+                }
+                VideoPlace::Inside { window, at, holes } => {
+                    let around = Handle::from_number(*window);
+                    if !self.has_own_place {
+                        self.own_look = Handle::centred_on_screen_of(self.own_look, around);
+                    }
+                    self.handle.live_in(around, *at, holes)
+                }
+            }
+        };
+        if let Err(error) = settled {
+            eprintln!("the video did not go to its place: {error}");
+        }
+    }
+
+    fn stand_alone(&mut self) -> serenade_win::Result<()> {
+        self.has_own_place = true;
+        self.handle.stand_alone(self.own_look)
+    }
+
+    fn remember_own_place(&mut self) {
+        let stands_alone = self.is_whole_page || self.film.place == VideoPlace::OwnWindow;
+        if stands_alone && let Ok(look) = self.handle.own_look() {
+            self.own_look = look;
+        }
+    }
+
+    fn order(&self, order: &str, value: &str) {
+        let script = format!("window.serenade?.(\"{order}\", {value})");
+        if let Err(error) = self.webview.evaluate_script(&script) {
+            eprintln!("the video did not obey: {error}");
         }
     }
 
@@ -172,6 +296,13 @@ mod tests {
     fn only_the_player_page_tells_about_the_video() {
         let page = "https://www.youtube-nocookie.com/embed/K0HSD_i2DvA";
         assert_eq!(message(page, "\"playing\""), Some(FromVideo::Playing));
+        assert_eq!(
+            message(page, "{\"at\":{\"at_ms\":1500,\"length_ms\":90000}}"),
+            Some(FromVideo::At {
+                at_ms: 1_500,
+                length_ms: 90_000
+            })
+        );
         assert_eq!(message(page, "\"closed\""), None);
         assert_eq!(message("https://ads.example/", "\"playing\""), None);
     }

@@ -34,6 +34,8 @@ pub trait Catalogue: Send + Sync {
     fn more_of_page(&self, next: &Continuation) -> Answer<Page>;
     fn search(&self, text: &str, filter: Option<SearchFilter>) -> Answer<Found>;
     fn more_of_search(&self, next: &Continuation) -> Answer<Found>;
+    fn more_from_youtube(&self, next: &Continuation) -> Answer<Found>;
+    fn is_music(&self, video: &VideoId) -> Answer<bool>;
     fn suggestions(&self, text: &str) -> Answer<Suggestions>;
     fn songs(&self, song: Option<&VideoId>, list: &PlaylistId) -> Answer<UpNext>;
     fn more_songs(&self, next: &Continuation) -> Answer<UpNext>;
@@ -163,6 +165,16 @@ impl Catalogue for Online {
     fn more_of_search(&self, next: &Continuation) -> Answer<Found> {
         let next = next.clone();
         self.learn(|tube| async move { tube.more_of_search(next).await })
+    }
+
+    fn more_from_youtube(&self, next: &Continuation) -> Answer<Found> {
+        let next = next.clone();
+        self.ask(|tube| async move { tube.more_from_youtube(next).await })
+    }
+
+    fn is_music(&self, video: &VideoId) -> Answer<bool> {
+        let video = video.clone();
+        self.ask(|tube| async move { tube.is_music(&video).await })
     }
 
     fn suggestions(&self, text: &str) -> Answer<Suggestions> {

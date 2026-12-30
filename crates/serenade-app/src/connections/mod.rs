@@ -12,8 +12,8 @@ use tokio::sync::{mpsc::unbounded_channel, watch};
 pub use self::exchange::{Exchange, Lines, OnlineExchange};
 use self::{on_air::OnAir, portraits::Portraits};
 use crate::{
-    catalogue::Answer, desk::Desk, main_window, playing::describe, system::Request, texts,
-    theme::Look,
+    catalogue::Answer, desk::Desk, main_window, notices::Notice, playing::describe,
+    system::Request, texts, theme::Look,
 };
 
 /// Discord, Last.fm, ListenBrainz and the programs on this PC that hear what plays.
@@ -40,6 +40,24 @@ pub fn with<R>(
 
 pub fn of(cx: &App) -> &Connections {
     Desk::of(cx).connections.read(cx)
+}
+
+/// Tells listeners once that Discord can show what they play.
+pub fn offer_discord(cx: &mut App) {
+    let desk = Desk::of(cx);
+    let settings = desk.preferences.read(cx).settings();
+    let is_known = settings.knows_about_discord || settings.discord.is_on;
+    let has_other_news = desk.notices.read(cx).shown().is_some();
+    if is_known || settings.is_private || !settings.is_set_up || has_other_news {
+        return;
+    }
+    Desk::change_settings(cx, |settings| settings.knows_about_discord = true);
+    Notice::news(texts::discord_question())
+        .button(texts::turn_on(), |_, cx| {
+            Desk::change_settings(cx, |settings| settings.discord.is_on = true);
+        })
+        .staying()
+        .show(cx);
 }
 
 impl Connections {

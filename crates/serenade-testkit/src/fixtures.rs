@@ -7,25 +7,31 @@ const ROWS_KEPT: usize = 4;
 const TOKENS: [&str; 2] = ["continuation", "token"];
 const CHOICE: &str = "musicFormBooleanChoice";
 
-const PERSONAL_OR_USELESS: [&str; 53] = [
+const PERSONAL_OR_USELESS: [&str; 64] = [
     "accessibility",
     "accessibilityData",
     "accessibilityPauseData",
     "accessibilityPlayData",
     "activeBackgroundColor",
     "activeScaleFactor",
+    "avatar",
     "background",
     "backgroundColor",
+    "channelThumbnailSupportedRenderers",
     "clickTrackingParams",
+    "commandMetadata",
     "confirmDialogRenderer",
     "contentPosition",
     "currentVideoEndpoint",
+    "detailedMetadataSnippets",
     "displayPriority",
     "displayStyle",
+    "expandableMetadata",
     "feedbackToken",
     "flexColumnDisplayStyle",
     "iconColor",
     "iconLoadingColor",
+    "inlinePlaybackEndpoint",
     "itemHeight",
     "likeButton",
     "loadingIndicatorColor",
@@ -47,6 +53,8 @@ const PERSONAL_OR_USELESS: [&str; 53] = [
     "reportFormModalRenderer",
     "responseContext",
     "rippleTarget",
+    "searchHeaderRenderer",
+    "searchVideoResultEntityKey",
     "secondaryBackgroundColor",
     "serializedShareEntity",
     "shareEndpoint",
@@ -54,16 +62,19 @@ const PERSONAL_OR_USELESS: [&str; 53] = [
     "subHeaderChipCloud",
     "subscribeButtonRenderer",
     "thumbnailCrop",
+    "thumbnailOverlays",
     "thumbnailScale",
     "toggledAccessibilityData",
+    "topbar",
     "trackingParam",
     "trackingParams",
     "videoPlaybackPositionFeedbackToken",
     "videoReporting",
     "visitorData",
+    "watchEndpointSupportedOnesieConfig",
 ];
 
-const ROWS: [&str; 7] = [
+const ROWS: [&str; 8] = [
     "musicTwoRowItemRenderer",
     "musicResponsiveListItemRenderer",
     "musicMultiRowListItemRenderer",
@@ -71,6 +82,7 @@ const ROWS: [&str; 7] = [
     "playlistPanelVideoRenderer",
     "playlistPanelVideoWrapperRenderer",
     "searchSuggestionRenderer",
+    "videoRenderer",
 ];
 
 fn folder() -> PathBuf {

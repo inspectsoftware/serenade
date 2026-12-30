@@ -7,8 +7,11 @@ use std::{
 
 use serenade_audio::{Event, PlayState};
 use serenade_core::{
-    VideoId, Volume,
-    helper::{Consent, Doing, FromHelper, PlayerNews, PlayerReport, ToHelper, VideoNews},
+    VideoId, Volume, brand,
+    catalogue::Song,
+    helper::{
+        Consent, Doing, FromHelper, PlayerNews, PlayerReport, ToHelper, VideoNews, VideoPlace,
+    },
     provider::ResolveError,
     stream::{Guise, LoadId},
 };
@@ -18,6 +21,7 @@ use url::Url;
 use crate::{
     helper::{Link, StartHelper},
     listener::{Listener, Pass},
+    player::{Stands, Watched},
 };
 
 const NEAR_END: Duration = Duration::from_secs(30);
@@ -31,6 +35,8 @@ pub struct Patience {
     pub without_progress: Duration,
     pub while_paused: Duration,
     pub while_unused: Duration,
+    pub between_pings: Duration,
+    pub for_an_answer: Duration,
 }
 
 impl Default for Patience {
@@ -39,6 +45,8 @@ impl Default for Patience {
             without_progress: Duration::from_secs(20),
             while_paused: Duration::from_mins(5),
             while_unused: Duration::from_mins(1),
+            between_pings: Duration::from_secs(1),
+            for_an_answer: Duration::from_secs(3),
         }
     }
 }
@@ -52,9 +60,18 @@ pub enum BackupNews {
     MissingWebview(Option<LoadId>),
     AsksConsent,
     NoConsent(LoadId),
-    VideoPlays,
     CannotOpenVideo,
+    VideoNeedsOwnWindow,
+    VideoOver(End),
     OpenLink(Url),
+}
+
+/// Why a video is not open any more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    Ran,
+    Closed,
+    Broke,
 }
 
 pub struct Backup {
@@ -110,8 +127,30 @@ enum Connection {
 
 struct Video {
     load: LoadId,
-    is_playing: bool,
+    song: Arc<Song>,
+    stands: Stands,
+    plays: bool,
+    has_sound: bool,
     must_pause: bool,
+    at: Duration,
+    length: Option<Duration>,
+    ad: Option<Duration>,
+    pulse: Option<Pulse>,
+}
+
+/// Whether a helper that shares the app's window still answers.
+struct Pulse {
+    number: u32,
+    asked_at: Instant,
+    is_answered: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VideoClock {
+    pub at: Duration,
+    pub length: Option<Duration>,
+    pub ad: Option<Duration>,
+    pub state: PlayState,
 }
 
 impl Backup {
@@ -246,30 +285,136 @@ impl Backup {
     pub fn set_volume(&mut self, volume: Volume) {
         self.volume = loudness(volume);
         self.order(ToHelper::Volume(self.volume));
+        if self.video.is_some() {
+            self.order(ToHelper::VideoVolume(self.volume));
+        }
     }
 
-    pub fn open_video(&mut self, load: LoadId, video: VideoId, start: Duration, title: String) {
+    pub fn watched(&self) -> Option<Watched> {
+        self.video.as_ref().map(|video| Watched {
+            song: video.song.clone(),
+            stands: video.stands,
+        })
+    }
+
+    pub fn video_clock(&self) -> Option<VideoClock> {
+        self.video.as_ref().map(|video| VideoClock {
+            at: video.at,
+            length: video.length,
+            ad: video.ad,
+            state: match (video.plays, video.has_sound) {
+                (false, _) => PlayState::Paused,
+                (true, false) => PlayState::Loading,
+                (true, true) => PlayState::Playing,
+            },
+        })
+    }
+
+    pub fn has_video(&self) -> bool {
+        self.video.is_some()
+    }
+
+    pub fn open_video(
+        &mut self,
+        load: LoadId,
+        song: Arc<Song>,
+        start: Duration,
+        stands: Stands,
+    ) -> bool {
         if !matches!(self.connect(None), Connection::Ready) {
             self.untold.push_back(BackupNews::CannotOpenVideo);
-            return;
+            return false;
         }
-        self.video = Some(Video {
-            load,
-            is_playing: false,
-            must_pause: false,
-        });
         self.order(ToHelper::OpenVideo {
             load,
-            video,
+            video: song.id.clone(),
             start_ms: milliseconds(start),
-            title,
+            title: format!("{} - {}", song.title, brand::NAME),
+            volume: self.volume,
+            place: match stands {
+                Stands::Inside => VideoPlace::Hidden,
+                Stands::OwnWindow => VideoPlace::OwnWindow,
+            },
         });
+        self.video = Some(Video {
+            load,
+            song,
+            stands,
+            plays: true,
+            has_sound: false,
+            must_pause: false,
+            at: start,
+            length: None,
+            ad: None,
+            pulse: None,
+        });
+        true
+    }
+
+    pub fn play_video(&mut self) {
+        if let Some(video) = &mut self.video {
+            video.plays = true;
+            video.must_pause = false;
+            self.order(ToHelper::PlayVideo);
+        }
     }
 
     pub fn pause_video(&mut self) {
         if let Some(video) = &mut self.video {
-            video.must_pause = video.is_playing;
+            video.plays = false;
+            video.must_pause = true;
             self.order(ToHelper::PauseVideo);
+        }
+    }
+
+    pub fn seek_video(&mut self, to: Duration) {
+        if let Some(video) = self.video.as_mut().filter(|video| video.ad.is_none()) {
+            let to = video.length.map_or(to, |length| to.min(length));
+            video.at = to;
+            self.order(ToHelper::SeekVideo {
+                to_ms: milliseconds(to),
+            });
+        }
+    }
+
+    pub fn stand_video(&mut self, stands: Stands) {
+        let Some(video) = &mut self.video else {
+            return;
+        };
+        video.stands = stands;
+        if stands == Stands::OwnWindow {
+            video.pulse = None;
+            let load = video.load;
+            self.order(ToHelper::PlaceVideo {
+                load,
+                place: VideoPlace::OwnWindow,
+            });
+        }
+    }
+
+    pub fn place_video(&mut self, place: VideoPlace) {
+        let video = self.video.as_mut();
+        let Some(video) = video.filter(|video| video.stands == Stands::Inside) else {
+            return;
+        };
+        let (load, is_first) = (video.load, video.pulse.is_none());
+        let shares_window = matches!(place, VideoPlace::Inside { .. });
+        self.order(ToHelper::PlaceVideo { load, place });
+        if shares_window && is_first {
+            self.ask_for_pulse();
+        }
+    }
+
+    pub fn leave_video_keyboard(&self) {
+        if self.video.is_some() {
+            self.order(ToHelper::LeaveVideoKeyboard);
+        }
+    }
+
+    pub fn close_video(&mut self) {
+        if self.video.take().is_some() {
+            self.unused_since = Instant::now();
+            self.order(ToHelper::CloseVideo);
         }
     }
 
@@ -302,6 +447,61 @@ impl Backup {
     }
 
     fn deadline(&self) -> Option<Instant> {
+        let pulse = self.pulse_deadline();
+        self.song_deadline().into_iter().chain(pulse).min()
+    }
+
+    /// The first answer comes only after the browser has started.
+    fn pulse_deadline(&self) -> Option<Instant> {
+        let pulse = self.video.as_ref()?.pulse.as_ref()?;
+        let patience = self.patience;
+        Some(
+            pulse.asked_at
+                + match pulse {
+                    Pulse {
+                        is_answered: true, ..
+                    } => patience.between_pings,
+                    Pulse { number: 0, .. } => patience.without_progress,
+                    Pulse { .. } => patience.for_an_answer,
+                },
+        )
+    }
+
+    fn feel_pulse(&mut self) {
+        let Some(late) = self.pulse_deadline().map(|at| at.elapsed()) else {
+            return;
+        };
+        let is_answered = self
+            .video
+            .as_ref()
+            .and_then(|video| video.pulse.as_ref())
+            .is_some_and(|pulse| pulse.is_answered);
+        let has_slept = late > self.patience.for_an_answer;
+        if is_answered || has_slept {
+            return self.ask_for_pulse();
+        }
+        tracing::warn!("the helper process does not answer");
+        self.lose_video();
+        if let Some(run) = self.run.take() {
+            let _ = run.link.kill.send(());
+        }
+        self.start_again();
+    }
+
+    fn ask_for_pulse(&mut self) {
+        let Some(video) = &mut self.video else {
+            return;
+        };
+        let number = video.pulse.as_ref().map_or(0, |pulse| pulse.number + 1);
+        video.pulse = Some(Pulse {
+            number,
+            asked_at: Instant::now(),
+            is_answered: false,
+        });
+        self.order(ToHelper::Ping(number));
+    }
+
+    fn song_deadline(&self) -> Option<Instant> {
         let patience = self.patience;
         match &self.song {
             Some(song) if song.waits_for_pass_since.is_some() => {
@@ -317,6 +517,10 @@ impl Backup {
     }
 
     fn lose_patience(&mut self) {
+        let is_over = |at: Instant| at <= Instant::now();
+        if self.pulse_deadline().is_some_and(is_over) {
+            return self.feel_pulse();
+        }
         let song = self.song.as_ref();
         if song.is_some_and(|song| song.waits_for_pass_since.is_some()) {
             self.send_song();
@@ -328,8 +532,16 @@ impl Backup {
         }
     }
 
+    fn lose_video(&mut self) {
+        if self.video.take().is_some() {
+            self.untold.push_back(BackupNews::VideoOver(End::Broke));
+        }
+    }
+
     fn end_run(&mut self) {
-        self.video = None;
+        if self.video.take().is_some() {
+            self.untold.push_back(BackupNews::VideoOver(End::Closed));
+        }
         if let Some(song) = &mut self.song {
             song.is_loaded = false;
         }
@@ -340,7 +552,7 @@ impl Backup {
 
     fn start_again(&mut self) {
         self.run = None;
-        self.video = None;
+        self.lose_video();
         let Some(song) = &mut self.song else {
             return;
         };
@@ -453,9 +665,12 @@ impl Backup {
             FromHelper::Video { load, news } => self.hear_video(load, news),
             FromHelper::MissingWebview => {
                 let song = self.song.take().map(|song| song.load);
-                self.video = None;
+                let had_video = self.video.take().is_some();
                 self.unused_since = Instant::now();
                 self.untold.push_back(BackupNews::MissingWebview(song));
+                if had_video {
+                    self.untold.push_back(BackupNews::VideoOver(End::Closed));
+                }
             }
             FromHelper::Cookies(cookies) => {
                 if let Some(Visitor::Account(pass)) = self.run.as_ref().map(|run| &run.visitor) {
@@ -463,6 +678,12 @@ impl Backup {
                 }
             }
             FromHelper::OpenLink(url) => self.untold.push_back(BackupNews::OpenLink(url)),
+            FromHelper::Pong(number) => {
+                let pulse = self.video.as_mut().and_then(|video| video.pulse.as_mut());
+                if let Some(pulse) = pulse.filter(|pulse| pulse.number == number) {
+                    pulse.is_answered = true;
+                }
+            }
             FromHelper::Hello(_)
             | FromHelper::SignedIn { .. }
             | FromHelper::SignInRefused
@@ -578,20 +799,37 @@ impl Backup {
         };
         match news {
             VideoNews::Playing => {
-                video.is_playing = true;
-                if !video.must_pause {
-                    self.untold.push_back(BackupNews::VideoPlays);
-                }
+                video.has_sound = true;
+                video.plays = !video.must_pause;
+                video.ad = None;
             }
             VideoNews::Paused => {
-                video.is_playing = false;
-                video.must_pause = false;
+                (video.plays, video.must_pause) = (false, false);
+                video.ad = None;
+            }
+            VideoNews::At { at_ms, length_ms } => {
+                video.at = Duration::from_millis(at_ms);
+                video.length = Some(Duration::from_millis(length_ms)).filter(|it| !it.is_zero());
+            }
+            VideoNews::Ad { left_ms } => {
+                video.has_sound = true;
+                video.ad = Some(Duration::from_millis(left_ms));
+            }
+            VideoNews::NeedsOwnWindow => {
+                (video.stands, video.pulse) = (Stands::OwnWindow, None);
+                self.untold.push_back(BackupNews::VideoNeedsOwnWindow);
+            }
+            VideoNews::Ended => {
+                self.close_video();
+                self.untold.push_back(BackupNews::VideoOver(End::Ran));
             }
             VideoNews::Closed => {
                 self.video = None;
                 self.unused_since = Instant::now();
+                self.untold.push_back(BackupNews::VideoOver(End::Closed));
             }
         }
+        self.untold.push_back(BackupNews::Changed);
     }
 }
 

@@ -25,10 +25,10 @@ use crate::{
     router::{LIKED, Part, Route},
 };
 
-const OWN_LIST: &str = "PLmine";
+pub(super) const OWN_LIST: &str = "PLmine";
 const IDS: [&str; 4] = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd"];
 
-fn list(id: &str) -> PlaylistId {
+pub(super) fn list(id: &str) -> PlaylistId {
     PlaylistId::parse(id).unwrap()
 }
 
@@ -109,7 +109,7 @@ fn own_route() -> Route {
     Route::Page(page_link(&format!("VL{OWN_LIST}")))
 }
 
-async fn signed_in(cx: &mut TestAppContext) -> Stand {
+pub(super) async fn signed_in(cx: &mut TestAppContext) -> Stand {
     signed_in_with(own_playlists(), cx).await
 }
 
@@ -127,7 +127,7 @@ pub(super) async fn signed_in_with(playlists: Page, cx: &mut TestAppContext) -> 
     stand
 }
 
-fn route(cx: &mut TestAppContext) -> Option<Route> {
+pub(super) fn route(cx: &mut TestAppContext) -> Option<Route> {
     cx.update(|cx| Desk::of(cx).router.read(cx).route().cloned())
 }
 
@@ -316,7 +316,6 @@ async fn a_change_that_failed_shows_the_playlist_as_it_is(cx: &mut TestAppContex
 async fn the_queue_becomes_a_playlist(cx: &mut TestAppContext) {
     let stand = Stand::new(cx).await;
     stand.queue(&IDS[..2], cx);
-    stand.press(&["q"], cx);
     stand.act(cx, |window, cx| window.click("save-queue", cx));
     stand.see("notice-button", cx).await;
     stand.clerk.sign_in_someone();
@@ -438,7 +437,7 @@ async fn private_mode_shows_and_leaves_the_account_out(cx: &mut TestAppContext) 
         filter: None,
     };
     stand.open(search, cx).await;
-    let own_chip = ("chip", 8usize);
+    let own_chip = ("chip", 9usize);
     stand.act(cx, |window, _| window.find(own_chip));
     cx.update(|cx| crate::views::account::set_private(true, cx));
     cx.run_until_parked();

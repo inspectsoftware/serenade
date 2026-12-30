@@ -1,4 +1,4 @@
-use std::error::Error;
+use std::{cell::RefCell, error::Error, rc::Rc};
 
 use gpui_kit::{
     AnyWindowHandle, App, AppContext, Bounds, Entity, GraphicalEnvironment, Pixels, QuitMode,
@@ -10,9 +10,10 @@ use crate::{
     arrangement::{Dialog, Mini, Presence},
     desk::Desk,
     frame::SMALLEST_WINDOW,
+    playing::in_words,
     texts,
     theme::Look,
-    views::{dialog, mini, shell::Shell},
+    views::{dialog, mini, shell::Shell, video_frame::close_video_inside},
     window_memory::WindowMemory,
 };
 
@@ -57,13 +58,42 @@ pub fn open(cx: &mut App) -> Task<Result<(), Failure>> {
     Desk::arrange(cx, |arrangement| arrangement.presence = Presence::Shown);
     let options = options(cx);
     let opening = open_any(options, cx, |window, cx| {
-        window.set_window_title(brand::NAME);
+        follow_song(window, cx);
         window.on_window_should_close(cx, may_close);
         #[cfg(feature = "workbench")]
         crate::workbench::tell_when_ready(window);
         cx.new(|cx| Shell::new(window, cx))
     });
     cx.background_spawn(async move { opening.await.map(drop) })
+}
+
+/// Names the window after what plays. Windows shows that name above the taskbar.
+pub fn follow_song(window: &mut Window, cx: &mut App) {
+    let desk = Desk::of(cx);
+    let (playing, preferences) = (desk.playing.clone(), desk.preferences.clone());
+    let shown = Rc::new(RefCell::new(String::new()));
+    let rename = move |window: &mut Window, cx: &App| {
+        let title = title(cx);
+        if *shown.borrow() != title {
+            window.set_window_title(&title);
+            shown.replace(title);
+        }
+    };
+    rename(window, cx);
+    let look = rename.clone();
+    window
+        .observe(&playing, cx, move |_, window, cx| look(window, cx))
+        .detach();
+    window
+        .observe(&preferences, cx, move |_, window, cx| rename(window, cx))
+        .detach();
+}
+
+pub fn title(cx: &App) -> String {
+    let desk = Desk::of(cx);
+    let song = desk.playing.read(cx).song();
+    let song = song.filter(|_| !desk.preferences.read(cx).settings().is_private);
+    song.map_or_else(|| brand::NAME.to_owned(), |song| in_words(song))
 }
 
 fn options(cx: &App) -> WindowOptions {
@@ -155,6 +185,7 @@ pub fn hide(window: &mut Window, cx: &mut App) {
     if Desk::of(cx).arrangement.read(cx).presence != Presence::Shown {
         return;
     }
+    close_video_inside(cx);
     remember(window, cx);
     Desk::arrange(cx, |arrangement| {
         arrangement.presence = Presence::Hidden;

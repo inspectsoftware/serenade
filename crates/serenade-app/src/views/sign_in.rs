@@ -16,7 +16,10 @@ use crate::{
     registry::SignInEnd,
     texts,
     theme::Look,
-    ui::{Button, EdgeExt, Icon, SpokenExt, heading, prose, scrolling, text_button, u},
+    ui::{
+        Button, EdgeExt, Icon, Space, SpokenExt, TextSize, heading, prose, scrolling, text_button,
+        u,
+    },
 };
 
 /// With a fixed number of rows the Tab key leaves the field instead of writing a tab.
@@ -84,7 +87,7 @@ impl SignInView {
             return div()
                 .flex()
                 .items_center()
-                .gap(u(14.0))
+                .gap(Space::Part)
                 .child(
                     Button::new("stop-sign-in", texts::cancel())
                         .press(|_, _, cx| household::with(cx, |it, cx| it.stop_sign_in(cx))),
@@ -100,7 +103,7 @@ impl SignInView {
         div()
             .flex()
             .flex_col()
-            .gap(u(14.0))
+            .gap(Space::Part)
             .children(household.last_sign_in().and_then(outcome).map(|text| {
                 said(Role::Alert, text)
                     .text_color(Look::of(cx).accent)
@@ -110,7 +113,7 @@ impl SignInView {
             .child(
                 div()
                     .flex()
-                    .gap(u(8.0))
+                    .gap(Space::Near)
                     .child(start)
                     .when(needs_webview, |buttons| {
                         buttons.child(
@@ -136,7 +139,7 @@ impl SignInView {
         let steps = steps.into_iter().enumerate().map(|(number, step)| {
             div()
                 .flex()
-                .gap(u(10.0))
+                .gap(Space::Near)
                 .child(
                     div()
                         .w(u(18.0))
@@ -149,12 +152,12 @@ impl SignInView {
         div()
             .flex()
             .flex_col()
-            .gap(u(10.0))
+            .gap(Space::Near)
             .children(steps)
             .child(
                 div()
-                    .mt(u(4.0))
-                    .p(u(4.0))
+                    .mt(Space::Tight)
+                    .p(Space::Tight)
                     .rounded(u(corners))
                     .bg(raised.opacity(0.7))
                     .edged(look)
@@ -186,7 +189,7 @@ impl Render for SignInView {
         let other_way = self.shows_other_way.then(|| self.other_way(window, cx));
         let muted = Look::of(cx).muted;
         let small = |text: SharedString| {
-            let small = div().text_size(u(13.0)).text_color(muted);
+            let small = div().text_size(TextSize::Note).text_color(muted);
             small.child(prose(text))
         };
         let toggle = cx.listener(|view, _, _, cx| {
@@ -201,18 +204,18 @@ impl Render for SignInView {
             .size_full();
         scrolling(area, "sign-in-scroll", window, cx)
             .test_support()
-            .px(u(24.0))
-            .pt(u(22.0))
-            .pb(u(24.0))
+            .px(Space::Wide)
+            .pt(Space::Wide)
+            .pb(Space::Wide)
             .child(
                 div()
                     .max_w(u(600.0))
                     .flex()
                     .flex_col()
-                    .gap(u(18.0))
+                    .gap(Space::Block)
                     .child(
                         div()
-                            .text_size(u(30.0))
+                            .text_size(TextSize::Page)
                             .line_height(u(36.0))
                             .font_weight(FontWeight::BOLD)
                             .child(heading(texts::sign_in())),

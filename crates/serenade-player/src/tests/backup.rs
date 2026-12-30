@@ -6,14 +6,17 @@ use std::{
 
 use serenade_audio::PlayState;
 use serenade_core::{
-    VideoId, Volume,
+    Volume,
     catalogue::Song,
-    helper::{Consent, Doing, FromHelper, PlayerNews, PlayerReport, ToHelper, VideoNews},
+    helper::{Consent, Doing, FromHelper, PlayerNews, PlayerReport, ToHelper},
     provider::{Reason, ResolveError},
     stream::{LoadId, WayId},
 };
 use serenade_testkit::{FRAMES_IN_A, FakeProvider};
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::{
+    mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
+    oneshot,
+};
 
 use super::{LONGEST, Rig, SHORT_PATIENCE, assert_about, songs};
 use crate::{Command, Link, Message, StartHelper};
@@ -29,6 +32,7 @@ struct State {
     cannot_start: bool,
     orders: Option<UnboundedReceiver<ToHelper>>,
     news: Option<UnboundedSender<FromHelper>>,
+    killed: Option<oneshot::Receiver<()>>,
 }
 
 impl FakeHelper {
@@ -44,7 +48,13 @@ impl FakeHelper {
             state.starts += 1;
             state.orders = Some(taken);
             state.news = Some(news);
-            Ok(Link { orders, news: told })
+            let (kill, killed) = oneshot::channel();
+            state.killed = Some(killed);
+            Ok(Link {
+                orders,
+                news: told,
+                kill,
+            })
         })
     }
 
@@ -59,6 +69,18 @@ impl FakeHelper {
     pub(super) fn is_running(&self) -> bool {
         let state = self.lock();
         state.orders.as_ref().is_some_and(|it| !it.is_closed())
+    }
+
+    pub(super) fn cannot_start(&self) {
+        self.lock().cannot_start = true;
+    }
+
+    pub(super) fn is_killed(&self) -> bool {
+        let mut state = self.lock();
+        state
+            .killed
+            .as_mut()
+            .is_some_and(|it| it.try_recv().is_ok())
     }
 
     pub(super) fn crash(&self) {
@@ -122,13 +144,6 @@ impl FakeHelper {
             _ => None,
         })
     }
-
-    pub(super) fn opened_video(&self) -> LoadId {
-        self.order_that(|order| match order {
-            ToHelper::OpenVideo { load, .. } => Some(load),
-            _ => None,
-        })
-    }
 }
 
 impl Rig<FakeProvider> {
@@ -150,15 +165,6 @@ impl Rig<FakeProvider> {
 
     pub(super) fn until_at(&self, wanted: Duration) {
         self.until(&format!("{wanted:?}"), |_| self.position().at == wanted);
-    }
-
-    pub(super) fn open_video(&self) -> LoadId {
-        self.send(Command::OpenVideo {
-            video: VideoId::parse("K0HSD_i2DvA").unwrap(),
-            from: Duration::ZERO,
-            title: "Around the World".to_owned(),
-        });
-        self.helper.opened_video()
     }
 }
 
@@ -360,43 +366,4 @@ fn the_volume_sounds_the_same_on_both_decks() {
     rig.send(Command::Mute(true));
     assert_eq!(rig.helper.next_order(), ToHelper::Volume(1));
     assert_eq!(rig.helper.next_order(), ToHelper::Volume(0));
-}
-
-#[test]
-fn whoever_started_last_plays() {
-    let rig = Rig::slow();
-    let songs = songs(1);
-    rig.playable(&songs);
-    rig.play(&songs);
-    rig.until_state(PlayState::Playing);
-    let video = rig.open_video();
-    let tell = |news| rig.helper.tell(FromHelper::Video { load: video, news });
-    rig.until_state(PlayState::Paused);
-    tell(VideoNews::Playing);
-    std::thread::sleep(Duration::from_millis(50));
-    rig.send(Command::Play);
-    rig.helper
-        .order_that(|order| (order == ToHelper::PauseVideo).then_some(()));
-    tell(VideoNews::Playing);
-    rig.until_state(PlayState::Playing);
-    std::thread::sleep(Duration::from_millis(50));
-    assert_eq!(rig.view().now.state, PlayState::Playing);
-    tell(VideoNews::Paused);
-    tell(VideoNews::Playing);
-    rig.until_state(PlayState::Paused);
-    assert!(rig.helper.is_running());
-    tell(VideoNews::Closed);
-    rig.until_helper("the helper ends", |helper| !helper.is_running());
-}
-
-#[test]
-fn a_video_without_a_helper_says_so() {
-    let mut rig = Rig::new();
-    rig.helper.lock().cannot_start = true;
-    rig.send(Command::OpenVideo {
-        video: VideoId::parse("K0HSD_i2DvA").unwrap(),
-        from: Duration::ZERO,
-        title: String::new(),
-    });
-    assert_eq!(rig.message(), Message::CannotOpenVideo);
 }

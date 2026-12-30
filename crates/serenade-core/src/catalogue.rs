@@ -166,15 +166,14 @@ impl Song {
 
     /// Whether this can be heard in the place of a music video of the same song.
     pub fn can_stand_for(&self, video: &Self) -> bool {
-        let is_as_long = self.lengths_apart(video) <= LENGTHS_DIFFER_BY;
+        let is_as_long = self
+            .lengths_apart(video)
+            .is_none_or(|apart| apart <= LENGTHS_DIFFER_BY);
         self.kind == SongKind::Song && self.playable && is_as_long
     }
 
-    fn lengths_apart(&self, other: &Self) -> Duration {
-        match (self.duration, other.duration) {
-            (Some(one), Some(other)) => one.abs_diff(other),
-            _ => Duration::ZERO,
-        }
+    fn lengths_apart(&self, other: &Self) -> Option<Duration> {
+        Some(self.duration?.abs_diff(other.duration?))
     }
 }
 
@@ -187,18 +186,23 @@ impl Found {
         })
     }
 
-    /// A video by the artist of this song that is named like it, best with the same name.
+    /// The music video of this song: by its artist and no other version, with the same name, or
+    /// else with a similar name and about as long.
     pub fn video_of<'a>(&'a self, song: &'a Song) -> Option<&'a Song> {
         let artist = &song.artists.first()?.name;
         let title = names::title(&song.title, artist);
-        let videos = self.by(artist, SongKind::Video);
-        let fitting: Vec<_> = videos
-            .filter(|(name, _)| names::are_alike(name, &title))
-            .collect();
-        let exact = fitting
-            .iter()
-            .find(|(name, _)| names::are_same(name, &title));
-        exact.or(fitting.first()).map(|(_, video)| *video)
+        let videos = || {
+            let videos = self.by(artist, SongKind::Video);
+            videos.filter(|(_, video)| !names::remakes(&video.title, &song.title, artist))
+        };
+        let is_as_long = |video: &Song| {
+            let apart = song.lengths_apart(video);
+            apart.is_some_and(|apart| apart <= LENGTHS_DIFFER_BY)
+        };
+        let same = videos().find(|(name, _)| names::are_same(name, &title));
+        let similar =
+            || videos().find(|(name, video)| names::are_alike(name, &title) && is_as_long(video));
+        same.or_else(similar).map(|(_, video)| video)
     }
 
     /// The song of this music video as it is on an album: by the same artist, with the same
@@ -220,7 +224,7 @@ impl Found {
     ) -> impl Iterator<Item = (String, &'a Song)> {
         let songs = self.songs().filter(move |song| {
             let mut artists = song.artists.iter();
-            song.kind == kind && artists.any(|by| names::are_same(&by.name, artist))
+            song.kind == kind && artists.any(|by| names::are_same_artist(&by.name, artist))
         });
         songs.map(move |song| (names::title(&song.title, artist), song))
     }
@@ -391,32 +395,52 @@ mod tests {
         assert_eq!(version(video("Song in the Rain", 200)), None);
     }
 
+    fn chosen_video(wanted: &Song, videos: Vec<Song>) -> Option<char> {
+        let found = found(videos);
+        let video = found.video_of(wanted)?;
+        video.id.as_str().chars().next()
+    }
+
     #[test]
-    fn a_song_finds_its_video_even_if_the_name_says_more() {
+    fn a_song_finds_its_video_by_its_name_first() {
         let wanted = song("sssssssssss", SongKind::Song, "Song", "Band", 200);
-        let live = || {
-            song(
-                "aaaaaaaaaaa",
-                SongKind::Video,
-                "Song in the Rain",
-                "Band",
-                0,
-            )
-        };
-        let exact = song(
-            "bbbbbbbbbbb",
-            SongKind::Video,
-            "Song [Official Video]",
-            "Band",
-            0,
-        );
-        let video = |songs| {
-            let found = found(songs);
-            found.video_of(&wanted).map(|video| video.id.clone())
-        };
-        assert_eq!(video(vec![live(), exact.clone()]), Some(exact.id));
-        assert_eq!(video(vec![live()]), Some(live().id));
-        assert_eq!(video(vec![wanted.clone()]), None);
+        let video = |id, title, seconds| song(id, SongKind::Video, title, "Band", seconds);
+        let longer_name = video("aaaaaaaaaaa", "「Song」 Song in the Rain", 205);
+        let much_shorter = video("bbbbbbbbbbb", "Band - Song [Official Video]", 120);
+        let choose = |videos| chosen_video(&wanted, videos);
+        assert_eq!(choose(vec![longer_name.clone(), much_shorter]), Some('b'));
+        assert_eq!(choose(vec![longer_name]), Some('a'));
+        assert_eq!(choose(vec![wanted.clone()]), None);
+        for seconds in [0, 150] {
+            let another = video("ccccccccccc", "Song in the Rain", seconds);
+            assert_eq!(choose(vec![another]), None, "{seconds}");
+        }
+        let by_label = song("ddddddddddd", SongKind::Video, "Song", "BandVEVO", 200);
+        assert_eq!(choose(vec![by_label]), Some('d'));
+    }
+
+    #[test]
+    fn other_versions_are_not_the_video_of_a_song() {
+        let band = "Three Days Grace";
+        let title = "Animal I Have Become";
+        let wanted = song("sssssssssss", SongKind::Song, title, band, 231);
+        let nightcore = "「Nightcore」 Animal I Have Become - Three Days Grace ♡ (Lyrics)";
+        for seconds in [206, 231] {
+            let nightcore = song("nnnnnnnnnnn", SongKind::Video, nightcore, band, seconds);
+            assert_eq!(chosen_video(&wanted, vec![nightcore]), None);
+        }
+        let live = song("sssssssssss", SongKind::Song, "Song (Live)", "Band", 200);
+        let title = "Band - Song (Live) [Official Video]";
+        let video = song("lllllllllll", SongKind::Video, title, "Band", 0);
+        assert_eq!(chosen_video(&live, vec![video]), Some('l'));
+    }
+
+    #[test]
+    fn a_video_named_in_two_scripts_is_found() {
+        let wanted = song("sssssssssss", SongKind::Song, "Usseewa", "Ado", 204);
+        let title = "【Ado】うっせぇわ (Usseewa)";
+        let video = song("aaaaaaaaaaa", SongKind::Video, title, "Ado", 208);
+        assert_eq!(chosen_video(&wanted, vec![video]), Some('a'));
     }
 
     #[test]

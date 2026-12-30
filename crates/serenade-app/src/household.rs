@@ -4,7 +4,7 @@ use gpui_kit::{App, Context, EventEmitter, Task, WeakEntity};
 use serenade_core::{
     PlaylistId, VideoId,
     account::{AccountId, Opinion, Tie, Visibility, Wish},
-    catalogue::{Collection, CollectionKind, Item, Page, PageLink, Song},
+    catalogue::{Collection, CollectionKind, Item, Page, PageLink, Song, SongKind},
 };
 use serenade_innertube::{Added, NewPlaylist, PlaylistEdit, SolverState};
 use serenade_player::{Command, Order};
@@ -13,7 +13,7 @@ use serenade_services::{Account, AccountNews, AccountsView};
 use crate::{
     catalogue::{Answer, Catalogue, Trouble},
     desk::Desk,
-    downloads,
+    downloads, from_youtube,
     notices::Notice,
     playing::describe,
     registry::{Reception, Registry, SignInEnd},
@@ -133,6 +133,11 @@ impl Household {
 
     pub fn playlists(&self) -> &[Collection] {
         &self.playlists
+    }
+
+    #[cfg(feature = "workbench")]
+    pub fn borrow_playlists(&mut self, playlists: Vec<Collection>) {
+        self.playlists = playlists;
     }
 
     pub fn own_playlists(&self) -> impl Iterator<Item = (&PlaylistId, &str)> {
@@ -286,6 +291,43 @@ impl Household {
                 Err(trouble) => {
                     let why = describe(&trouble).to_string();
                     Notice::problem(texts::cannot_add_to_playlist(title, why)).show(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Asks first whether YouTube Music counts a video as music. Its playlists hide all others,
+    /// so those are kept on this PC instead.
+    pub fn with_music(
+        &self,
+        song: &Song,
+        title: String,
+        add: impl FnOnce(&mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if song.kind != SongKind::Video {
+            cx.defer(add);
+            return;
+        }
+        let song = song.clone();
+        let listener = self.signed_in().map(|account| account.id);
+        let answer = self.catalogue.is_music(&song.id);
+        cx.spawn(async move |household, cx| {
+            let answer = answer.await;
+            let Ok(now) = household.read_with(cx, |household, _| {
+                household.signed_in().map(|account| account.id)
+            }) else {
+                return;
+            };
+            cx.update(|cx| {
+                if now != listener {
+                    let why = describe(&Trouble::NeedsAccount).to_string();
+                    Notice::problem(texts::cannot_add_to_playlist(title, why)).show(cx);
+                } else if answer == Ok(false) {
+                    from_youtube::save_instead(&song, cx);
+                } else {
+                    add(cx);
                 }
             });
         })

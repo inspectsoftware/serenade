@@ -293,6 +293,29 @@ async fn private_searches_and_those_of_the_app_carry_no_account() {
 }
 
 #[tokio::test]
+async fn youtube_does_not_learn_who_searches_it() {
+    let (server, tube, _) = signed_in().await;
+    let videos = json!({"contents": [{"itemSectionRenderer": {"contents": []}}]});
+    Mock::given(path("/www.youtube.com/youtubei/v1/search"))
+        .respond_with(answers(videos))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let filter = Some(SearchFilter::YouTube);
+    tube.search("a song", filter).await.unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let search = requests.last().unwrap();
+    for name in [
+        "cookie",
+        "authorization",
+        "x-goog-authuser",
+        "x-goog-visitor-id",
+    ] {
+        assert!(!search.headers.contains_key(name), "{name}");
+    }
+}
+
+#[tokio::test]
 async fn a_long_new_playlist_is_filled_in_parts() {
     let (server, tube, _) = signed_in().await;
     asks("playlist/create")

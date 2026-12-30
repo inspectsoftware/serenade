@@ -6,6 +6,7 @@ use serenade_core::{
     catalogue::{Named, Song, UpNext},
     cuts::{Cuts, Part},
     effects::Tune,
+    helper::VideoPlace,
     provider::{ResolveError, SimilarTo, StreamProvider, Tried},
     queue::{EntryId, Queue, Repeat},
     rules::Rules,
@@ -76,10 +77,19 @@ pub enum Command {
     ListDevices,
     LookForFixes,
     OpenVideo {
-        video: VideoId,
+        video: Arc<Song>,
+        /// The song in the queue whose video this is, if it is that one.
+        of: VideoId,
         from: Duration,
-        title: String,
+        stands: Stands,
     },
+    /// Shows the open video in the app's window, or in a window of its own.
+    StandVideo(Stands),
+    /// Tells where in the app's window there is room for the video.
+    PlaceVideo(VideoPlace),
+    /// The app itself wants the keys, and not the page of the video.
+    LeaveVideoKeyboard,
+    CloseVideo,
 }
 
 #[derive(Clone, Debug)]
@@ -88,9 +98,25 @@ pub struct View {
     pub now: Now,
 }
 
+/// A music video that is open instead of the song from the queue.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Watched {
+    pub song: Arc<Song>,
+    pub stands: Stands,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stands {
+    #[default]
+    Inside,
+    OwnWindow,
+}
+
+/// What can be heard now. While a video is open, its state, length and ad stand here.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Now {
     pub state: PlayState,
+    pub watched: Option<Watched>,
     pub duration: Option<Duration>,
     pub cuts: Cuts,
     pub way: Option<WayId>,
@@ -106,6 +132,7 @@ pub struct Now {
     pub devices: Vec<Device>,
 }
 
+/// How far the song or the open video is. A video belongs to no entry.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Position {
     pub entry: Option<EntryId>,
@@ -139,6 +166,8 @@ pub enum Message {
     AsksConsent,
     NoConsent(Arc<Song>),
     CannotOpenVideo,
+    VideoNeedsOwnWindow,
+    VideoBroke,
     OpenLink(Url),
 }
 
@@ -216,6 +245,7 @@ impl Player {
                 Some(_) => PlayState::Paused,
                 None => PlayState::Idle,
             },
+            watched: None,
             duration: None,
             cuts: Cuts::default(),
             way: None,

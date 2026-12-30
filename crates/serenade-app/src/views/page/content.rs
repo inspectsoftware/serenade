@@ -1,12 +1,17 @@
+use std::collections::HashSet;
+
 use serenade_core::{
+    VideoId,
     catalogue::{
-        Category, CollectionKind, Continuation, Found, Header, Item, Page, PageLink, Shelf, Song,
-        SongKind,
+        Category, CollectionKind, Continuation, Found, Header, Item, Page, Shelf, Song, SongKind,
     },
     settings::ListKind,
 };
+use serenade_innertube::request::catalogue::SearchFilter;
 
-use crate::router::Route;
+use crate::{router::Route, texts};
+
+const VIDEOS_BELOW_A_SEARCH: usize = 5;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Content {
@@ -22,7 +27,7 @@ pub struct Content {
 pub struct Section {
     pub title: Option<String>,
     pub is_best: bool,
-    pub more: Option<PageLink>,
+    pub more: Option<Route>,
     pub items: Vec<Item>,
     pub next: Option<Continuation>,
     pub layout: Layout,
@@ -66,7 +71,7 @@ pub fn list_kind(route: &Route) -> Option<ListKind> {
         Route::Charts => return Some(ListKind::Charts),
         Route::Search { .. } => return Some(ListKind::Search),
         Route::Library(_) => return Some(ListKind::Library),
-        Route::Liked => return Some(ListKind::Playlist),
+        Route::Liked | Route::SavedFromYouTube => return Some(ListKind::Playlist),
         Route::Downloads => return Some(ListKind::Downloads),
         Route::Page(link) => link,
         _ => return None,
@@ -126,8 +131,33 @@ impl Content {
     }
 
     pub fn add(&mut self, more: Self) {
+        let from_youtube = self.take_from_youtube();
         self.sections.extend(more.sections);
+        self.sections.extend(from_youtube);
         self.next = more.next;
+    }
+
+    pub fn end_with_youtube(&mut self, text: &str, videos: Vec<Item>) {
+        self.take_from_youtube();
+        let known: HashSet<_> = self.sections.iter().flat_map(Section::song_ids).collect();
+        let is_new = |item: &Item| song_id(item).is_some_and(|id| !known.contains(id));
+        let videos = videos.into_iter().filter(is_new);
+        let videos: Vec<_> = videos.take(VIDEOS_BELOW_A_SEARCH).collect();
+        if videos.is_empty() {
+            return;
+        }
+        self.sections.push(Section {
+            title: Some(texts::more_from_youtube().to_string()),
+            more: Some(Route::Search {
+                text: text.to_owned(),
+                filter: Some(SearchFilter::YouTube),
+            }),
+            ..Section::untitled(videos)
+        });
+    }
+
+    fn take_from_youtube(&mut self) -> Option<Section> {
+        self.sections.pop_if(|last| last.leads_to_youtube())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -141,7 +171,7 @@ impl Section {
         let layout = layout_of(&shelf.items, kind, is_only);
         Self {
             title: shelf.title,
-            more: shelf.more,
+            more: shelf.more.map(Route::from),
             next: shelf.next,
             layout,
             ..Self::untitled(shelf.items)
@@ -159,6 +189,27 @@ impl Section {
             sorted: None,
             can_retry: false,
         }
+    }
+
+    fn leads_to_youtube(&self) -> bool {
+        matches!(
+            self.more,
+            Some(Route::Search {
+                filter: Some(SearchFilter::YouTube),
+                ..
+            })
+        )
+    }
+
+    fn song_ids(&self) -> impl Iterator<Item = &VideoId> {
+        self.items.iter().filter_map(song_id)
+    }
+
+    /// Search results come in pages that repeat some of the earlier ones.
+    pub fn add_new(&mut self, items: Vec<Item>) {
+        let known: HashSet<_> = self.song_ids().cloned().collect();
+        let is_new = |item: &Item| song_id(item).is_none_or(|id| !known.contains(id));
+        self.items.extend(items.into_iter().filter(is_new));
     }
 
     pub fn item(&self, place: usize) -> Option<&Item> {
@@ -302,6 +353,13 @@ fn layout_of(items: &[Item], kind: Option<ListKind>, is_only: bool) -> Layout {
     }
 }
 
+fn song_id(item: &Item) -> Option<&VideoId> {
+    match item {
+        Item::Song(song) => Some(&song.id),
+        _ => None,
+    }
+}
+
 pub fn is_round(item: &Item) -> bool {
     matches!(item, Item::Collection(collection) if collection.kind == CollectionKind::Artist)
 }
@@ -310,7 +368,10 @@ pub fn is_round(item: &Item) -> bool {
 mod tests {
     use std::time::Duration;
 
-    use serenade_core::{PageId, catalogue::Named};
+    use serenade_core::{
+        PageId,
+        catalogue::{Named, PageLink},
+    };
     use serenade_innertube::parse;
     use serenade_testkit::{fixture, song};
 
@@ -366,6 +427,43 @@ mod tests {
         assert_eq!(layouts(&Content::from_found(albums)), [cards]);
         let nothing = parse::search(&fixture("search_nothing")).unwrap();
         assert!(Content::from_found(nothing).is_empty());
+    }
+
+    #[test]
+    fn a_search_ends_with_new_videos_of_youtube() {
+        let ids = |content: &Content| -> Vec<String> {
+            let last = content.sections.last().unwrap();
+            last.song_ids().map(|id| id.as_str().to_owned()).collect()
+        };
+        let video = |id: &str| Item::Song(song(id));
+        let new: Vec<_> = (0..9).map(|number| format!("{number:011}")).collect();
+        let mut content = Content::from_found(parse::search(&fixture("search")).unwrap());
+        let above = content.sections.len();
+        let known = content.sections[1].song_ids().next().unwrap().to_string();
+        let videos = || {
+            let new = new.iter().map(|id| video(id));
+            [video(&known)].into_iter().chain(new).collect()
+        };
+        content.end_with_youtube("queen", videos());
+        assert_eq!(ids(&content), new[..5]);
+        content.end_with_youtube("queen", videos());
+        assert_eq!(content.sections.len(), above + 1);
+        content.add(Content {
+            sections: vec![Section::untitled(vec![video("aaaaaaaaaaa")])],
+            ..Content::default()
+        });
+        assert_eq!(content.sections.len(), above + 2);
+        assert_eq!(ids(&content), new[..5]);
+        content.end_with_youtube("queen", vec![video(&known)]);
+        assert_eq!(content.sections.len(), above + 1);
+    }
+
+    #[test]
+    fn repeated_results_are_shown_once() {
+        let video = |id: &str| Item::Song(song(id));
+        let mut section = Section::untitled(vec![video("aaaaaaaaaaa")]);
+        section.add_new(vec![video("aaaaaaaaaaa"), video("bbbbbbbbbbb")]);
+        assert_eq!(section.items.len(), 2);
     }
 
     #[test]

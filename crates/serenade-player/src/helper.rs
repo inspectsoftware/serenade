@@ -12,7 +12,10 @@ use serenade_win::Job;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, Command},
-    sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
+    sync::{
+        mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
+        oneshot,
+    },
     time::{Instant, sleep, timeout},
 };
 
@@ -24,6 +27,8 @@ const LOOK_EVERY: Duration = Duration::from_millis(50);
 pub struct Link {
     pub orders: UnboundedSender<ToHelper>,
     pub news: UnboundedReceiver<FromHelper>,
+    /// Ends a helper that does not answer any more, without waiting for it.
+    pub kill: oneshot::Sender<()>,
 }
 
 pub type StartHelper = Arc<dyn Fn() -> io::Result<Link> + Send + Sync>;
@@ -48,14 +53,20 @@ pub fn helper_beside_this_app(data: PathBuf) -> StartHelper {
         let input = process.stdin.take().ok_or(io::ErrorKind::BrokenPipe)?;
         let (orders, arriving) = unbounded_channel();
         let (tell, news) = unbounded_channel();
+        let (kill, killed) = oneshot::channel();
         orders.send(ToHelper::Hello(PROTOCOL)).ok();
         tokio::spawn(async move {
-            if let Err(error) = talk(&mut process, input, arriving, tell).await {
-                tracing::warn!(%error, "the helper process stopped listening");
+            tokio::select! {
+                told = talk(&mut process, input, arriving, tell) => {
+                    if let Err(error) = told {
+                        tracing::warn!(%error, "the helper process stopped listening");
+                    }
+                    end(process, job).await;
+                }
+                Ok(()) = killed => {}
             }
-            end(process, job).await;
         });
-        Ok(Link { orders, news })
+        Ok(Link { orders, news, kill })
     })
 }
 

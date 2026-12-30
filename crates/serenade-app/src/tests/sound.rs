@@ -243,7 +243,7 @@ async fn the_sound_panel_opens_in_the_smallest_window(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 async fn speed_and_sleep_leave_room_for_the_rest_of_the_footer(cx: &mut TestAppContext) {
-    for width in [760.0, 820.0, 900.0, 1060.0] {
+    for width in [674.0, 760.0, 820.0, 854.0, 900.0, 1060.0] {
         let stand = Stand::sized([width, 600.0], cx).await;
         stand.queue(&["aaaaaaaaaaa"], cx);
         stand.tune_is(tune(125, -2), cx);

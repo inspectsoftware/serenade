@@ -4,6 +4,7 @@ use super::{
     content::{Column, Content, Layout, Section},
     downloads::STATE,
 };
+use crate::ui::TextSize;
 
 pub const GAP: f32 = 16.0;
 pub const PICK_GAP: f32 = 14.0;
@@ -17,15 +18,15 @@ pub const CARD_TEXT: f32 = 50.0;
 pub const ABOUT_LINE: f32 = 20.0;
 pub const BEST: f32 = 112.0;
 
-const LARGEST_CARD: f32 = 168.0;
+const LARGEST_CARD: f32 = 160.0;
 const LARGEST_WIDE_CARD: f32 = 260.0;
-const LEAST_PICK: f32 = 240.0;
+const LEAST_PICK: f32 = 272.0;
 const LEAST_TILE: f32 = 150.0;
 const TILE_ROWS_IN_SHELF: usize = 3;
 const TITLE: f32 = 44.0;
 pub const UNDER_SECTION: f32 = 24.0;
 const CHIPS: f32 = 52.0;
-const ABOVE_PAGE: f32 = 22.0;
+const ABOVE_PAGE: f32 = 24.0;
 pub const PLAIN_HEADER: f32 = 40.0;
 const HEADER_LABELS_FIT: f32 = 700.0;
 const LARGE_HEADER_FITS: f32 = 560.0;
@@ -105,7 +106,7 @@ pub struct HeaderShape {
     pub height: f32,
     pub cover: f32,
     pub gap: f32,
-    pub title: f32,
+    pub title: TextSize,
     pub has_labels: bool,
     pub has_every_button: bool,
 }
@@ -118,7 +119,7 @@ impl HeaderShape {
                 height: 180.0,
                 cover: 180.0,
                 gap: 22.0,
-                title: 30.0,
+                title: TextSize::Page,
                 has_labels: width >= HEADER_LABELS_FIT,
                 has_every_button,
             };
@@ -127,7 +128,7 @@ impl HeaderShape {
             height: 144.0,
             cover: if has_every_button { 144.0 } else { 96.0 },
             gap: if has_every_button { 22.0 } else { 16.0 },
-            title: 24.0,
+            title: TextSize::Title,
             has_labels: false,
             has_every_button,
         }
@@ -139,8 +140,8 @@ impl Columns {
         Self {
             artist: section.has(Column::Artist) && width >= 380.0,
             album: !is_album && section.has(Column::Album) && width >= 620.0,
-            plays: section.has(Column::Plays) && width >= 520.0,
-            length: section.has(Column::Length),
+            plays: section.has(Column::Plays) && width >= 560.0,
+            length: section.has(Column::Length) && width >= 360.0,
         }
     }
 }
@@ -352,7 +353,13 @@ mod tests {
     use serenade_testkit::fixture;
 
     use super::*;
-    use crate::{router::Route, views::page::content::list_kind};
+    use crate::{
+        router::Route,
+        views::page::{
+            content::list_kind,
+            items::{HEART, LENGTH, MORE, PLAYS},
+        },
+    };
 
     const ROOM: Room = Room {
         width: 506.0,
@@ -377,7 +384,31 @@ mod tests {
     fn cards_keep_a_good_size_at_every_width() {
         for width in (300..4000).map(|width| width as f32) {
             let card = cell(width, card_columns(width, false), GAP);
-            assert!((106.0..=LARGEST_CARD).contains(&card), "{width}: {card}");
+            assert!((100.0..=LARGEST_CARD).contains(&card), "{width}: {card}");
+        }
+    }
+
+    #[test]
+    fn titles_of_songs_keep_enough_room() {
+        const PADDING: f32 = 16.0;
+        const START: f32 = 44.0;
+        const GAP_IN_ROW: f32 = 12.0;
+        const LEAST_TITLE: f32 = 90.0;
+        let room = |width: f32, others: &[f32]| {
+            let others = others.iter().map(|other| other + GAP_IN_ROW);
+            width - PADDING - others.sum::<f32>()
+        };
+        for width in (320..4000).map(|width| width as f32) {
+            let pick = cell(width, pick_columns(width), PICK_GAP);
+            assert!(room(pick, &[START, HEART, MORE]) >= LEAST_TITLE, "{width}");
+        }
+        let album = content("album", "MPREb_K8qWMWVqXGi");
+        for width in (320..620).map(|width| width as f32) {
+            let columns = Columns::fitting(&album.sections[0], width, true);
+            let mut others = vec![START, HEART, HEART, MORE];
+            others.extend(columns.length.then_some(LENGTH));
+            others.extend(columns.plays.then_some(PLAYS));
+            assert!(room(width, &others) >= LEAST_TITLE, "{width}");
         }
     }
 

@@ -14,7 +14,7 @@ use crate::{
     frame::SIDE_PANEL,
     texts,
     theme::Look,
-    ui::{EdgeExt, Icon, IconButton, PressExt, focus_ring, heading, u},
+    ui::{EdgeExt, Icon, IconButton, PressExt, Space, TextSize, focus_ring, heading, u},
 };
 
 const ROOM_AT_THE_RIGHT: f32 = 18.0;
@@ -76,7 +76,7 @@ pub fn head(shown: Side, between: AnyElement, cx: &App) -> impl IntoElement + us
                 .aria_label(texts::queue_and_lyrics())
                 .flex()
                 .flex_none()
-                .gap(u(4.0))
+                .gap(Space::Tight)
                 .children(tabs),
         )
         .child(between)
@@ -88,7 +88,7 @@ pub fn bare_head(title: SharedString, beside: Option<Div>, shown: Side) -> impl 
         .flex_1()
         .min_w_0()
         .truncate()
-        .text_size(u(15.0))
+        .text_size(TextSize::Strong)
         .font_weight(FontWeight::SEMIBOLD)
         .child(heading(title));
     line().child(title).children(beside).child(close(shown))
@@ -100,8 +100,8 @@ fn line() -> Div {
         .flex_none()
         .items_center()
         .h(u(44.0))
-        .pl(u(16.0))
-        .pr(u(12.0))
+        .pl(Space::Block)
+        .pr(Space::Part)
 }
 
 fn close(shown: Side) -> IconButton {
@@ -118,11 +118,11 @@ fn tab(side: Side, id: &'static str, label: SharedString, is_shown: bool, cx: &A
         .aria_label(label.clone())
         .aria_selected(is_shown)
         .tab_index(0)
-        .px(u(6.0))
-        .py(u(3.0))
+        .px(Space::Close)
+        .py(Space::Hair)
         .rounded(u(look.corners(6.0)))
         .when(is_shown, |tab| tab.marked(look))
-        .text_size(u(15.0))
+        .text_size(TextSize::Strong)
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(if is_shown { text } else { muted.opacity(0.85) })
         .cursor_pointer()

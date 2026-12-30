@@ -31,7 +31,7 @@ Everything is optional. What a file leaves out stays as it is.
 |---|---|
 | `base` | The window behind everything |
 | `glow1`, `glow2` | The two soft lights in the window, top left and bottom right |
-| `panel` | The page and the player bar |
+| `panel` | The library, the page, the queue and the player bar |
 | `raised` | Buttons, cards and fields |
 | `text`, `muted` | Titles, and the quieter text below them |
 | `accent` | The play button and everything that is switched on |
