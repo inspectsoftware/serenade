@@ -15,6 +15,7 @@ use crate::{
 };
 
 const MOST_STOPS: usize = 200;
+const MOST_LOOKS: usize = 6;
 const PATIENCE: Duration = Duration::from_secs(15);
 const LOOK_AGAIN_AFTER: Duration = Duration::from_millis(100);
 const FOR_TEXT_AND_CONTAINERS: [&str; 10] = [
@@ -282,9 +283,23 @@ impl<'a> Visit<'a> {
         }
     }
 
+    /// Looks again when the controls changed meanwhile. YouTube often plays nothing for GitHub's
+    /// computers, and then one song after the other is skipped.
     fn look(&mut self, view: &View) -> Result<Vec<String>, Failure> {
-        let all = self.reader.everything_in(&self.window)?;
-        self.write_down(view.name, &all)?;
+        let mut findings = Vec::new();
+        for _ in 0..MOST_LOOKS {
+            let before = self.reader.everything_in(&self.window)?;
+            self.write_down(view.name, &before)?;
+            findings = self.look_once(view, &before)?;
+            let after = self.reader.everything_in(&self.window)?;
+            if findings.is_empty() || controls(&before) == controls(&after) {
+                break;
+            }
+        }
+        Ok(findings)
+    }
+
+    fn look_once(&mut self, view: &View, all: &[Told]) -> Result<Vec<String>, Failure> {
         let dialog = all.iter().position(|told| told.kind == "window");
         let dialog = dialog.map_or(&[][..], |place| &all[place..]);
         let is_inside = |told: &&Told| match view.within {
@@ -367,6 +382,13 @@ impl<'a> Visit<'a> {
             text,
         )?)
     }
+}
+
+fn controls(all: &[Told]) -> HashSet<(&[i32], &str)> {
+    let controls = all.iter().filter(|told| told.can_be_used);
+    controls
+        .map(|told| (told.id.as_slice(), told.name.as_str()))
+        .collect()
 }
 
 fn lies_in(place: [i32; 4], room: [i32; 4]) -> bool {
