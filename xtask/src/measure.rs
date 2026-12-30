@@ -14,6 +14,8 @@ use crate::{
 
 const STARTS: usize = 5;
 const PLAYLISTS: usize = 2;
+const SECTIONS_IN_VIEW: usize = 3;
+const FREE_GROUND_IN_ROW: &str = "click 640 500";
 const NEW_SONGS: usize = 12;
 const KNOWN_SONGS: usize = 5;
 const ROWS_BETWEEN: usize = 3;
@@ -95,7 +97,7 @@ fn listening(program: &Path, data: &Path) -> Result<(), Failure> {
     for playlist in 0..PLAYLISTS {
         app.ask("click label:Home nth=0")?;
         app.ask("wait 1000")?;
-        app.ask(&format!("click id:card-0-{playlist}"))?;
+        open_playlist(&mut app, playlist)?;
         app.ask("wait 3000")?;
         app.ask(&format!("scroll 700 500 0 -{}", 5 * ROW))?;
         for _ in 0..NEW_SONGS {
@@ -115,6 +117,19 @@ fn listening(program: &Path, data: &Path) -> Result<(), Failure> {
     thread::sleep(Duration::from_secs(2));
     tell_use(&app, "paused (N3: 0.3 %)", WATCHED_PAUSED)?;
     app.quit()
+}
+
+/// Home begins with cards or with a list of songs, as YouTube likes.
+fn open_playlist(app: &mut App, playlist: usize) -> Result<(), Failure> {
+    let has_opened = |section| {
+        app.ask(&format!("click id:card-{section}-{playlist}"))
+            .is_ok()
+    };
+    if (0..SECTIONS_IN_VIEW).any(has_opened) {
+        Ok(())
+    } else {
+        Err("Home shows no playlists".into())
+    }
 }
 
 fn lyrics(program: &Path, data: &Path) -> Result<(), Failure> {
@@ -165,7 +180,7 @@ fn tell(what: &str, times: &mut [Duration]) {
 fn click_to_sound(app: &mut App) -> Result<Duration, Failure> {
     app.forget_events();
     let clicked = Instant::now();
-    app.say("click 700 500")?;
+    app.say(FREE_GROUND_IN_ROW)?;
     let (heard, _) = app.hear("sound")?;
     thread::sleep(LISTENED);
     app.forget_events();

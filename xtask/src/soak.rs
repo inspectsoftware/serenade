@@ -147,7 +147,7 @@ impl Soak {
             "click id:card-0-0",
             "wait 3000",
             "scroll 700 500 0 -280",
-            "click 700 500",
+            "click 640 500",
             "wait 3000",
             "click label:Home nth=0",
         ] {
