@@ -1,5 +1,6 @@
 mod accounts;
 mod adding;
+mod artist;
 mod clerk;
 mod connections;
 mod crash;

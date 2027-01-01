@@ -60,6 +60,7 @@ show-all = Show all
 country = Country
 country-is = Country: { $name }
 show-all-of = Show all of “{ $title }”
+show-less-of = Show less of “{ $title }”
 scroll-back = Scroll back
 scroll-back-in = Scroll back in “{ $title }”
 scroll-forward = Scroll forward

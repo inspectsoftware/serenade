@@ -12,7 +12,7 @@ use serenade_core::{
 use serenade_player::Order;
 
 use super::{
-    PageView,
+    PageView, State,
     content::{Column, Section, Sort, is_round},
     header::names,
     own::DraggedRow,
@@ -66,7 +66,10 @@ impl PageView {
         };
         let (more, can_retry) = (section.more.clone(), section.can_retry);
         let strip = self.strips.get(&number).cloned();
-        let arrows = strip.filter(|strip| strip.max_offset().x > px(1.0));
+        let is_unfolded = section.is_unfolded;
+        let is_artist = self.kind == Some(ListKind::Artist);
+        let can_unfold = is_artist && section.can_unfold(self.width());
+        let arrows = strip.filter(|strip| !is_unfolded && strip.max_offset().x > px(1.0));
         let hides = self.title_to_hide(number);
         div()
             .group(SHELF)
@@ -102,6 +105,15 @@ impl PageView {
                         )),
                 )
             })
+            .when(can_unfold || is_unfolded, |line| {
+                line.child(
+                    div()
+                        .text_size(TextSize::Note)
+                        .text_color(Look::of(cx).muted)
+                        .mr(Space::Close)
+                        .child(self.unfold_button(number, title.to_string(), is_unfolded, cx)),
+                )
+            })
             .when(can_retry, |line| {
                 let muted = Look::of(cx).muted;
                 let retry = |_: &ClickEvent, _: &mut Window, cx: &mut App| {
@@ -132,6 +144,35 @@ impl PageView {
                     .child(forward.told_as(texts::scroll_forward_in(name)))
             })
             .into_any_element()
+    }
+
+    fn unfold_button(
+        &self,
+        number: usize,
+        title: String,
+        is_unfolded: bool,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let (told, label) = if is_unfolded {
+            (texts::show_less_of(title), texts::show_less())
+        } else {
+            (texts::show_all_of(title), texts::show_all())
+        };
+        let page = cx.entity().downgrade();
+        let turn = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            let _ = page.update(cx, |page, cx| page.unfold(number, !is_unfolded, cx));
+        };
+        text_button(told, ("all", number), label, turn, cx)
+    }
+
+    fn unfold(&mut self, number: usize, is_unfolded: bool, cx: &mut Context<Self>) {
+        if let State::Ready(content) = &mut self.state
+            && let Some(section) = content.sections.get_mut(number)
+        {
+            section.unfold(is_unfolded);
+            self.planned_for = None;
+            cx.notify();
+        }
     }
 
     pub(super) fn title_to_hide(&self, number: usize) -> Option<String> {

@@ -49,10 +49,10 @@ Get one of these from [Releases](https://github.com/inspectsoftware/serenade/rel
 **Windows will warn you.** The files are not signed with a paid certificate, so Windows says "Windows protected your PC" for every new version. Press **More info**, then **Run anyway**. To be sure that the file is the one that GitHub built from this source, look before you run it:
 
 ```
-gh attestation verify Serenade-0.10.0-setup.exe --repo inspectsoftware/serenade
+gh attestation verify Serenade-0.10.1-setup.exe --repo inspectsoftware/serenade
 ```
 
-This needs [GitHub's command line tool](https://cli.github.com). Without it, compare the SHA-256 that the release page shows beside the file with the answer of `Get-FileHash Serenade-0.10.0-setup.exe` in PowerShell.
+This needs [GitHub's command line tool](https://cli.github.com). Without it, compare the SHA-256 that the release page shows beside the file with the answer of `Get-FileHash Serenade-0.10.1-setup.exe` in PowerShell.
 
 Uninstall it in Windows' settings. It asks whether your settings and downloads should go too, and keeps them unless you say so.
 

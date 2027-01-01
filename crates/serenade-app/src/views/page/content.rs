@@ -9,6 +9,7 @@ use serenade_core::{
 };
 use serenade_innertube::request::catalogue::SearchFilter;
 
+use super::plan::card_columns;
 use crate::{router::Route, texts};
 
 const VIDEOS_BELOW_A_SEARCH: usize = 5;
@@ -33,6 +34,7 @@ pub struct Section {
     pub layout: Layout,
     pub sorted: Option<Sorted>,
     pub can_retry: bool,
+    pub is_unfolded: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,7 +190,27 @@ impl Section {
             layout: Layout::Rows,
             sorted: None,
             can_retry: false,
+            is_unfolded: false,
         }
+    }
+
+    /// Whether these items fill more than one line and no page of their own shows them all.
+    pub fn can_unfold(&self, width: f32) -> bool {
+        match self.layout {
+            Layout::Strip { is_wide } => {
+                self.more.is_none() && self.items.len() > card_columns(width, is_wide)
+            }
+            _ => false,
+        }
+    }
+
+    pub fn unfold(&mut self, is_unfolded: bool) {
+        self.layout = match self.layout {
+            Layout::Strip { is_wide } if is_unfolded => Layout::Cards { is_wide },
+            Layout::Cards { is_wide } if !is_unfolded => Layout::Strip { is_wide },
+            other => other,
+        };
+        self.is_unfolded = is_unfolded;
     }
 
     fn leads_to_youtube(&self) -> bool {
